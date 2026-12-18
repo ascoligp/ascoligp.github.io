@@ -14,6 +14,8 @@
       "nome": "server",
       "comando": [
         "C:\\Program Files\\nodejs\\node.exe",
+        "--preserve-symlinks",
+        "--preserve-symlinks-main",
         "scripts\\serve.mjs"
       ],
       "porta": 8797,

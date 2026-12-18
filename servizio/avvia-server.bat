@@ -15,7 +15,7 @@ set "PORT=8797"
 :avvio
 if exist "%LOG%" for %%F in ("%LOG%") do if %%~zF GTR 10485760 move /y "%LOG%" "%LOG%.1" >nul
 echo [%date% %time%] avvio >> "%LOG%"
-"C:\Program Files\nodejs\node.exe" "%CD%\scripts\serve.mjs" >> "%LOG%" 2>&1
+"C:\Program Files\nodejs\node.exe" --preserve-symlinks --preserve-symlinks-main "%CD%\scripts\serve.mjs" >> "%LOG%" 2>&1
 echo [%date% %time%] fermo (codice %errorlevel%), riavvio tra 30 secondi >> "%LOG%"
 ping -n 31 127.0.0.1 >nul
 goto avvio
