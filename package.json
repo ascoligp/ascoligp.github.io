@@ -1,0 +1,16 @@
+{
+  "name": "ascoli-gp",
+  "version": "1.0.0",
+  "description": "Circuito delle Cento Torri • monoposto ad Ascoli Piceno",
+  "private": true,
+  "engines": {
+    "node": ">=18.18"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node scripts/serve.mjs",
+    "dev": "node scripts/serve.mjs --source",
+    "test": "node test/race.cjs && node test/traffic.cjs && node test/scene.cjs && node test/controls.cjs && node test/assets.mjs",
+    "verify": "npm run build && npm test && node scripts/serve.mjs --check"
+  }
+}

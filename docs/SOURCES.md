@@ -1,0 +1,30 @@
+# Sources, rights and attribution
+
+This is a mixed collection. Keep the original credits with exported assets. No general public license for the original game code or artwork is asserted in this handoff. The project owner can choose one separately. Third-party terms stay with their respective materials.
+
+## Local software and art
+
+- The original game is credited to [Fabio Mariani](https://fabiomariani.github.io/) in the README and game footer.
+- [Three.js r160](https://github.com/mrdoob/three.js/tree/r160) is vendored in public/vendor/three.min.js. MIT, © 2010–2023 Three.js authors. Keep [the license](../public/vendor/three.LICENSE.txt) with the library.
+- [Barlow and Barlow Condensed](https://github.com/jpt/barlow) are local TrueType fonts by the Barlow Project Authors, [SIL Open Font License 1.1](../public/assets/fonts/OFL.txt).
+- The original menu artwork in public/assets/grid.png is an AI-generated illustration. Cars, road furniture, materials, trees and sound are authored procedurally. Their editable source lives in src. No Blender, glTF, external sound bank, additional cover layers or photo textures are required.
+- [Italia.it](https://www.italia.it/es/marcas/ascoli-piceno/guia-historia-curiosidades) was used as a visual reference. The game contains no image file copied from that page.
+
+## Map data
+
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The extracts and adapted OpenStreetMap databases are distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep the attribution and license link visible when using this data. Preserve database share-alike and access obligations on redistribution. Original data, local adaptations and rebuild scripts are included. The photographs have their own licensing.
+
+- [Outer extract](https://api.openstreetmap.org/api/0.6/map?bbox=13.558,42.842,13.595,42.865) and [inner street extract](https://api.openstreetmap.org/api/0.6/map?bbox=13.567,42.849,13.586,42.858) are stored as compressed XML, plus six relation extracts from the OSM API relation/{id}/full endpoint. Contributor account fields, changeset IDs and selected contact/address tags were stripped from these copies.
+- [osm.json](../public/geo/osm.json) contains the adapted city. [track.json](../public/geo/track.json) contains the adapted route with terrain-derived elevations. See [geographic notes](GEOGRAPHY.md).
+
+## Terrain
+
+Produced using Copernicus data and information funded by the European Union - EU-DEM layers.
+
+[EU-DEM](https://ec.europa.eu/eurostat/web/gisco/geodata/digital-elevation-model/eu-dem) via [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), [attribution by dataset](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). The source is EUDEM n40e010. Terrarium PNGs use zoom 13, columns 4403–4406 and rows 3013–3015 from elevation-tiles-prod on S3. Example [tile](https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/4403/3013.png). The heights were decoded, interpolated and filtered. Retain the Copernicus notice and disclose changes.
+
+## Satellite
+
+Contains modified Copernicus Sentinel data 2025.
+
+[Sentinel-2 L2A COGs](https://registry.opendata.aws/sentinel-2-l2a-cogs/) via Element 84, [scene record](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33TUH_20250809_0_L2A) and [Copernicus Sentinel terms](https://cds.climate.copernicus.eu/licences/ec-sentinel). Acquired 9 August 2025, tile 33TUH, RGB 10 m. The data directory contains the first 32 KiB of the [TCI TIFF](https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/T/UH/2025/8/S2A_33TUH_20250809_0_L2A/TCI.tif) in sent.bin and its compressed tile columns 7–8 in row_4.bin and row_5.bin. These are source imagery ranges. The game uses the cropped, reprojected JPEG. The [in-game notice](../public/geo/credits.txt) gives the geographic extent.

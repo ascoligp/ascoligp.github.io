@@ -1,0 +1,48 @@
+import { readFileSync as read, existsSync as exists, readdirSync as list } from "node:fs";
+import { resolve, join } from "node:path";
+import assert from "node:assert/strict";
+import { Script } from "node:vm";
+const json = (f) => JSON.parse(read(f, "utf8"));
+const root = resolve("public");
+for (const f of ["index.html", "style.css", "../src/ui/game.js"]) {
+  const source = read(join(root, f), "utf8");
+  for (const [, uri] of source.matchAll(/(?:src="|href="|url\(["']?)([^"'\)\s]+)/g)) {
+    if (/^(?:https?:|data:|#)/.test(uri)) continue;
+    const file = resolve(uri.startsWith("src/") ? "." : root, uri);
+    assert(exists(file), f + " missing " + uri);
+    if (file.endsWith(".js")) new Script(read(file, "utf8"), { filename: file });
+  }
+}
+const geo = "public/geo/";
+const track = json(geo + "track.json");
+assert(track.points.length > 1000 && track.pit.length > 0);
+const city = json(geo + "osm.json");
+assert(city.buildings.length > 1000);
+assert(!city.buildings.some(([, kind]) => kind === "grandstand"));
+const land = json(geo + "land.json");
+assert(land.x.length * land.z.length === land.h.length && land.h.every(Number.isFinite));
+const page = read("public/index.html", "utf8");
+assert.match(page, /<footer[^>]*>[^]*?href="https:\/\/fabiomariani.github.io\/"[^>]*>Fabio Mariani<\/a>\s*<\/footer>/);
+assert.equal(page.match(/Fabio Mariani/g)?.length, 1);
+assert.match(page, /<div class="brand">[^]*?<\/svg>\s*ASCOLI GP\s*<\/div>/);
+assert.doesNotMatch(page, /<img\b/i);
+
+function* files(dir) {
+  for (const f of list(dir, { withFileTypes: true })) {
+    const name = join(dir, f.name);
+    if (f.isDirectory()) yield* files(name);
+    else yield name;
+  }
+}
+for (const base of ["public", "src"]) {
+  for (const path of files(base)) {
+    assert(!/\.geojson$/i.test(path), path);
+    if (/\.(jpg|jpeg|png|gif|webp|svg|avif)$/i.test(path)) {
+      assert([join("public", "assets/grid.png"), join("public", "geo/satellite.jpg")].includes(path), path);
+    }
+    if (/\.(html|js|css)$/i.test(path) && !path.includes("vendor")) {
+      assert.doesNotMatch(read(path, "utf8"), /atlante|atlas|amenities\.geojson|tribune|"stands"/i);
+    }
+  }
+}
+console.log("Game resources and footer OK");

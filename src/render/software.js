@@ -1,0 +1,296 @@
+// CPU renderer for devices without WebGL. Roads are projected from the same
+// elevation profile. The overview uses the local street and building geometry.
+(function () {
+  const { clamp, lerp, mod } = AP,
+    pi = Math.PI;
+  window.makeCanvasWorld = (canvas, tr, osm) => {
+    const c = canvas.getContext("2d", { alpha: false }),
+      city = document.createElement("canvas"),
+      sw = 1800,
+      sh = 1230;
+    city.width = sw;
+    city.height = sh;
+    const map = city.getContext("2d");
+    map.fillStyle = "#67725c";
+    map.fillRect(0, 0, sw, sh);
+    map.translate(1316, 555);
+    function paint(ctx, pts, col, stroke = false, width = 1) {
+      if (!pts.length) return;
+      ctx.beginPath();
+      for (let [x, y] of pts) ctx.lineTo(x, y);
+      if (stroke) {
+        ctx.lineWidth = width;
+        ctx.strokeStyle = col;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = col;
+        ctx.fill();
+      }
+    }
+    for (let p of osm.water) paint(map, p, "#387677");
+    for (let p of osm.parks) paint(map, p, "#476834bd");
+    for (let [w, t, p] of osm.roads) paint(map, p, "#9b9686", true, w);
+    for (let p of osm.plazas) paint(map, p, "#e4d7c2");
+    for (let [h, t, p] of osm.buildings) paint(map, p, t === "church" ? "#deb689" : "#b17653b0");
+    for (let path of [tr, tr.pit])
+      paint(
+        map,
+        path.nodes.map((p) => [p.x, p.z]),
+        path === tr ? "#ff3226" : "#21dcec",
+        true,
+        8,
+      );
+    let W, H;
+    const polygon = (pts, col) => paint(c, pts, col);
+    const box = (x, y, w, h, col) => {
+      c.fillStyle = col;
+      c.fillRect(x, y, w, h);
+    };
+    function bird(v) {
+      const p = tr.at(v.pos),
+        all = v.overview,
+        scale = all ? Math.min(W / 1690, H / 775) : (Math.min(W, H) / v.radius) * 0.47;
+      box(0, 0, W, H, "#192532");
+      c.save();
+      c.translate(W / 2, H * 0.45);
+      c.scale(scale, scale * (all ? 0.87 : Math.sin(v.elev)));
+      c.rotate(v.azimuth);
+      c.translate(all ? 418 : -p.x, all ? 138 : -p.z);
+      c.drawImage(city, -1316, -555);
+      c.fillStyle = "#fff";
+      c.beginPath();
+      c.arc(p.x, p.z, 9 / scale, 0, 2 * pi);
+      c.fill();
+      c.restore();
+    }
+    function car(x, y, w, color, brake, rot) {
+      c.save();
+      c.translate(x, y);
+      c.scale(w / 2, w / 2);
+      c.rotate(rot);
+      c.fillStyle = "#10131ab3";
+      c.beginPath();
+      c.ellipse(0, 0, 1.22, 0.19, 0, 0, pi * 2);
+      c.fill();
+      for (let i of [-1, 1]) {
+        box(i * 0.65 - 0.14, -1.16, 0.28, 0.39, "#17171b");
+        box(i * 0.65 - 0.12, -1.16, 0.025, 0.36, "#555354");
+        polygon(
+          [
+            [0, -0.64],
+            [i * 0.65, -1.06],
+            [i * 0.69, -1.04],
+            [0, -0.55],
+          ],
+          "#1c1b20",
+        );
+      }
+      polygon(
+        [
+          [-0.84, -0.36],
+          [-0.39, -1.05],
+          [-0.17, -1.24],
+          [0.17, -1.24],
+          [0.39, -1.05],
+          [0.84, -0.36],
+          [0.54, -0.07],
+          [-0.54, -0.07],
+        ],
+        color,
+      );
+      box(-0.12, -1.25, 0.24, 0.89, "#191a1c");
+      box(-0.07, -1.18, 0.14, 0.67, color);
+      for (let i of [-1, 1]) {
+        let x = i * 0.806;
+        const g = c.createLinearGradient(x - 0.21, 0, x + 0.21, 0);
+        g.addColorStop(0, "#111015");
+        g.addColorStop(0.24, "#35353b");
+        g.addColorStop(0.8, "#1b1a1e");
+        g.addColorStop(1, "#090a0d");
+        c.fillStyle = g;
+        c.beginPath();
+        c.roundRect(x - 0.224, -0.753, 0.448, 0.78, 0.082);
+        c.fill();
+        box(x - 0.174, -0.67, 0.022, 0.49, "#45454b");
+        box(x - 0.17, -0.413, 0.35, 0.04, "#26262c");
+      }
+      box(-0.56, -0.27, 1.12, 0.24, "#15141c");
+      box(-0.83, -0.876, 1.66, 0.301, "#11151b");
+      box(-0.85, -0.91, 1.7, 0.063, color);
+      for (let i of [-1, 1]) box(i * 0.81 - 0.031, -0.918, 0.065, 0.388, color);
+      box(-0.085, -0.36, 0.17, 0.13, brake ? "#ff4a38" : "#a50b0b");
+      c.font = "italic 900 .235px Race, sans-serif";
+      c.fillStyle = "white";
+      c.textAlign = "center";
+      c.fillText("ASCOLI", 0, -0.637, 1.11);
+      c.restore();
+    }
+    const cityIndex = tr.nodes.map((p, i) => {
+      if (i % 5) return [];
+      return [-1, 1].map((side) => {
+        const x = p.x - p.dz * side * 15,
+          z = p.z + p.dx * side * 15;
+        const hit = osm.buildings.find(
+          ([h, t, pts]) => Math.abs(pts[0][0] - x) < 16 && Math.abs(pts[0][1] - z) < 16,
+        );
+        return hit ? hit[0] : 0;
+      });
+    });
+    function render(view, cfg) {
+      let scale = Math.min(1.6, 1500 / innerWidth);
+      W = Math.round(innerWidth * scale);
+      H = Math.round(innerHeight * scale);
+      if (W !== canvas.width || H !== canvas.height) {
+        canvas.width = W;
+        canvas.height = H;
+      }
+      if (view.type === "tour") return bird(view);
+      const r = view.run,
+        a = r.player,
+        t = r.sample,
+        path = a.pit < 0 ? tr : tr.pit,
+        base = a.pit < 0 ? a.s : a.pit,
+        seat = cfg.camera === 1,
+        high = cfg.camera === 2;
+      const height = seat ? 1.32 : high ? 5.4 : 2.9,
+        tail = seat ? 0.42 : high ? 11.2 : 7.8,
+        F = Math.min(H * 1.03, W * 1.02),
+        hor = H * (seat ? 0.47 : 0.444),
+        wet = cfg.weather === 2;
+      const sky = c.createLinearGradient(0, 0, 0, H * 0.54);
+      sky.addColorStop(0, ["#498ed0", "#735b90", "#738497"][cfg.weather]);
+      sky.addColorStop(1, ["#e2eeef", "#ffbd88", "#ccd0d1"][cfg.weather]);
+      box(0, 0, W, H, sky);
+      for (let i = 0; i < 3; i++) {
+        let p = [[0, H * 0.6]];
+        for (let j = 0; j <= 60; j++) {
+          let v = (j / 60) * 4 + Math.atan2(t.dz, t.dx);
+          p.push([
+            (j * W) / 60,
+            H *
+              (0.35 +
+                0.055 * i +
+                0.034 * Math.cos(v * 3 + i) +
+                0.022 * Math.sin(v * 7 + i) +
+                0.006 * Math.sin(v * 24)),
+          ]);
+        }
+        p.push([W, H * 0.6]);
+        polygon(p, ["#829aa2", "#5e7672", "#485d4a"][i]);
+      }
+      box(0, H * 0.51, W, H * 0.5, "#625f55");
+      function project(p, d, h = 0) {
+        const x = p.x - t.x - p.dz * d,
+          z = p.z - t.z + p.dx * d,
+          camx = -x * t.dz + z * t.dx - a.lat,
+          camz = x * t.dx + z * t.dz + tail;
+        let k = F / Math.max(0.5, camz);
+        return [
+          W / 2 + (camx - 0.12 * a.yaw * camz) * k,
+          hor + (t.y + height - p.y - h + (camz - tail) * t.grade) * k,
+          k,
+          camz,
+        ];
+      }
+      let pts = [];
+      let ahead = 0;
+      for (let i = -Math.floor(tail / 1.82); i < 130; i++) {
+        let p = path.at(base + i * 1.8),
+          q = project(p, 0);
+        if (i > 2 && (p.dx * t.dx + p.dz * t.dz < -0.16 || q[3] < ahead - 0.2)) break;
+        ahead = q[3];
+        pts.push(p);
+      }
+      for (let j = pts.length - 1; j > 0; j--) {
+        let p = pts[j - 1],
+          q = pts[j],
+          h = project(p, 0),
+          k = project(q, 0),
+          turn = Math.floor(p.i / 2) % 2,
+          left = project(p, -p.w),
+          right = project(p, p.w),
+          bl = project(q, -q.w),
+          br = project(q, q.w);
+        polygon([left, right, br, bl], wet ? "#47505b" : turn ? "#5c5d5f" : "#595a5c");
+        for (let side of [-1, 1]) {
+          let w = side * p.w,
+            b = side * q.w,
+            u = project(p, w),
+            v = project(q, b);
+          polygon([u, v, project(q, b + side * 25), project(p, w + side * 25)], "#888879");
+          if (p.i % 5 === 0) {
+            let hei = path === tr ? cityIndex[p.i][side === 1 ? 1 : 0] : 8;
+            const s = project(p, w + side * 4.9),
+              y = s[1],
+              x = s[0],
+              m = s[2];
+            if (hei) {
+              const next = path.at(p.s + 5 * path.ds),
+                d = w + side * 4.9,
+                e = (next.w + 4.9) * side;
+              const roof = project(p, d, hei),
+                end = project(next, e, hei);
+              polygon(
+                [s, project(next, e), end, roof],
+                ["#d5bb97", "#d6c6b1", "#bba487", "#bf956d"][p.i % 4],
+              );
+              polygon([roof, end, project(next, e, hei - 0.5), project(p, d, hei - 0.5)], "#90563e");
+            } else {
+              box(x - 0.23 * m, y - 7 * m, 0.46 * m, 7 * m, "#514235");
+              c.fillStyle = p.i % 2 ? "#49642b" : "#598040";
+              c.beginPath();
+              c.arc(x, y - 7.5 * m, 3.8 * m, 0, pi * 2);
+              c.fill();
+            }
+          }
+          polygon([u, v, project(q, b, 1.1), project(p, w, 1.1)], turn ? "#dd3425" : "#e9ebea");
+          polygon(
+            [project(p, w * 0.89), project(p, w * 0.94), project(q, b * 0.94), project(q, b * 0.89)],
+            "#fffefa",
+          );
+        }
+        if (path === tr && p.s < 17 && q.s >= 17) {
+          let u = project(q, -q.w, 6),
+            v = project(q, q.w, 6),
+            w = v[0] - u[0];
+          box(u[0], u[1] - k[2] * 2, w, k[2] * 2, "#191f2a");
+          c.fillStyle = "white";
+          c.font = "italic 900 " + Math.floor(k[2] * 1.6) + "px Race";
+          c.textAlign = "center";
+          c.fillText("ASCOLI GP", W / 2, u[1] - k[2] * 0.49);
+        }
+      }
+      for (let b of r.rivals
+        .filter((b) => !b.finish)
+        .sort((x, y) => AP.gap(a, y, tr.L) - AP.gap(a, x, tr.L)))
+        if (a.pit < 0 && AP.gap(a, b, tr.L) > 0 && AP.gap(a, b, tr.L) < 140) {
+          let [x, y, k, d] = project(tr.at(b.s), b.lat);
+          if (d > 4) car(x, y, k * 2, b.team.color, b.brakes, -b.steer * 0.05);
+        }
+      if (!seat)
+        car(
+          W / 2,
+          hor + (height * F) / tail,
+          Math.min(W * 0.53, (2.12 * F) / tail),
+          "#ef291f",
+          a.brakes,
+          -a.steer * 0.06,
+        );
+      else {
+        polygon(
+          [
+            [W * 0.23, H],
+            [W * 0.455, H * 0.74],
+            [W * 0.545, H * 0.74],
+            [W * 0.77, H],
+          ],
+          "#e52b26",
+        );
+        for (let s of [-1, 1]) {
+          box(W / 2 + W * 0.28 * s - W * 0.06, H * 0.74, W * 0.12, H * 0.22, "#17171d");
+        }
+      }
+    }
+    return { render, scale() {} };
+  };
+})();

@@ -1,0 +1,297 @@
+(function (global) {
+  "use strict";
+  const T = THREE,
+    { clamp, lerp, mod } = AP,
+    V = T.Vector3,
+    pi = Math.PI;
+  let seed = 44521;
+  function rand() {
+    return (seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296;
+  }
+  function pick(a) {
+    return a[Math.floor(rand() * a.length)];
+  }
+  const add = (a, b) => a.map((v, i) => v + b[i]),
+    at = (p, r = 0, h = 0, f = 0) => [p.x - p.dz * r + p.dx * f, p.y + h, p.z + p.dx * r + p.dz * f];
+  function adj(p, r = 0, h = 0, f = 0) {
+    const [x, y, z] = at(p, r, h, f);
+    return { ...p, x, y, z };
+  }
+  function tex(w, h, paint, repeat = true) {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext("2d");
+    paint(ctx, w, h);
+    const t = new T.CanvasTexture(c);
+    t.colorSpace = T.SRGBColorSpace;
+    t.anisotropy = 4;
+    if (repeat) t.wrapS = t.wrapT = T.RepeatWrapping;
+    return t;
+  }
+  function grit(ctx, w, h, n) {
+    const img = ctx.getImageData(0, 0, w, h),
+      a = img.data;
+    for (let i = 0; i < a.length; i += 4) {
+      let d = (rand() + rand() - 1) * n;
+      a[i] += d;
+      a[i + 1] += d;
+      a[i + 2] += d;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  function stone(c, w, h, base = "#ddc7a6", scale = 32) {
+    c.fillStyle = base;
+    c.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += scale) {
+      for (let x = -(Math.floor(y / scale) % 2) * scale; x < w; ) {
+        let dx = scale * (rand() > 0.72 ? 3 : 2);
+        c.fillStyle =
+          rand() < 0.48
+            ? "rgba(75,54,34," + rand() * 0.16 + ")"
+            : "rgba(255,251,231," + rand() * 0.28 + ")";
+        c.fillRect(x, y, dx, scale);
+        c.fillStyle = "#59443231";
+        c.fillRect(x, y, dx, 1.3);
+        c.fillRect(x, y, 1.1, scale);
+        c.fillStyle = "#ffffe836";
+        c.fillRect(x, y + scale - 1, dx, 1);
+        x += dx;
+      }
+    }
+  }
+  function facade(i) {
+    return tex(512, 512, (c, w, h) => {
+      stone(c, w, h, ["#ead8bc", "#e3c3a1", "#d8cbb8", "#e5cdb2", "#f4e5cf"][i], i === 4 ? 32 : 16);
+      grit(c, w, h, 26);
+    });
+  }
+  function banner(text, bg, fg, wide = 3.3) {
+    return tex(1024, 256, (c, w, h) => {
+      c.fillStyle = bg;
+      c.fillRect(0, 0, w, h);
+      c.fillStyle = fg;
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.font = "italic 900 " + Math.round((144 * wide) / 3.3) + "px Race, sans-serif";
+      c.fillText(text, 512, 122, 860);
+      for (let i = 0; i < 3; i++) {
+        c.fillStyle = ["#159466", "#faf8ed", "#f2281f"][i];
+        c.fillRect(341 * i, 241, 342, 15);
+      }
+    });
+  }
+  function materials() {
+    let m = {};
+    const mk = (key, map = null, opts = {}) =>
+      (m[key] = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true, map, ...opts }));
+    mk("plain");
+    mk(
+      "stone",
+      tex(512, 512, (c, w, h) => {
+        stone(c, w, h, "#dbcaaf");
+        grit(c, w, h, 29);
+      }),
+    );
+    for (let k = 0; k < 5; k++) mk("wall" + k, facade(k));
+    mk(
+      "tile",
+      tex(256, 256, (c, w, h) => {
+        for (let x = 0; x < w; x += 16) {
+          let grad = c.createLinearGradient(x, 0, x + 16, 0);
+          grad.addColorStop(0, "#88442b");
+          grad.addColorStop(0.4, "#e99863");
+          grad.addColorStop(0.81, "#e28d56");
+          grad.addColorStop(1, "#6f3a29");
+          c.fillStyle = grad;
+          c.fillRect(x, 0, 16, h);
+        }
+        for (let y = 0; y < h; y += 32) {
+          c.fillStyle = "#592f2177";
+          c.fillRect(0, y, w, 3);
+        }
+        grit(c, w, h, 38);
+      }),
+    );
+    mk(
+      "strada",
+      tex(256, 256, (c, w, h) => {
+        c.fillStyle = "#817e7a";
+        c.fillRect(0, 0, w, h);
+        grit(c, w, h, 43);
+      }),
+    );
+    mk(
+      "lastricato",
+      tex(512, 512, (c, w, h) => {
+        stone(c, w, h, "#dfd1bd", 32);
+        for (let i of [0, 256]) {
+          c.fillStyle = "#aa957c";
+          c.fillRect(i, 0, 9, h);
+          c.fillRect(0, i, w, 9);
+          c.fillStyle = "#f8edd9";
+          c.fillRect(i + 2, 0, 5, h);
+          c.fillRect(0, i + 2, w, 5);
+        }
+        grit(c, w, h, 27);
+      }),
+    );
+    mk(
+      "tarmac",
+      tex(1024, 1024, (c, w, h) => {
+        c.fillStyle = "#65676a";
+        c.fillRect(0, 0, w, h);
+        for (let i = 0; i < 4000; i++) {
+          let x = rand() * w;
+          c.fillStyle = rand() < 0.6 ? "#00000006" : "#ffffff05";
+          c.fillRect(x, rand() * h, rand() * 3, rand() * 450);
+        }
+        for (let x of [44, 254, 342, 678, 766, 980]) {
+          let g = c.createLinearGradient(x - 79, 0, x + 79, 0);
+          g.addColorStop(0, "#171a1f00");
+          g.addColorStop(0.5, "#0c11182c");
+          g.addColorStop(1, "#171a1f00");
+          c.fillStyle = g;
+          c.fillRect(x - 79, 0, 158, h);
+        }
+        for (let x of [0, w]) {
+          let g = c.createLinearGradient(x, 0, x === 0 ? 130 : w - 130, 0);
+          g.addColorStop(0, "#090d1660");
+          g.addColorStop(1, "#0c121800");
+          c.fillStyle = g;
+          c.fillRect(Math.min(x, w - 130), 0, 130, h);
+        }
+        grit(c, w, h, 43);
+      }),
+    );
+    mk("wallAd", banner("CENTO TORRI", "#131c2a", "#fbfbf7", 3.3));
+    mk("redAd", banner("ASCOLI GP", "#e82622", "#ffffff", 3.7));
+    mk("gantry", banner("ASCOLI GP", "#111722", "#ffffff", 4.5));
+    mk("boxAd", banner("JOLLY   /   BOX", "#161b28", "#fff"));
+    mk(
+      "chev",
+      tex(256, 256, (c) => {
+        c.fillStyle = "#131b25";
+        c.fillRect(0, 0, 256, 256);
+        c.fillStyle = "#ffde33";
+        c.beginPath();
+        [
+          [20, 18],
+          [107, 18],
+          [223, 128],
+          [107, 238],
+          [20, 238],
+          [134, 128],
+        ].forEach((p) => c.lineTo(...p));
+        c.fill();
+      }),
+    );
+    mk(
+      "mesh",
+      tex(256, 256, (c) => {
+        c.strokeStyle = "#363e48ab";
+        c.lineWidth = 2;
+        for (let i = -256; i < 512; i += 32) {
+          c.beginPath();
+          c.moveTo(i, 0);
+          c.lineTo(i + 256, 256);
+          c.moveTo(i, 0);
+          c.lineTo(i - 256, 256);
+          c.stroke();
+        }
+      }),
+      { alphaTest: 0.39 },
+    );
+    mk(
+      "check",
+      tex(128, 128, (c) => {
+        c.fillStyle = "#fafaf4";
+        c.fillRect(0, 0, 128, 128);
+        c.fillStyle = "#15171c";
+        c.fillRect(0, 0, 64, 64);
+        c.fillRect(64, 64, 64, 64);
+      }),
+    );
+    mk(
+      "garage",
+      tex(512, 256, (c) => {
+        c.fillStyle = "#373c43";
+        c.fillRect(0, 0, 512, 256);
+        c.fillStyle = "#a6adb0";
+        c.fillRect(0, 0, 25, 256);
+        c.fillRect(0, 0, 512, 22);
+        c.fillStyle = "#141823";
+        c.fillRect(37, 34, 446, 222);
+        c.fillStyle = "#d5dad9";
+        c.fillRect(65, 49, 386, 5);
+        c.fillStyle = "#8c1a14";
+        c.fillRect(55, 164, 397, 68);
+        c.fillStyle = "#646e78";
+        for (let j = 0; j < 5; j++) c.fillRect(55 + j * 76, 93, 61, 61);
+      }),
+    );
+    return m;
+  }
+  function section(name, all, m, x, z) {
+    const key = name + "_" + Math.floor(x / 230) + "_" + Math.floor(z / 230);
+    let b = all.get(key);
+    if (!b) {
+      b = { pos: [], uv: [], col: [], ind: [], mat: m[name] };
+      all.set(key, b);
+    }
+    return b;
+  }
+  function batches(m) {
+    const all = new Map();
+    let col = new T.Color();
+    function push(name, pts, color, shade, uv, inds) {
+      const b = section(name, all, m, pts[0][0], pts[0][2]);
+      let i = b.pos.length / 3;
+      col.set(color).multiplyScalar(shade);
+      for (let j = 0; j < pts.length; j++) {
+        let p = pts[j];
+        b.pos.push(p[0], p[1], p[2]);
+        b.col.push(col.r, col.g, col.b);
+        b.uv.push(uv[2 * j], uv[2 * j + 1]);
+      }
+      for (let j of inds) b.ind.push(i + j);
+    }
+    function quad(name, a, b, c, d, color = 0xffffff, shade = 1, u = 1, v = 1, off = 0) {
+      push(name, [a, b, c, d], color, shade, [off, 0, off + u, 0, off + u, v, off, v], [0, 1, 2, 0, 2, 3]);
+    }
+    function box(p, width, height, length, color, name = "plain", shade = 1) {
+      let r = width / 2,
+        l = length / 2;
+      const a = at(p, -r, 0, -l),
+        b = at(p, r, 0, -l),
+        c = at(p, r, 0, l),
+        d = at(p, -r, 0, l),
+        v = [0, height, 0],
+        A = add(a, v),
+        B = add(b, v),
+        C = add(c, v),
+        D = add(d, v);
+      quad(name, a, b, B, A, color, shade * 0.82);
+      quad(name, c, d, D, C, color, shade * 0.74);
+      quad(name, d, a, A, D, color, shade * 0.57);
+      quad(name, b, c, C, B, color, shade * 0.91);
+      quad("plain", A, B, C, D, color, shade);
+    }
+    function flush(sc) {
+      for (let b of all.values()) {
+        let g = new T.BufferGeometry();
+        g.setAttribute("position", new T.Float32BufferAttribute(b.pos, 3));
+        g.setAttribute("uv", new T.Float32BufferAttribute(b.uv, 2));
+        g.setAttribute("color", new T.Float32BufferAttribute(b.col, 3));
+        g.setIndex(b.ind);
+        g.computeBoundingSphere();
+        let mesh = new T.Mesh(g, b.mat);
+        mesh.userData.chunk = true;
+        sc.add(mesh);
+      }
+      all.clear();
+    }
+    return { quad, push, box, flush };
+  }
+  AP.geometry = { rand, pick, add, at, adj, tex, materials, batches };
+})(globalThis);

@@ -1,0 +1,16 @@
+/dist/
+/out/
+/modeling/
+node_modules/
+coverage/
+*.log
+*.tmp
+.env
+.env.*
+.DS_Store
+Thumbs.db
+.venv/
+__pycache__/
+*.py[cod]
+.vscode/
+.idea/
