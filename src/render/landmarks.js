@@ -1,0 +1,103 @@
+(function () {
+  "use strict";
+  const { at, adj } = AP.geometry;
+  const stone = 0xe9dfca;
+
+  // A through arch with a vaulted soffit. The surrounding piers are separate
+  // so several openings can share columns, as in the loggia over Porta Tufilla.
+  function arch(B, p, x, spring, radius, top, depth, trim) {
+    const n = radius > 2 ? 24 : 12;
+    const point = (angle, r, face) => at(p, x + Math.cos(angle) * r, spring + Math.sin(angle) * r, face);
+    for (let i = 0; i < n; i++) {
+      const a = i * Math.PI / n, b = (i + 1) * Math.PI / n;
+      for (const sign of [-1, 1]) {
+        const d = sign * depth / 2;
+        const u = point(a, radius, d), v = point(b, radius, d);
+        const left = radius * Math.cos(a) / 6, right = radius * Math.cos(b) / 6;
+        B.push("stone", [u, v, [v[0], p.y + top, v[2]], [u[0], p.y + top, u[2]]], stone, 0.9,
+          [left, (u[1] - p.y) / 6, right, (v[1] - p.y) / 6, right, top / 6, left, top / 6],
+          [0, 1, 2, 0, 2, 3]);
+        const f = d + sign * 0.035;
+        B.quad("stone", point(a + 0.004, radius, f), point(b - 0.004, radius, f),
+          point(b - 0.004, radius + trim, f), point(a + 0.004, radius + trim, f),
+          0xfff3db, 0.82 + (i % 3) * 0.06, 0.17, 0.2);
+      }
+      B.quad("stone", point(a, radius, -depth / 2), point(b, radius, -depth / 2),
+        point(b, radius, depth / 2), point(a, radius, depth / 2), 0x938776, 0.63,
+        Math.PI * radius / (6 * n), depth / 6);
+    }
+  }
+
+  function gate(B, tr) {
+    const g = tr.at(1147.4), r = 4.36, span = 13.4, depth = 5.2;
+    const block = (x, y, w, h, d = depth, col = stone) =>
+      B.box(adj(g, x, y), w, h, d, col, "stone");
+    const pier = span / 2 - r;
+    for (const side of [-1, 1]) {
+      block(side * (r + pier / 2), -2, pier, 11.5);
+      for (let j = 0; j < 8; j++)
+        block(side * (r + 0.23), j * 0.55, 0.46, 0.53, depth + 0.09, 0xfff3db);
+    }
+    arch(B, g, 0, 4.4, r, 9.5, depth, 0.48);
+    block(0, 9.5, span, 2.6);
+    block(0, 11.9, span + 0.24, 0.24, depth + 0.22);
+    for (const face of [-1, 1]) {
+      for (let i = -4; i <= 4; i++)
+        B.box(adj(g, i * 0.96, 9.62, face * 2.77), 0.43, 0.59, 0.47, 0xb7aa92, "stone");
+      B.box(adj(g, 0, 10.2, face * 2.77), 8.8, 0.24, 0.55, stone, "stone");
+    }
+    for (const x of [-2.9, 0, 2.9]) arch(B, g, x, 14.8, 1.22, 16.65, depth, 0.16);
+    for (const sign of [-1, 1]) {
+      block(sign * 5.41, 12.1, 2.58, 4.55);
+      block(sign * 1.45, 12.1, 0.46, 4.55);
+      for (const y of [12.13, 14.62]) block(sign * 1.45, y, 0.68, 0.18, depth + 0.1);
+      const z = sign * 2.6;
+      B.push("stone", [at(g, -6.7, 16.65, z), at(g, 6.7, 16.65, z), at(g, 0, 18.5, z)],
+        0xc98e72, 0.88, [0, 0, 2, 0, 1, 0.6], [0, 1, 2]);
+      B.quad("tile", at(g, sign * 7.05, 16.59, -2.95), at(g, sign * 7.05, 16.59, 2.95),
+        at(g, 0, 18.53, 2.95), at(g, 0, 18.53, -2.95), 0xffffff, sign > 0 ? 1 : 0.8, 2, 2);
+    }
+    block(0, 16.42, 13.8, 0.23, 5.6, 0xc69b79);
+  }
+
+  function campanile(B, p) {
+    const size = 4.2;
+    const band = (y, height, width = size) => B.box(adj(p, 0, y), width, height, width, stone, "stone");
+    band(-3, 14.8);
+    // Four thin walls enclose a hollow belfry. Paired lower windows and the
+    // single upper opening are cut all the way through each wall.
+    for (const [base, count, rise] of [[11.8, 2, 1.65], [15.1, 2, 1.65], [18.4, 1, 1.9]]) {
+      band(base, 0.2, 4.36);
+      const top = base + (count === 1 ? 3.55 : 3.3);
+      const radius = count === 1 ? 0.93 : 0.45;
+      for (let i = 0; i < 4; i++) {
+        const angle = i * Math.PI / 2;
+        const face = adj({ ...p, dx: Math.cos(angle), dz: Math.sin(angle) }, 0, 0, 1.88);
+        const edge = count === 1 ? radius : 1.02;
+        for (const side of [-1, 1])
+          B.box(adj(face, side * (2.1 + edge) / 2, base), 2.1 - edge, top - base, 0.44, stone, "stone");
+        if (count === 2) {
+          B.box(adj(face, 0, base), 0.24, top - base, 0.44, stone, "stone");
+          B.box(adj(face, 0, base + rise - 0.12), 0.36, 0.14, 0.54, 0xf6ebd0);
+        }
+        for (const x of count === 1 ? [0] : [-0.57, 0.57])
+          arch(B, face, x, base + rise, radius, top, 0.44, 0.12);
+      }
+    }
+    B.box(adj(p, 0, 20.95), 0.24, 0.23, 3.96, 0x504439);
+    for (let i = 0; i < 16; i++) {
+      const ring = (k, r, y) => at(p, r * Math.cos(k * Math.PI / 8), y, r * Math.sin(k * Math.PI / 8));
+      for (const [y, a, b, h] of [[19.2, 0.69, 0.49, 0.32], [19.52, 0.49, 0.31, 1.46]])
+        B.quad("plain", ring(i, a, y), ring(i + 1, a, y), ring(i + 1, b, y + h),
+          ring(i, b, y + h), 0x526755, 0.72 + Math.sin(i * Math.PI / 8) * 0.28);
+    }
+    band(21.95, 0.3, 4.55);
+    for (let i = 0; i < 4; i++) {
+      const face = { ...p, dx: Math.cos(i * Math.PI / 2), dz: Math.sin(i * Math.PI / 2) };
+      B.push("tile", [at(face, -1.65, 22.25, 1.65), at(face, 1.65, 22.25, 1.65), at(face, 0, 26.6)],
+        0xcd9f78, 0.63 + i * 0.1, [0, 0, 1, 0, 0.5, 1.4], [0, 1, 2]);
+    }
+    B.box(adj(p, 0, 26.45), 0.08, 1.1, 0.08, 0x3e403f);
+  }
+  AP.landmarks = { gate, campanile };
+})();

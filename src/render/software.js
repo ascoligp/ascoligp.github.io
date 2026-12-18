@@ -11,6 +11,12 @@
     city.width = sw;
     city.height = sh;
     const map = city.getContext("2d");
+    const trees = [0, 1, 2].map((type) => {
+      const sprite = document.createElement("canvas");
+      sprite.width = sprite.height = 512;
+      AP.trees.paint(sprite.getContext("2d"), type);
+      return sprite;
+    });
     map.fillStyle = "#67725c";
     map.fillRect(0, 0, sw, sh);
     map.translate(1316, 555);
@@ -236,14 +242,11 @@
               );
               polygon([roof, end, project(next, e, hei - 0.5), project(p, d, hei - 0.5)], "#90563e");
             } else {
-              box(x - 0.23 * m, y - 7 * m, 0.46 * m, 7 * m, "#514235");
-              c.fillStyle = p.i % 2 ? "#49642b" : "#598040";
-              c.beginPath();
-              c.arc(x, y - 7.5 * m, 3.8 * m, 0, pi * 2);
-              c.fill();
+              c.drawImage(trees[p.i % 3], x - 4.5 * m, y - 10 * m, 9 * m, 10 * m);
             }
           }
-          polygon([u, v, project(q, b, 1.1), project(p, w, 1.1)], turn ? "#dd3425" : "#e9ebea");
+          if (path !== tr || AP.hasBarrier(p.s, side))
+            polygon([u, v, project(q, b, 1.1), project(p, w, 1.1)], turn ? "#dd3425" : "#e9ebea");
           polygon(
             [project(p, w * 0.89), project(p, w * 0.94), project(q, b * 0.94), project(q, b * 0.89)],
             "#fffefa",

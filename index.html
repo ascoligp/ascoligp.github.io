@@ -102,30 +102,30 @@
           <i class="italy"></i>
           ASCOLI PICENO
           <span>/</span>
-          ITALIA
+          <b data-en="ITALY">ITALIA</b>
         </div>
         <h1>
           ASCOLI
           <em>GP</em>
         </h1>
-        <div class="subtitle">Circuito delle Cento Torri</div>
+        <div class="subtitle" data-en="Circuit of the Hundred Towers">Circuito delle Cento Torri</div>
         <button class="primary" data-act="start">
           <svg><use href="#flag" /></svg>
-          SCENDI IN PISTA
+          <span data-en="HIT THE TRACK">SCENDI IN PISTA</span>
         </button>
       </div>
-      <section id="dock" aria-label="Impostazioni della sessione">
+      <section id="dock" aria-label="Impostazioni della sessione" data-en-label="Session settings">
         <div class="setters" id="setters"></div>
         <button id="tour" data-act="tour">
           <canvas width="300" height="174" id="trace"></canvas>
           <div>
-            <span class="over">3,49 KM</span>
-            <strong>Esplora in 3D</strong>
+            <span class="over" data-en="3.49 KM">3,49 KM</span>
+            <strong data-en="Explore in 3D">Esplora in 3D</strong>
           </div>
         </button>
       </section>
       <footer class="byline">
-        Un gioco di <a href="https://fabiomariani.github.io/" target="_blank" rel="noopener">Fabio Mariani</a>
+        by <a href="https://fabiomariani.github.io/" target="_blank" rel="noopener">Fabio Mariani</a>
       </footer>
     </main>
     <section id="game" hidden>
@@ -163,11 +163,11 @@
         </div>
         <div id="touch">
           <div>
-            <button data-key="left" aria-label="Sinistra">‹</button>
-            <button data-key="right" aria-label="Destra">›</button>
+            <button data-key="left" aria-label="Sinistra" data-en-label="Left">‹</button>
+            <button data-key="right" aria-label="Destra" data-en-label="Right">›</button>
           </div>
           <div>
-            <button data-key="stop">FRENO</button>
+            <button data-key="stop" data-en="BRAKE">FRENO</button>
             <button data-key="go">GAS</button>
           </div>
         </div>
@@ -177,7 +177,7 @@
           <div>
             <div class="over">
               <i class="italy"></i>
-              CIRCUITO DELLE CENTO TORRI
+              <span data-en="CIRCUIT OF THE HUNDRED TOWERS">CIRCUITO DELLE CENTO TORRI</span>
             </div>
             <h2 id="landmark"></h2>
           </div>
@@ -191,16 +191,17 @@
           <input
             type="range"
             min="0"
-            max="3485.56"
+            max="3486.29"
             step="1"
             value="0"
             aria-label="Distanza dalla partenza"
+            data-en-label="Distance from the start"
             id="trackPos"
           />
           <div class="exploreRow">
-            <button class="secondary" data-act="overview">Vista aerea</button>
-            <button class="secondary" data-act="fly" id="fly">Sorvola</button>
-            <button class="primary" data-act="start">Scendi in pista</button>
+            <button class="secondary" data-act="overview" data-en="Overview">Vista aerea</button>
+            <button class="secondary" data-act="fly" id="fly" data-en="Fly over">Sorvola</button>
+            <button class="primary" data-act="start" data-en="Hit the track">Scendi in pista</button>
           </div>
         </div>
       </div>
@@ -210,7 +211,7 @@
         <i class="italy"></i>
         ASCOLI GP
       </div>
-      <h2>Preparazione circuito</h2>
+      <h2 data-en="Preparing the circuit">Preparazione circuito</h2>
       <progress max="100" value="5"></progress>
       <p id="loadText"></p>
     </div>
@@ -221,6 +222,8 @@
     <script src="src/simulation/engine.js" defer></script>
     <script src="src/render/car.js" defer></script>
     <script src="src/render/geometry.js" defer></script>
+    <script src="src/render/landmarks.js" defer></script>
+    <script src="src/render/trees.js" defer></script>
     <script src="src/render/city.js" defer></script>
     <script src="src/render/circuit.js" defer></script>
     <script src="src/render/world.js" defer></script>

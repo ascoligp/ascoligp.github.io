@@ -1,6 +1,6 @@
-ASCOLI PICENO  /  Dati del paesaggio
+ASCOLI PICENO  /  Dati del paesaggio  /  Landscape data
 
-IMMAGINE SATELLITARE
+IMMAGINE SATELLITARE  /  SATELLITE IMAGE
 Contains modified Copernicus Sentinel data 2025.
 
 Acquisizione Sentinel-2A del 9 agosto 2025. Composito a colori naturali
@@ -8,11 +8,16 @@ L2A (bande B04, B03 e B02) con risoluzione di 10 m, ritagliato dalla
 scena S2A_33TUH_20250809_0_L2A, riproiettato da UTM 33N e ricampionato
 su una griglia geografica di 1024 × 1024 pixel.
 Catalogo Earth Search, Element 84 / AWS Open Data.
+
+Sentinel-2A acquisition on 9 August 2025. Natural-colour L2A composite
+(bands B04, B03 and B02), 10 m resolution. Cropped from scene
+S2A_33TUH_20250809_0_L2A, reprojected from UTM 33N and resampled onto
+a 1024 × 1024 geographic grid. Earth Search, Element 84 / AWS Open Data.
 https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33TUH_20250809_0_L2A
 https://registry.opendata.aws/sentinel-2-l2a-cogs/
 https://cds.climate.copernicus.eu/licences/ec-sentinel
 
-RILIEVI
+RILIEVI  /  ELEVATION
 Produced using Copernicus data and information funded by the European Union - EU-DEM layers.
 
 Modello digitale di superficie EU-DEM, circa 30 m di risoluzione nativa.
@@ -21,10 +26,18 @@ tramite AWS Open Data. Sorgente EUDEM n40e010. Quote in metri ricampionate
 per interpolazione bilineare su una griglia geografica di 513 × 513 punti.
 Le quote includono gli effetti di edifici e vegetazione. Il profilo di
 gioco è una ricostruzione approssimativa delle pendenze stradali.
+
+EU-DEM surface model at approximately 30 m native resolution. Mapzen
+Terrain Tiles, Terrarium format, zoom 13, via AWS Open Data. Source
+EUDEM n40e010. Elevations in metres resampled by bilinear interpolation
+onto a 513 × 513 geographic grid. Buildings and vegetation affect the
+heights. The game approximates street gradients.
 https://ec.europa.eu/eurostat/web/gisco/geodata/digital-elevation-model/eu-dem
 https://registry.opendata.aws/terrain-tiles/
 https://github.com/tilezen/joerd/blob/master/docs/attribution.md
 
-ESTENSIONE
+ESTENSIONE  /  EXTENT
 Circa 8,2 km di lato. Coordinate WGS84.
 Da 13,526° E a 13,626° E e da 42,817° N a 42,891° N.
+About 8.2 km per side in WGS84. From 13.526° E to 13.626° E and
+42.817° N to 42.891° N.

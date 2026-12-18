@@ -7,22 +7,23 @@
   const { at, materials, batches } = AP.geometry,
     { landBuilder, neighbourhood, city, landscape } = AP.city,
     { roads } = AP;
-  function makeTrace(path, color, raise = 0, loop = false) {
+  function makeTrace(path, color, loop, overview) {
+    const raise = overview ? 2 : 0.11;
     const pts = path.nodes.map((p) => new V(p.x, p.y + raise, p.z));
     const line = new T.Mesh(
       new T.TubeGeometry(
         new T.CatmullRomCurve3(pts, loop, "centripetal"),
         Math.ceil(path.L / 4),
-        3.6,
+        overview ? 3.6 : 0.38,
         5,
         loop,
       ),
       new T.MeshBasicMaterial({
         color,
-        depthTest: false,
+        depthTest: !overview,
         depthWrite: false,
         transparent: true,
-        opacity: 0.94,
+        opacity: overview ? 0.94 : 0.72,
         fog: false,
       }),
     );
@@ -71,16 +72,16 @@
     sky.renderOrder = -10;
     scene.add(sky);
 
-    await loading(40, "Terreno e rilievi");
+    await loading(40, "Terreno e rilievi", "Terrain and elevation");
     let land = landBuilder(dem, building, img, scene, tr);
-    await loading(56, "Travertino, torri e quartieri");
+    await loading(56, "Travertino, torri e quartieri", "Travertine, towers and neighbourhoods");
     const m = materials(),
       B = batches(m);
     neighbourhood(B, land, building);
     city(B, land, building, tr);
-    await loading(72, "Mura e giardini");
-    landscape(B, land, building, scene);
-    await loading(85, "Asfalto e corsia box");
+    await loading(72, "Mura e giardini", "Walls and gardens");
+    landscape(B, land, building, tr);
+    await loading(85, "Asfalto e corsia box", "Asphalt and pit lane");
     const lamps = roads(B, tr, scene);
     B.flush(scene);
     let user = makeCar(),
@@ -98,9 +99,14 @@
     );
     marker.renderOrder = 15;
     scene.add(marker);
-    const trace = makeTrace(tr, 0xff3021, 2, true),
-      boxTrace = makeTrace(tr.pit, 0x15dfed, 2);
-    scene.add(trace, boxTrace);
+    // Keep the overview legible at city scale without covering the gate or
+    // drawing the route through rooftops when inspecting individual streets.
+    const traces = [true, false].map((overview) => {
+      const group = new T.Group();
+      group.add(makeTrace(tr, 0xff3021, true, overview), makeTrace(tr.pit, 0x15dfed, false, overview));
+      scene.add(group);
+      return group;
+    });
     let pixels = Math.min(global.devicePixelRatio || 1.25, 1.55),
       coef = 1,
       lastW = 0,
@@ -153,7 +159,9 @@
       const touring = view.type === "tour",
         s = view.run,
         d = cfg.camera || 0;
-      marker.visible = trace.visible = boxTrace.visible = touring;
+      marker.visible = touring;
+      traces[0].visible = touring && view.overview;
+      traces[1].visible = touring && !view.overview;
       user.visible = !touring;
       bots.forEach((b, i) => (b.visible = !touring && !!s?.rivals[i] && !s.rivals[i].finish));
       if (touring) {
@@ -170,8 +178,8 @@
         camera.fov = all ? 46 : 57;
         camera.far = Math.max(7800, r + 5200);
         camera.near = 0.85;
-        marker.position.set(...at(p, 0, 6));
-        marker.scale.setScalar(all ? 2.4 : clamp(r / 385, 0.45, 1.25));
+        marker.position.set(...at(p, 0, all ? 6 : 0.74));
+        marker.scale.setScalar(all ? 2.4 : clamp(r / 800, 0.1, 0.7));
         fog.density = all ? 0.000147 : 0.00049;
       } else {
         let p = s.sample,

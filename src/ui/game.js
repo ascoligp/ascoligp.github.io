@@ -32,38 +32,55 @@
       "times-grid",
       get("times-arringo", []).filter((r) => r.mode === 0),
     );
-  const settings = [
+  let language = get("language", "it") === "en" ? "en" : "it";
+  const txt = (it, en) => language === "en" ? en : it;
+  const km = (metres) => (metres / 1000).toFixed(2).replace(".", txt(",", "."));
+  function translatePage() {
+    document.documentElement.lang = language;
+    document.title = "Ascoli GP · " + txt("Circuito delle Cento Torri", "Circuit of the Hundred Towers");
+    for (const el of document.querySelectorAll("[data-en]")) {
+      el.dataset.it ??= el.textContent;
+      el.textContent = txt(el.dataset.it, el.dataset.en);
+    }
+    for (const el of document.querySelectorAll("[data-en-label]")) {
+      el.dataset.itLabel ??= el.getAttribute("aria-label");
+      el.setAttribute("aria-label", txt(el.dataset.itLabel, el.dataset.enLabel));
+    }
+  }
+  translatePage();
+  const sessionSettings = () => [
     [
       "mode",
-      "Modalità",
+      txt("Modalità", "Mode"),
       [
-        ["timer", "Prova a tempo", "Un giro cronometrato per battere il tuo record."],
-        ["flag", "Gara", "Tre giri, dieci monoposto, cinque scuderie. Sosta facoltativa al Jolly."],
+        ["timer", txt("Prova a tempo", "Time trial"), txt("Un giro cronometrato per battere il tuo record.", "One timed lap to beat your personal best.")],
+        ["flag", txt("Gara", "Race"), txt("Tre giri, dieci monoposto, cinque scuderie. Sosta facoltativa al Jolly.", "Three laps, ten cars and five teams. Optional pit stop at Jolly.")],
       ],
     ],
     [
       "weather",
-      "Condizioni",
+      txt("Condizioni", "Weather"),
       [
-        ["sun", "Sereno", "Cielo limpido e asfalto asciutto."],
-        ["sunset", "Tramonto", "Luce radente sulle facciate in travertino."],
-        ["rain", "Pioggia", "Meno aderenza, spazi di frenata più lunghi."],
+        ["sun", txt("Sereno", "Clear"), txt("Cielo limpido e asfalto asciutto.", "Clear skies and dry asphalt.")],
+        ["sunset", txt("Tramonto", "Sunset"), txt("Luce radente sulle facciate in travertino.", "Low sunlight on the travertine façades.")],
+        ["rain", txt("Pioggia", "Rain"), txt("Meno aderenza, spazi di frenata più lunghi.", "Less grip and longer braking distances.")],
       ],
     ],
     [
       "assist",
-      "Guida",
+      txt("Guida", "Driving"),
       [
         [
           "steer",
-          "Assistita",
-          "Frenata automatica e sterzo assistito. Gestisci il gas e scegli la traiettoria.",
+          txt("Assistita", "Assisted"),
+          txt("Frenata automatica e sterzo assistito. Gestisci il gas e scegli la traiettoria.", "Automatic braking and steering assistance. Control the throttle and choose your line."),
         ],
-        ["steer", "Sport", "Aiuto parziale in curva. Frena prima dei tornanti."],
-        ["steer", "Esperta", "Sterzo e frenata a tuo carico. Cambio automatico."],
+        ["steer", "Sport", txt("Aiuto parziale in curva. Frena prima dei tornanti.", "Some steering assistance. Brake before hairpins.")],
+        ["steer", txt("Esperta", "Expert"), txt("Sterzo e frenata a tuo carico. Cambio automatico.", "You steer and brake. Gears shift automatically.")],
       ],
     ],
   ];
+  let settings = sessionSettings();
   let state = "menu",
     world = null,
     tr = null,
@@ -83,19 +100,21 @@
   const tour = { type: "tour", pos: 0, overview: true, radius: 178, azimuth: 0, elev: 0.72 };
   const modal = $("modal");
   const soundBtn = () =>
-    btn("audio", cfg.audio ? "audio" : "mute", cfg.audio ? "Disattiva audio" : "Attiva audio");
+    btn("audio", cfg.audio ? "audio" : "mute", cfg.audio ? txt("Disattiva audio", "Mute sound") : txt("Attiva audio", "Enable sound"));
   function tools() {
     $("tools").innerHTML =
-      btn("records", "cup", "Record personali") +
-      btn("guide", "gamepad", "Comandi e informazioni") +
+      '<button class="round" id="language" data-act="language" lang="' + txt("en", "it") +
+      '" aria-label="' + txt("Switch to English", "Passa all’italiano") + '">' + txt("EN", "IT") + "</button>" +
+      btn("records", "cup", txt("Record personali", "Personal bests")) +
+      btn("guide", "gamepad", txt("Comandi e informazioni", "Controls and information")) +
       soundBtn() +
-      btn("full", "full", "Schermo intero");
+      btn("full", "full", txt("Schermo intero", "Full screen"));
     $("inTools").innerHTML =
-      (cfg.mode ? btn("pit", "pit", "Sosta al Jolly (B)") : "") +
-      btn("camera", "camera", "Visuale (C)") +
+      (cfg.mode ? btn("pit", "pit", txt("Sosta al Jolly (B)", "Jolly pit stop (B)")) : "") +
+      btn("camera", "camera", txt("Visuale (C)", "Camera (C)")) +
       soundBtn() +
-      btn("pause", "pause", "Pausa (Esc)");
-    $("maptools").innerHTML = btn("info", "info", "Dati geografici") + btn("menu", "x", "Torna al menu");
+      btn("pause", "pause", txt("Pausa (Esc)", "Pause (Esc)"));
+    $("maptools").innerHTML = btn("info", "info", txt("Dati geografici", "Geographic data")) + btn("menu", "x", txt("Torna al menu", "Back to menu"));
     $("setters").innerHTML = settings
       .map(([id, title, choices]) => {
         let [ic, choice] = choices[cfg[id]];
@@ -122,7 +141,7 @@
       return b.s - a.s;
     });
     return (
-      '<details class="classification"><summary>Classifica al momento dell’arrivo</summary><ol>' +
+      '<details class="classification"><summary>' + txt("Classifica al momento dell’arrivo", "Standings at the finish") + '</summary><ol>' +
       field
         .map((d) => {
           const me = d === run.player;
@@ -142,7 +161,7 @@
             d.team.name +
             " · " +
             d.number +
-            (me ? " (tu)" : "") +
+            (me ? txt(" (tu)", " (you)") : "") +
             "</li>"
           );
         })
@@ -175,7 +194,7 @@
         )
         .join("") +
         (k === "mode"
-          ? '<p>In gara parti decimo, sulla Ascoli n. 27.</p><div class="team-list">' +
+          ? '<p>' + txt("In gara parti decimo, sulla Ascoli n. 27.", "You start tenth in Ascoli car no. 27.") + '</p><div class="team-list">' +
             AP.teams
               .map(
                 (t) =>
@@ -194,21 +213,21 @@
   }
   function show(title, body, close = "dismiss") {
     $("inside").innerHTML =
-      '<div class="modalHead"><h2>' + title + "</h2>" + btn(close, "x", "Chiudi") + "</div>" + body;
+      '<div class="modalHead"><h2>' + title + "</h2>" + btn(close, "x", txt("Chiudi", "Close")) + "</div>" + body;
     if (!modal.open) modal.showModal();
   }
   function help() {
     const rows = [
-      ["Acceleratore", "W", "↑"],
-      ["Freno", "S", "↓", "Spazio"],
-      ["Sterzo", "A", "D", "←", "→"],
-      ["Cambia visuale", "C"],
-      ["Sosta al Jolly in gara", "B"],
-      ["Rimetti in pista (+2 s)", "R"],
-      ["Pausa", "Esc"],
+      [txt("Acceleratore", "Accelerate"), "W", "↑"],
+      [txt("Freno", "Brake"), "S", "↓", txt("Spazio", "Space")],
+      [txt("Sterzo", "Steer"), "A", "D", "←", "→"],
+      [txt("Cambia visuale", "Change camera"), "C"],
+      [txt("Sosta al Jolly in gara", "Jolly pit stop during a race"), "B"],
+      [txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)"), "R"],
+      [txt("Pausa", "Pause"), "Esc"],
     ];
     show(
-      "Comandi",
+      txt("Comandi", "Controls"),
       rows
         .map(
           ([name, ...keys]) =>
@@ -219,15 +238,15 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">Su touch usa i pedali e i due pulsanti di sterzo. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. Il passaggio ai box è automatico.</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e i due pulsanti di sterzo. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. Il passaggio ai box è automatico.", "On touchscreens use the pedals and steering buttons. In a race, request a stop before leaving Piazza Arringo. The car enters the pits automatically.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
-        "Circuito e fonti</button>",
+        txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
   }
   function info() {
     show(
-      "Il circuito",
-      '<p>Corso Vittorio Emanuele, Porta Tufilla, Lungotronto, centro storico, Porta Romana, Via Dino Angelini, Piazza Roma, Via XX Settembre e Piazza Arringo. Si torna su Corso Vittorio Emanuele per chiudere il giro di 3,49 km. L’ingresso ai box del Jolly passa da Via Dante Alighieri e prosegue su Viale De Gasperi.</p><p>Pista immaginaria adattata alle corse. Raggi di curva, larghezze e pendenze sono stati regolarizzati. Le altezze mancanti e le facciate sono ricostruite. Il modello digitale del terreno ha una risoluzione di circa 30 m.</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL 1.0</a><br><a href="geo/osm.json" download>Geometrie urbane</a> · <a href="geo/track.json" download>Tracciato adattato</a></p><p>Contains modified Copernicus Sentinel data 2025.<br>Produced using Copernicus data and information funded by the European Union – EU-DEM layers.</p><p><a href="geo/credits.txt" target="_blank">Fonti e rilievi</a> · <a href="vendor/three.LICENSE.txt" target="_blank">Three.js</a> · <a href="assets/fonts/OFL.txt" target="_blank">Barlow</a></p><p>Copertina illustrativa generata con IA.</p>',
+      txt("Il circuito", "The circuit"),
+      '<p>Corso Vittorio Emanuele, Porta Tufilla, Lungotronto, centro storico, Porta Romana, Via Dino Angelini, Piazza Roma, Via XX Settembre e Piazza Arringo. ' + txt("Si torna su Corso Vittorio Emanuele per chiudere il giro di 3,49 km. L’ingresso ai box del Jolly passa da Via Dante Alighieri e prosegue su Viale De Gasperi.", "The 3.49 km lap ends back on Corso Vittorio Emanuele. The Jolly pit lane runs from Via Dante Alighieri to Viale De Gasperi.") + '</p><p>' + txt("Pista immaginaria adattata alle corse. Raggi di curva, larghezze e pendenze sono stati regolarizzati. Le altezze mancanti e le facciate sono ricostruite. Il modello digitale del terreno ha una risoluzione di circa 30 m.", "This fictional circuit has been adapted for racing. Corner radii, widths and slopes have been adjusted. Façades and missing heights are estimates. The terrain model has a resolution of about 30 m.") + '</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL 1.0</a><br><a href="geo/osm.json" download>' + txt("Geometrie urbane", "City geometry") + '</a> · <a href="geo/track.json" download>' + txt("Tracciato adattato", "Adapted track") + '</a></p><p>Contains modified Copernicus Sentinel data 2025.<br>Produced using Copernicus data and information funded by the European Union – EU-DEM layers.</p><p><a href="geo/credits.txt" target="_blank">' + txt("Fonti e rilievi", "Sources and elevation") + '</a> · <a href="vendor/three.LICENSE.txt" target="_blank">Three.js</a> · <a href="assets/fonts/OFL.txt" target="_blank">Barlow</a></p><p>' + txt("Copertina illustrativa generata con IA.", "Menu artwork generated with AI.") + '</p>',
     );
   }
   function fmt(v) {
@@ -250,7 +269,7 @@
   function recordList() {
     let rows = records.slice().sort((a, b) => a.mode - b.mode || a.time - b.time);
     show(
-      "Record personali",
+      txt("Record personali", "Personal bests"),
       rows.length
         ? rows
             .map(
@@ -266,19 +285,20 @@
                 "</b></div>",
             )
             .join("")
-        : '<p>Completa una prova a tempo o una gara per registrare il tuo primo risultato su questo dispositivo.</p><div class="stack">' +
-            action("start", "Scendi in pista", true) +
+        : '<p>' + txt("Completa una prova a tempo o una gara per registrare il tuo primo risultato su questo dispositivo.", "Finish a time trial or race to save your first result on this device.") + '</p><div class="stack">' +
+            action("start", txt("Scendi in pista", "Hit the track"), true) +
             "</div>",
     );
   }
   const getJSON = async (name) => {
     const res = await fetch("geo/" + name + ".json");
-    if (!res.ok) throw Error("Dati del circuito non disponibili");
+    if (!res.ok) throw Error(txt("Dati del circuito non disponibili", "Circuit data unavailable"));
     return res.json();
   };
   function track() {
     return getJSON("track").then((data) => {
       tr = AP.trackFrom(data);
+      $("trackPos").max = tr.L;
       drawMap(false);
       return tr;
     });
@@ -326,19 +346,19 @@
       dot(tr.at(0), 11, "#ff352b", "#0b0c12");
     }
   }
-  function loading(n, t) {
+  function loading(n, t, english) {
     $("loading").querySelector("progress").value = n;
-    $("loadText").textContent = t;
+    $("loadText").textContent = english ? txt(t, english) : t;
     return new Promise((r) => setTimeout(r, 15));
   }
   async function init() {
     if (world) return world;
-    await loading(10, "Dati di Ascoli Piceno");
+    await loading(10, txt("Dati di Ascoli Piceno", "Loading Ascoli Piceno"));
     await routePromise;
     if (!tr) await track();
     const can = $("world");
     const [osm] = await Promise.all([getJSON("osm"), document.fonts.ready]);
-    await loading(29, "Costruzione del paesaggio");
+    await loading(29, txt("Costruzione del paesaggio", "Building the landscape"));
     if (
       !can.getContext("webgl2", { antialias: true, powerPreference: "high-performance" }) &&
       !can.getContext("webgl", { antialias: true })
@@ -372,7 +392,7 @@
     $("loading").hidden = false;
     try {
       await init();
-      await loading(96, "Griglia di partenza");
+      await loading(96, txt("Griglia di partenza", "Starting grid"));
       $("menu").hidden = true;
       $("game").hidden = false;
       $("race").hidden = isTour;
@@ -400,12 +420,12 @@
       console.error(e);
       toMenu();
       show(
-        "Avvio interrotto",
+        txt("Avvio interrotto", "Unable to start"),
         '<p id="reason"></p><div class="stack">' +
-          action(isTour ? "tour" : "start", "Riprova", true) +
+          action(isTour ? "tour" : "start", txt("Riprova", "Try again"), true) +
           "</div>",
       );
-      $("reason").textContent = "Il circuito non si è caricato. " + e.message;
+      $("reason").textContent = txt("Il circuito non si è caricato. ", "The circuit could not be loaded. ") + e.message;
     }
   }
   function endRace() {
@@ -425,22 +445,22 @@
       save("times-grid", records);
     }
     show(
-      cfg.mode ? "Arrivo · " + run.position + "° posto" : "Giro completato",
+      cfg.mode ? txt("Arrivo · " + run.position + "° posto", "Finish · P" + run.position) : txt("Giro completato", "Lap complete"),
       '<div class="over">' +
-        (pb ? "Nuovo record personale" : "Tempo finale") +
+        (pb ? txt("Nuovo record personale", "New personal best") : txt("Tempo finale", "Final time")) +
         '</div><div class="record">' +
         fmt(run.time) +
         "</div>" +
         run.lapTimes
           .map(
-            (t, i) => '<div class="statline"><span>Giro ' + (i + 1) + "</span><b>" + fmt(t) + "</b></div>",
+            (t, i) => '<div class="statline"><span>' + txt("Giro ", "Lap ") + (i + 1) + "</span><b>" + fmt(t) + "</b></div>",
           )
           .join("") +
-        (run.penalty ? "<p>Inclusi " + run.penalty + " s per riposizionamento.</p>" : "") +
+        (run.penalty ? txt("<p>Inclusi " + run.penalty + " s per riposizionamento.</p>", "<p>Includes a " + run.penalty + " s reset penalty.</p>") : "") +
         standings() +
         '<div class="stack">' +
-        action("start", "Riprova", true) +
-        action("menu", "Menu principale") +
+        action("start", txt("Riprova", "Try again"), true) +
+        action("menu", txt("Menu principale", "Main menu")) +
         "</div>",
       "menu",
     );
@@ -463,16 +483,16 @@
     quiet();
     cancelAnimationFrame(frameId);
     show(
-      "Pausa",
+      txt("Pausa", "Pause"),
       "<p>" +
         tr.street(run.player.s) +
         " · " +
         fmt(run.time) +
         '</p><div class="stack">' +
-        action("resume", "Riprendi", true) +
-        action("reset", "Rimetti in pista (+2 s)") +
-        action("start", "Ricomincia") +
-        action("menu", "Menu principale") +
+        action("resume", txt("Riprendi", "Resume"), true) +
+        action("reset", txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)")) +
+        action("start", txt("Ricomincia", "Restart")) +
+        action("menu", txt("Menu principale", "Main menu")) +
         "</div>",
       "resume",
     );
@@ -487,36 +507,41 @@
   function pit() {
     if (!cfg.mode || state !== "drive") return;
     if (run.lap === run.laps) {
-      message("Box chiusi nell’ultimo giro");
+      message(txt("Box chiusi nell’ultimo giro", "Pits closed on the last lap"));
       return;
     }
     if (run.player.pit >= 0) return;
     if (run.player.s >= 0 && mod(run.player.s, tr.L) >= tr.entry) {
-      message("Ingresso già superato");
+      message(txt("Ingresso già superato", "Pit entry already passed"));
       return;
     }
     run.pitRequest = !run.pitRequest;
     document.querySelector("[data-act=pit]").setAttribute("aria-pressed", run.pitRequest);
-    message(run.pitRequest ? "Sosta prenotata · Jolly" : "Sosta annullata");
+    message(run.pitRequest ? txt("Sosta prenotata · Jolly", "Pit stop requested · Jolly") : txt("Sosta annullata", "Pit stop cancelled"));
   }
   function setFly(x) {
     fly = x;
-    $("fly").textContent = fly ? "Ferma" : "Sorvola";
+    $("fly").textContent = fly ? txt("Ferma", "Stop") : txt("Sorvola", "Fly over");
   }
   function updateTour() {
     const p = tr.at(tour.pos);
-    $("landmark").textContent = tour.overview ? "Ascoli Piceno" : tr.street(tour.pos);
-    $("distance").textContent = (tour.pos / 1000).toFixed(2).replace(".", ",") + " / 3,49 km";
+    let place = tr.street(tour.pos);
+    if (tour.pos >= 1125 && tour.pos <= 1155) place = "Porta Tufilla";
+    if (tour.pos >= 1300 && tour.pos <= 1358) place = "Santa Maria Intervineas";
+    if (tour.pos >= 3228 && tour.pos <= 3287)
+      place = txt("Battistero e Duomo", "Baptistery and Cathedral");
+    $("landmark").textContent = tour.overview ? "Ascoli Piceno" : place;
+    $("distance").textContent = km(tour.pos) + " / " + km(tr.L) + " km";
     $("elevation").textContent = tour.overview
-      ? "Pista rossa · Box azzurri"
-      : Math.round(p.y) + " m s.l.m.";
+      ? txt("Pista rossa · Box azzurri", "Track in red · Pit lane in blue")
+      : Math.round(p.y) + txt(" m s.l.m.", " m above sea level");
     if (fly) $("trackPos").value = tour.pos;
-    document.querySelector("[data-act=overview]").textContent = tour.overview ? "Da vicino" : "Vista aerea";
+    document.querySelector("[data-act=overview]").textContent = tour.overview ? txt("Da vicino", "Close up") : txt("Vista aerea", "Overview");
   }
   function camera() {
     cfg.camera = (cfg.camera + 1) % 3;
     save("game", cfg);
-    message(["Inseguimento", "A bordo", "Inseguimento alto"][cfg.camera]);
+    message([txt("Inseguimento", "Chase"), txt("A bordo", "Cockpit"), txt("Inseguimento alto", "High chase")][cfg.camera]);
   }
   function toggleAudio() {
     cfg.audio = !cfg.audio;
@@ -539,6 +564,14 @@
     const a = b.dataset.act;
     if (settings.some((r) => r[0] === a)) return options(a);
     switch (a) {
+      case "language":
+        language = txt("en", "it");
+        save("language", language);
+        translatePage();
+        settings = sessionSettings();
+        tools();
+        $("language").focus();
+        break;
       case "choice":
         cfg[b.dataset.keyname] = Number(b.dataset.val);
         save("game", cfg);
@@ -566,8 +599,8 @@
           else await document.documentElement.requestFullscreen();
         } catch {
           show(
-            "Schermo intero",
-            "<p>Il browser ha bloccato lo schermo intero. Apri il gioco in una scheda dedicata oppure usa il comando del browser.</p>",
+            txt("Schermo intero", "Full screen"),
+            txt("<p>Il browser ha bloccato lo schermo intero. Apri il gioco in una scheda dedicata oppure usa il comando del browser.</p>", "<p>Your browser blocked full screen. Open the game in a separate tab or use the browser’s full-screen control.</p>"),
           );
         }
         break;
@@ -652,7 +685,7 @@
     if (e.code === "KeyM") toggleAudio();
     if (e.code === "KeyR" && count <= 0) {
       run.resetRoad();
-      message("Riposizionamento · +2 s");
+      message(txt("Riposizionamento · +2 s", "Reset · +2 s"));
     }
   });
   addEventListener("keyup", (e) => {
@@ -711,47 +744,47 @@
   function hud() {
     let p = run.player,
       s = run.sample,
-      km = Math.round(p.v * 3.6),
+      speed = Math.round(p.v * 3.6),
       gear = [0, 72, 109, 141, 174, 207, 244, 281, 335],
       i = 1;
-    while (i < 8 && km >= gear[i]) i++;
+    while (i < 8 && speed >= gear[i]) i++;
     const rpm = clamp(
-      (i === 1 ? 0.12 : 0.56) + ((i === 1 ? 0.88 : 0.44) * (km - gear[i - 1])) / (gear[i] - gear[i - 1]),
+      (i === 1 ? 0.12 : 0.56) + ((i === 1 ? 0.88 : 0.44) * (speed - gear[i - 1])) / (gear[i] - gear[i - 1]),
       0,
       1,
     );
     $("rev").firstElementChild.style.width = rpm * 100 + "%";
-    $("kmh").textContent = km;
+    $("kmh").textContent = speed;
     $("gear").textContent = i;
     $("timer").textContent = fmt(run.time);
     $("lap").textContent = cfg.mode
-      ? "GIRO " + run.lap + "/3   ·   POS " + run.position + "/" + (1 + run.rivals.length)
-      : "PROVA A TEMPO";
+      ? txt("GIRO ", "LAP ") + run.lap + "/3   ·   POS " + run.position + "/" + (1 + run.rivals.length)
+      : txt("PROVA A TEMPO", "TIME TRIAL");
     $("best").textContent = cfg.mode
-      ? "Giro  " + fmt(run.time - run.lapStart)
-      : "Record  " + fmt(personal());
+      ? txt("Giro  ", "Lap  ") + fmt(run.time - run.lapStart)
+      : txt("Record  ", "Best  ") + fmt(personal());
     $("street").textContent =
       p.pit >= 0 ? (p.pit < 96 ? "Via Dante Alighieri" : "Jolly · Viale De Gasperi") : tr.street(p.s);
     $("sector").textContent =
-      (mod(Math.max(0, p.s), tr.L) / 1000).toFixed(2).replace(".", ",") +
+      km(mod(Math.max(0, p.s), tr.L)) +
       " KM   /   " +
       Math.round(s.y) +
       " M";
-    $("count").textContent = count > 0 ? Math.min(3, Math.ceil(count)) : count > -0.77 ? "VIA!" : "";
+    $("count").textContent = count > 0 ? Math.min(3, Math.ceil(count)) : count > -0.77 ? txt("VIA!", "GO!") : "";
     $("hint").textContent =
       performance.now() < flashEnd
         ? flash
         : count > 0 || (p.s < 3 && run.t < 6)
           ? matchMedia("(pointer:coarse)").matches
-            ? "Tieni premuto GAS"
-            : "W o ↑ per accelerare"
+            ? txt("Tieni premuto GAS", "Hold GAS")
+            : txt("W o ↑ per accelerare", "Press W or ↑ to accelerate")
           : "";
     let warn = "",
       danger = false;
     if (p.pit >= 0) {
-      warn = run.pitTime > 0 ? "Sosta  ·  " + run.pitTime.toFixed(1) + " s" : "Jolly  ·  corsia box";
+      warn = run.pitTime > 0 ? txt("Sosta  ·  ", "Pit stop  ·  ") + run.pitTime.toFixed(1) + " s" : txt("Jolly  ·  corsia box", "Jolly  ·  pit lane");
     } else if (run.pitRequest && p.s >= 0 && tr.entry - mod(p.s, tr.L) < 330) {
-      warn = "Jolly  ·  ingresso automatico";
+      warn = txt("Jolly  ·  ingresso automatico", "Jolly  ·  automatic entry");
     } else if (count <= 0) {
       let dist = 1e5,
         k = 0;
@@ -767,14 +800,14 @@
       if (dist < 1e4) {
         danger = p.v > cap * 1.03;
         warn =
-          (danger ? "FRENA  ·  " : "") +
-          (k > 0 ? "Destra" : "Sinistra") +
+          (danger ? txt("FRENA  ·  ", "BRAKE  ·  ") : "") +
+          (k > 0 ? txt("Destra", "Right") : txt("Sinistra", "Left")) +
           "  " +
           Math.ceil(dist / 5) * 5 +
           " m";
       }
       if (run.hit > 0.4) {
-        warn = "Contatto";
+        warn = txt("Contatto", "Contact");
         danger = true;
       }
     }

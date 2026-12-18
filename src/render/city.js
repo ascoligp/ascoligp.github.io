@@ -1,10 +1,9 @@
 (function (global) {
   "use strict";
   const T = THREE,
-    { clamp, lerp, mod } = AP,
-    V = T.Vector3,
+    { clamp, lerp } = AP,
     pi = Math.PI;
-  const { rand, pick, add, at, adj, tex } = AP.geometry;
+  const { rand, pick, add, adj, tex } = AP.geometry;
   function landBuilder(map, osm, sat, sc, tr) {
     let X = map.x,
       Z = map.z,
@@ -204,6 +203,10 @@
         y = high(x, z),
         p = { x, y, z, dx: 1, dz: 0 };
       const dist = nearest(x, z);
+      if (name === "Torre campanaria") {
+        AP.landmarks.campanile(B, { ...p, y: land.streetLevel(x, z) });
+        continue;
+      }
       if (kind === "tower" && dist.d > 17) {
         tower(
           { ...p, y: y - 3 },
@@ -300,61 +303,8 @@
           h / 7,
         );
       }
-    // Porta Tufilla: arched road opening, solid upper floor and pitched roof
-    const g = tr.at(
-      tr.nodes.reduce((a, b) =>
-        Math.hypot(b.x + 254.6, b.z + 346.7) < Math.hypot(a.x + 254.6, a.z + 346.7) ? b : a,
-      ).s,
-    );
+    AP.landmarks.gate(B, tr);
     const sand = 0xe6d6b7;
-    for (let r of [-6.8, 6.8]) box(adj(g, r, -2), 2.6, 16.9, 6.1, sand, "stone");
-    box(adj(g, 0, 9.0), 16.2, 2.1, 6.1, sand, "stone");
-    box(adj(g, 0, 10.6), 16.8, 0.47, 6.5, sand);
-    box(adj(g, 0, 11.02), 16.1, 3.8, 6, sand, "stone");
-    box(adj(g, 0, 14.75), 16.25, 1.1, 6.15, sand, "stone");
-    function archAt(x, y, r, top) {
-      for (let i = 0; i < 16; i++) {
-        const a = (pi * i) / 16,
-          b = (pi * (i + 1)) / 16,
-          f = x + r * Math.cos(a),
-          t = x + r * Math.cos(b),
-          l = y + r * Math.sin(a),
-          m = y + r * Math.sin(b);
-        for (let side of [-3.06, 3.06])
-          quad(
-            "stone",
-            at(g, f, l, side),
-            at(g, t, m, side),
-            at(g, t, top, side),
-            at(g, f, top, side),
-            sand,
-            0.98,
-            0.15,
-            0.4,
-          );
-        quad(
-          "plain",
-          at(g, f, l, -3.06),
-          at(g, t, m, -3.06),
-          at(g, t, m, 3.06),
-          at(g, f, l, 3.06),
-          0x95836e,
-        );
-      }
-    }
-    archAt(0, 3.55, 5.5, 9.08);
-    for (let j of [-3.55, 3.55])
-      quad(
-        "tile",
-        at(g, -8.6, 15.8, j),
-        at(g, 8.6, 15.8, j),
-        at(g, 8.6, 17.7),
-        at(g, -8.6, 17.7),
-        0xffffff,
-        0.93,
-        5,
-        1.4,
-      );
     // Monument in the Giardini
     const stat = { x: 105, z: 31, y: high(105, 31), dx: 1, dz: 0 };
     for (let [w, h, y] of [
@@ -368,81 +318,5 @@
     box(adj(stat, 0, 6.3), 0.51, 0.64, 0.5, 0x344c3c);
   }
 
-  function landscape(B, land, osm, sc) {
-    const { high, nearest } = land;
-    const canopy = [],
-      trunks = [],
-      C = new T.Color(),
-      dummy = new T.Object3D();
-    const tree = (x, z, r = 1, forced = false) => {
-      const test = nearest(x, z);
-      if (test.d < 9.5 || (test.d > 185 && !forced)) return;
-      const y = high(x, z),
-        h = (6 + rand() * 5.4) * r,
-        thin = rand() > 0.79;
-      trunks.push([x, y + h * 0.24, z, h * 0.021, h * 0.55, h * 0.021, 0x6a503b]);
-      const w = h * (thin ? 0.128 : 0.315),
-        c = pick([0x60823d, 0x34582c, 0x61772f, 0x4f7438, 0x678442, 0x48642d, 0x3e6136]);
-      canopy.push([x, y + h * 0.76, z, w, h * (thin ? 0.61 : 0.38), w, c]);
-      if (!thin && test.d < 60)
-        for (let k = 0; k < 4; k++) {
-          let a = rand() * 6.28;
-          canopy.push([
-            x + Math.sin(a) * w * 0.67,
-            y + h * (0.6 + rand() * 0.28),
-            z + Math.cos(a) * w * 0.67,
-            w * 0.76,
-            w * 0.84,
-            w * 0.77,
-            c,
-          ]);
-        }
-    };
-    for (let [x, z] of osm.trees) tree(x, z, 1, true);
-    function inside(pp, x, z) {
-      let ok = false;
-      for (let i = 0, j = pp.length - 1; i < pp.length; j = i++) {
-        const [a, b] = pp[i],
-          [c, d] = pp[j];
-        if (b > z != d > z && x < ((c - a) * (z - b)) / (d - b) + a) ok = !ok;
-      }
-      return ok;
-    }
-    for (let poly of osm.parks) {
-      const u = poly.map((p) => p[0]),
-        v = poly.map((p) => p[1]),
-        a = Math.min(...u),
-        b = Math.max(...u),
-        c = Math.min(...v),
-        d = Math.max(...v);
-      for (let j = 0; j < Math.min(800, ((b - a) * (d - c)) / 76); j++) {
-        let x = lerp(a, b, rand()),
-          z = lerp(c, d, rand());
-        if (inside(poly, x, z)) tree(x, z, 1 + rand() * 0.48);
-      }
-    }
-    for (let x = 45; x < 194; x += 16) tree(x, 13 + rand() * 6, 1.05);
-    for (let [poly] of osm.water.map((p) => [p]))
-      for (let j = 1; j < poly.length; j++) {
-        let [x, z] = poly[j],
-          [u, v] = poly[j - 1];
-        for (let q = 0; q < Math.hypot(u - x, z - v); q += 12)
-          tree(lerp(x, u, rand()), lerp(z, v, rand()), 1.2);
-      }
-    function inst(geo, list) {
-      const mesh = new T.InstancedMesh(geo, new T.MeshLambertMaterial({ flatShading: true }), list.length);
-      list.forEach(([x, y, z, a, b, c, k], i) => {
-        dummy.position.set(x, y, z);
-        dummy.scale.set(a, b, c);
-        dummy.rotation.y = rand() * pi * 2;
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-        mesh.setColorAt(i, C.set(k).multiplyScalar(0.82 + rand() * 0.32));
-      });
-      sc.add(mesh);
-    }
-    inst(new T.DodecahedronGeometry(1, 0), canopy);
-    inst(new T.CylinderGeometry(0.67, 1, 1, 5, 1, true), trunks);
-  }
-  AP.city = { landBuilder, neighbourhood, city, landscape };
+  AP.city = { landBuilder, neighbourhood, city, landscape: AP.trees.landscape };
 })(globalThis);
