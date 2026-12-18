@@ -1,0 +1,216 @@
+(function (global) {
+  "use strict";
+  const T = THREE,
+    { clamp, lerp, mod } = AP,
+    V = T.Vector3,
+    pi = Math.PI;
+  const { at, adj } = AP.geometry;
+  function roads(B, tr, sc) {
+    const { quad, box, push } = B;
+    function stripe(p, q, l1, r1, l2, r2, h, col, m = "plain", u = 1, v = 1, v0 = 0, light = 1) {
+      const points = [at(p, l1, h), at(p, r1, h), at(q, r2, h), at(q, l2, h)];
+      push(m, points, col, light, [0, v0, u, v0, u, v0 + v, 0, v0 + v], [0, 1, 2, 0, 2, 3]);
+    }
+    function paintRoad(path, pit = false) {
+      const count = path.n - (pit ? 1 : 0);
+      for (let i = 0; i < count; i++) {
+        const p = path.point(i),
+          q = path.point(i + 1),
+          s = p.s,
+          t = q.s;
+        let aw = p.w,
+          bw = q.w;
+        const shade = pit ? 0.9 : s > 1250 && s < 2300 ? 0.86 : 0.99;
+        const h = pit ? -0.035 : 0;
+        stripe(p, q, -aw, aw, -bw, bw, h, 0xffffff, "tarmac", 1, path.ds / 13, s / 13, shade);
+        for (let side of [-1, 1]) {
+          let a = aw * side,
+            b = bw * side;
+          let open = pit
+            ? s < 48 || s > path.L - 55
+            : side === 1 &&
+              ((s > tr.entry - 4 && s < tr.entry + 48) || (s > tr.exit - 60 && s < tr.exit + 6));
+          const curbing = Math.abs(p.k) > 0.012;
+          const curb = curbing && Math.sign(p.k) === side && !pit;
+          let color = Math.floor(i / 2) % 2 ? 0xe52b29 : 0xe9e9df;
+          if (!open) {
+            stripe(
+              p,
+              q,
+              a,
+              a - side * (curb ? 0.73 : 0.45),
+              b,
+              b - side * (curb ? 0.73 : 0.45),
+              h + 0.018,
+              curb ? color : 0x666364,
+            );
+            stripe(
+              p,
+              q,
+              a - 0.18 * side,
+              a - 0.34 * side,
+              b - 0.18 * side,
+              b - 0.34 * side,
+              h + 0.024,
+              0xf5f2e4,
+            );
+
+            quad("plain", at(p, a, h + 0.04), at(q, b, h + 0.04), at(q, b, -2.8), at(p, a, -2.8), 0x6b655a);
+            let ad =
+              (s < 245 ||
+                s > tr.L - 120 ||
+                (s > 1910 && s < 2200) ||
+                (s > 560 && s < 970) ||
+                (s > 2450 && s < 2850)) &&
+              !pit;
+            let material = ad ? (Math.floor(i / 16) % 2 ? "wallAd" : "redAd") : "plain";
+            let faceCol = ad ? 0xffffff : pit ? 0xc2c5c6 : color;
+            if (!pit || side < 0 || s < 132 || s > 257) {
+              quad(
+                material,
+                at(p, a, -0.08),
+                at(q, b, -0.08),
+                at(q, b, 1.04),
+                at(p, a, 1.04),
+                faceCol,
+                side < 0 ? 0.84 : 0.99,
+                -side / 4,
+                1,
+                (-side * i) / 4,
+              );
+              quad(
+                "plain",
+                at(p, a, 1.04),
+                at(q, b, 1.04),
+                at(q, b + 0.34 * side, 1.04),
+                at(p, a + 0.34 * side, 1.04),
+                ad ? 0xf9f6ec : faceCol,
+              );
+              if (
+                !pit &&
+                (s < 245 ||
+                  s > tr.L - 120 ||
+                  (s > 510 && s < 1140) ||
+                  (s > 2450 && s < 2850) ||
+                  (s > 1840 && s < 2320))
+              ) {
+                quad(
+                  "mesh",
+                  at(p, a, 1.03),
+                  at(q, b, 1.03),
+                  at(q, b + 0.28 * side, 3.55),
+                  at(p, a + 0.28 * side, 3.55),
+                  0xffffff,
+                  1,
+                  0.6,
+                  1,
+                );
+                if (i % 3 === 0) box(adj(p, a + 0.12 * side, 1.01), 0.075, 2.56, 0.075, 0x444c50);
+              }
+            }
+          }
+        }
+      }
+    }
+    for (const { s, lat } of AP.grid) {
+      const p = tr.at(s + 2.9),
+        q = tr.at(s + 3.1);
+      stripe(p, q, lat - 1.42, lat + 1.42, lat - 1.42, lat + 1.42, 0.022, 0xf5f2e7);
+      for (let d of [1, -1])
+        stripe(
+          p,
+          tr.at(s + 1.4),
+          lat + d * 1.42,
+          lat + d * 1.32,
+          lat + d * 1.42,
+          lat + d * 1.32,
+          0.024,
+          0xf1eddd,
+        );
+    }
+    paintRoad(tr);
+    paintRoad(tr.pit, true);
+    function gate(s) {
+      const p = tr.at(s);
+      for (let side of [-1, 1]) box(adj(p, (p.w + 0.3) * side, -1.2), 0.55, 7.15, 0.85, 0x222934);
+      box(adj(p, 0, 5.74), p.w * 2 + 1.25, 2.04, 0.93, 0x20232b);
+      quad(
+        "gantry",
+        at(p, -p.w - 0.54, 5.8, -0.48),
+        at(p, p.w + 0.54, 5.8, -0.48),
+        at(p, p.w + 0.54, 7.84, -0.48),
+        at(p, -p.w - 0.54, 7.84, -0.48),
+      );
+      box(adj(p, 0, 4.87), 3.7, 0.93, 0.34, 0x17181c);
+      let lamps = [];
+      for (let j = -2; j <= 2; j++) {
+        let bulb = new T.Mesh(
+          new T.SphereGeometry(0.23, 10, 7),
+          new T.MeshBasicMaterial({ color: 0x410a0a }),
+        );
+        bulb.position.set(...at(p, j * 0.67, 5.33, -0.25));
+        lamps.push(bulb);
+        sc.add(bulb);
+      }
+      return lamps;
+    }
+    let lights = gate(17);
+    stripe(tr.at(-0.58), tr.at(0.58), -6.5, 6.5, -6.5, 6.5, 0.034, 0xffffff, "check", 11, 1);
+    for (let i = 0; i < 12; i++) {
+      const p = tr.pit.at(134 + i * 10),
+        q = tr.pit.at(144 + i * 10);
+      box(adj(p, 8.4, -2, 5), 8, 7.15, 10.2, 0x434956);
+      quad("garage", at(p, 4.34, -0.1), at(q, 4.34, -0.1), at(q, 4.34, 3.2), at(p, 4.34, 3.2));
+      quad("boxAd", at(p, 4.31, 3.2), at(q, 4.31, 3.2), at(q, 4.31, 5.1), at(p, 4.31, 5.1));
+    }
+    function flag(s, side) {
+      const p = tr.at(s),
+        r = side * (p.w + 0.8);
+      box(adj(p, r, -0.5), 0.09, 7.1, 0.09, 0x777e84);
+      for (let j = 0; j < 3; j++) {
+        let x = j * 0.8,
+          off = 0.18 * Math.sin(j * 2.3),
+          end = 0.18 * Math.sin((j + 1) * 2.3);
+        quad(
+          "plain",
+          at(p, r + off, 4.9, x),
+          at(p, r + end, 4.96, x + 0.81),
+          at(p, r + end, 6.6, x + 0.81),
+          at(p, r + off, 6.5, x),
+          [0x008453, 0xfffcf4, 0xe02820][j],
+        );
+      }
+    }
+    for (let s = 4; s < 211; s += 19.5) flag(s, -1);
+    for (let s of [
+      872, 1080, 1210, 1325, 1470, 1490, 1520, 1910, 2055, 2283, 2408, 2630, 2820, 2975, 3090, 3160, 3260,
+      3380, 3430, 3460,
+    ])
+      flag(s, 1);
+    for (let [s, dir] of [
+      [292, -1],
+      [405, 1],
+      [477, -1],
+      [1188, 1],
+      [1354, 1],
+      [1551, -1],
+      [1659, 1],
+      [1708, -1],
+      [1850, 1],
+      [2307, -1],
+      [2337, -1],
+    ]) {
+      for (let j = -1; j < 2; j++) {
+        const p = tr.at(s + 1 + j * 3.4),
+          r = -dir * (p.w + 0.63);
+        const l = adj(p, r, 1.12);
+        box(l, 0.12, 1.53, 0.1, 0x444751);
+        let a = adj(l, 0.11 * dir, 0.12, -0.97),
+          b = adj(l, 0.11 * dir, 0.12, 0.97);
+        quad("chev", at(a), at(b), at(b, 0, 1.6), at(a, 0, 1.6), 0xffffff, 1, 1, 1);
+      }
+    }
+    return lights;
+  }
+  AP.roads = roads;
+})(globalThis);

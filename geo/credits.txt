@@ -1,0 +1,30 @@
+ASCOLI PICENO  /  Dati del paesaggio
+
+IMMAGINE SATELLITARE
+Contains modified Copernicus Sentinel data 2025.
+
+Acquisizione Sentinel-2A del 9 agosto 2025. Composito a colori naturali
+L2A (bande B04, B03 e B02) con risoluzione di 10 m, ritagliato dalla
+scena S2A_33TUH_20250809_0_L2A, riproiettato da UTM 33N e ricampionato
+su una griglia geografica di 1024 × 1024 pixel.
+Catalogo Earth Search, Element 84 / AWS Open Data.
+https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33TUH_20250809_0_L2A
+https://registry.opendata.aws/sentinel-2-l2a-cogs/
+https://cds.climate.copernicus.eu/licences/ec-sentinel
+
+RILIEVI
+Produced using Copernicus data and information funded by the European Union - EU-DEM layers.
+
+Modello digitale di superficie EU-DEM, circa 30 m di risoluzione nativa.
+Dati Mapzen Terrain Tiles, formato Terrarium, livello 13, distribuiti
+tramite AWS Open Data. Sorgente EUDEM n40e010. Quote in metri ricampionate
+per interpolazione bilineare su una griglia geografica di 513 × 513 punti.
+Le quote includono gli effetti di edifici e vegetazione. Il profilo di
+gioco è una ricostruzione approssimativa delle pendenze stradali.
+https://ec.europa.eu/eurostat/web/gisco/geodata/digital-elevation-model/eu-dem
+https://registry.opendata.aws/terrain-tiles/
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+
+ESTENSIONE
+Circa 8,2 km di lato. Coordinate WGS84.
+Da 13,526° E a 13,626° E e da 42,817° N a 42,891° N.
