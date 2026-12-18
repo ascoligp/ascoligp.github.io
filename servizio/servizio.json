@@ -1,0 +1,26 @@
+{
+  "nome": "AscoliGP",
+  "account": "ascoligp-svc",
+  "preparazione": [
+    {
+      "comando": [
+        "C:\\Program Files\\nodejs\\node.exe",
+        "scripts\\build.mjs"
+      ]
+    }
+  ],
+  "programmi": [
+    {
+      "nome": "server",
+      "comando": [
+        "C:\\Program Files\\nodejs\\node.exe",
+        "scripts\\serve.mjs"
+      ],
+      "porta": 8797,
+      "controllo": "http://127.0.0.1:8797/",
+      "ambiente": {
+        "PORT": "8797"
+      }
+    }
+  ]
+}
