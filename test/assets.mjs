@@ -22,7 +22,7 @@ assert(!city.buildings.some(([, kind]) => kind === "grandstand"));
 const land = json(geo + "land.json");
 assert(land.x.length * land.z.length === land.h.length && land.h.every(Number.isFinite));
 const page = read("public/index.html", "utf8");
-assert.match(page, /<footer[^>]*>[^]*?href="https:\/\/fabiomariani.github.io\/"[^>]*>Fabio Mariani<\/a>\s*<\/footer>/);
+assert.match(page, /<footer[^>]*>\s*by <a href="https:\/\/fabiomariani.github.io\/"[^>]*>Fabio Mariani<\/a>\s*<\/footer>/);
 assert.equal(page.match(/Fabio Mariani/g)?.length, 1);
 assert.match(page, /<div class="brand">[^]*?<\/svg>\s*ASCOLI GP\s*<\/div>/);
 assert.doesNotMatch(page, /<img\b/i);

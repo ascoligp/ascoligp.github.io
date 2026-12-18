@@ -45,6 +45,7 @@ for (let [, id] of html.matchAll(/id="([^"]+)"/g)) els[id] = el();
 global.addEventListener = (e, f) => (events[e] = f);
 global.matchMedia = () => ({ matches: false });
 global.document = {
+  documentElement: {},
   createElement: () => el(),
   activeElement: { tagName: "BODY" },
   getElementById(id) {
@@ -64,6 +65,7 @@ global.requestAnimationFrame = (fn) => {
 global.cancelAnimationFrame = () => {
   f = null;
 };
+els.language = { focus() {} };
 for (const [, name] of html.matchAll(/<script src="(src\/[^"]+)"/g)) file(name);
 const act = (act, kv = {}) => events.click({ target: { closest: () => ({ dataset: { act, ...kv } }) } });
 let m = performance.now();
@@ -82,6 +84,17 @@ const frames = (n) => {
 };
 const press = (code) => events.keydown({ code, preventDefault() {} });
 (async () => {
+  assert.equal(document.documentElement.lang, "it");
+  await act("language");
+  assert.equal(document.documentElement.lang, "en");
+  assert(els.setters.innerHTML.includes("Time trial"));
+  await act("guide");
+  assert(els.inside.innerHTML.includes("Controls"));
+  await act("info");
+  assert(els.inside.innerHTML.includes("City geometry"));
+  await act("dismiss");
+  await act("language");
+  assert(els.setters.innerHTML.includes("Prova a tempo"));
   await act("guide");
   assert(els.modal.open);
   await act("dismiss");
@@ -111,6 +124,7 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   frames(2300);
   assert(els.inside.innerHTML.includes("Giro completato"));
   await act("menu");
+  await act("language");
   await act("mode");
   assert(els.inside.innerHTML.includes("Vettore"));
   await act("choice", { keyname: "mode", val: 1 });
@@ -120,10 +134,10 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   assert(els.lap.textContent.includes("10/10"));
   press("KeyB");
   frames(1);
-  assert(els.hint.textContent.includes("prenotata"));
+  assert(els.hint.textContent.includes("requested"));
   press("KeyW");
   frames(4500);
-  assert(els.inside.innerHTML.includes("Arrivo"));
+  assert(els.inside.innerHTML.includes("Finish"));
   assert.equal(els.inside.innerHTML.match(/<li /g).length, 10);
   console.log("Controls, tour, time trial and 10-car race OK");
 });

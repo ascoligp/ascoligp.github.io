@@ -4,10 +4,10 @@
 
 | Element | Evidence | Interpretation in the game |
 | --- | --- | --- |
-| Road network and route | OSM way nodes and names | Filtered, widened and smoothed. The first hairpins were opened and the line through Arringo was shifted locally by up to 1.65 m. |
-| Buildings, walls, parks and water | OSM outlines and classifications | Simplified rings, filled courtyards, some inferred heights, roof colours and vegetation. A buffered corridor cuts back 108 obstructing outlines in this snapshot. No windows. |
+| Road network and route | OSM way nodes and names | Filtered, widened and smoothed. The first hairpins were opened and a chicane through Piazza Arringo clears both the Baptistery and the Cathedral. |
+| Buildings, walls, parks and water | OSM outlines and classifications | Simplified rings, filled courtyards, some inferred heights, roof colours and vegetation. A buffered corridor cuts back 105 obstructing outlines. Both church footprints at the chicane retain their original outlines with more than 25 cm of clearance from the asphalt. |
 | Side streets and piazzas | Road paths and pedestrian areas around both routes | Widths often inferred from tags. Approximate paving around Piazza Roma, Piazza Cecco d’Ascoli and Ventidio Basso. Surface meshes extend roughly 90 m from the course. |
-| Landmarks | Named features | The gate at Porta Tufilla and Arringo fountains are interpretations. |
+| Landmarks | Named features | Porta Tufilla has a widened passage for the full racing surface. The bell tower at Santa Maria Intervineas is shifted 5 m north to preserve the right-hand side of the widened course. |
 | Ground and skyline | EU-DEM surface elevations, Sentinel-2A colour | Surface heights can include roofs and trees. Smoothed race grades, lowered terrain under roads and varying mesh density are game adaptations. |
 | Box lane, fences, kerbs and race furniture | Game design | Fictional placement. The Jolly access uses Via Dante Alighieri and Viale Alcide De Gasperi. |
 

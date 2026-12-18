@@ -15,10 +15,10 @@ The menu reads geo/track.json for its outline. Starting a session loads the city
 
 ## Rendering
 
-- **geometry.js** builds tiled canvas materials and spatially batches static geometry. **city.js** samples the terrain, projects the satellite texture, triangulates roofs, extrudes walls and adds trees, landmarks and paving. The compact surface vertices share the terrain grid. Building clearance is baked before playback.
+- **geometry.js** builds tiled canvas materials and spatially batches static geometry. **city.js** samples the terrain, projects the satellite texture, triangulates roofs, extrudes walls and adds paving. **landmarks.js** models Porta Tufilla and the Intervineas campanile. **trees.js** paints foliage textures for paired vertical planes and the Canvas fallback. The compact surface vertices share the terrain grid. Building clearance is baked before playback.
 - **circuit.js** builds the racing strips, barriers, garages, starting slots and lights. **car.js** constructs the meshes in metres. The car points along local −Z. Detailed player and lighter rival variants share geometry routines. Wheels, steering and brake lamps are animated separately. No external model or sound file is required.
 - **world.js** creates WebGL lights, sky shader, weather, scene, cameras, vehicle transforms and distance culling. **software.js** projects the same sampled paths onto Canvas with simplified scenery when WebGL context creation fails.
-- **ui/game.js** manages menu, loading, tour, race, pause and results. Local storage keys are prefixed with cento27-. **ui/audio.js** owns the oscillator graph.
+- **ui/game.js** manages menu, loading, tour, race, pause and results. The menu translates static labels and game messages in place. Local storage keys are prefixed with cento27-. **ui/audio.js** owns the oscillator graph.
 
 ## Checks
 

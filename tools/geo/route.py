@@ -137,6 +137,14 @@ a = [
     for x, z in a[:-1]
 ]
 a = a[3:] + a[:3]
+# Through the gap south of the Baptistery, then left around Porta della Musa
+# and right again to join the Corso. Keep the two OSM building outlines intact.
+start = next(i for i, (x, z) in enumerate(a) if -264 < x < -262 and 20 < z < 23)
+end = next(i for i, (x, z) in enumerate(a) if -182 < x < -181 and 9 < z < 11)
+a[start:end] = [
+    (-263, 21.3), (-251, 19.9), (-241, 19.2), (-231, 18.4),
+    (-223, 18.25), (-215, 11.4), (-212, 11.0), (-201, 11.0), (-191, 10.7),
+]
 a = [(0, 0)] + a[1:] + [a[0], (0, 0)]
 a = np.array(a)
 g = json.load(open("dem.json"))

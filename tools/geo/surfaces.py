@@ -65,9 +65,18 @@ S.prepare(corr)
 build = []
 blocks = []
 changed = 0
+protected = {"Battistero di San Giovanni", "Cattedrale di Sant'Emidio"}
+landmarks = []
 for h, typ, pts, name in osm["buildings"]:
+    # Move the Intervineas campanile just north of the widened racing line.
+    if name == "Torre campanaria" and typ == "tower":
+        pts = [(x, z - 5) for x, z in pts]
     g = S.Polygon(pts).buffer(0)
-    if corr.intersects(g):
+    if name in protected:
+        print(name, "asphalt clearance", track.distance(g))
+        assert track.distance(g) > 0.25
+        landmarks.append(g)
+    elif corr.intersects(g):
         g = g.difference(corr)
         changed += 1
     for b in parts(g, "Polygon"):
@@ -89,7 +98,10 @@ osm["walls"] = [
     for line in parts(S.LineString(p).difference(corr), "LineString")
     if line.length > 0.5
 ]
-solid = blocks + [S.LineString(p) for h, p in osm["walls"]]
+assert len(landmarks) == len(protected)
+solid = [g for g, b in zip(blocks, build) if b[3] not in protected] + [
+    S.LineString(p) for h, p in osm["walls"]
+]
 gap = S.distance(track, solid)
 print(
     "clipped", changed, "retained", len(build), "min clearance", gap.min(), flush=True

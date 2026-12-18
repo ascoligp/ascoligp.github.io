@@ -50,6 +50,11 @@ global.THREE.WebGLRenderer = class {
         }
       });
       assert.equal(nan + err, 0);
+      const trees = s.children.filter(o => o.material?.map?.name.startsWith("tree-"));
+      assert.equal(new Set(trees.map(o => o.material.map.name)).size, 4);
+      const treeCount = trees.reduce((n, o) => n + o.geometry.index.count / 12, 0);
+      assert(treeCount > 300 && Number.isInteger(treeCount));
+      console.log("Crossed plane trees", treeCount);
       assert(faces > 5000);
       assert.equal(s.children.filter((m) => m.name.startsWith("CT27") && m.visible).length, 10);
       console.log({ draw, faces, nan, err, objects: s.children.length });
@@ -62,6 +67,8 @@ for (const m of [
   "simulation/engine",
   "render/car",
   "render/geometry",
+  "render/landmarks",
+  "render/trees",
   "render/city",
   "render/circuit",
   "render/world",

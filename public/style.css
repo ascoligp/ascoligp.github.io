@@ -157,6 +157,11 @@ nav {
   width: 21px;
   height: 21px;
 }
+#language {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-size: 14px;
+}
 .round:hover,
 .secondary:hover {
   background: #ffffff35;

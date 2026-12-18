@@ -47,7 +47,11 @@
             [3060, 4.35],
             [3100, 5.65],
             [3190, 5.55],
-            [3255, 4.25],
+            [3228, 4.25],
+            [3240, 3.32],
+            [3253, 3.12],
+            [3262, 3.12],
+            [3275, 4.44],
             [3310, 5.15],
             [3380, 6.6],
             [L, 6.6],
@@ -115,5 +119,10 @@
       cap[i % N] = Math.min(cap[i % N], Math.sqrt(cap[(i + 1) % N] ** 2 + 2 * tr.ds * 13.2 * g));
     return cap;
   }
-  global.AP = { trackFrom, limits, mod, clamp, lerp };
+  // The gate piers and the two church walls take the place of race barriers.
+  function hasBarrier(s, side) {
+    if (s >= 1142 && s <= 1152) return false;
+    return side < 0 ? s < 3237 || s > 3263 : s < 3228 || s > 3295;
+  }
+  global.AP = { trackFrom, limits, mod, clamp, lerp, hasBarrier };
 })(globalThis);

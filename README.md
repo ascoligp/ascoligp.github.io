@@ -1,8 +1,8 @@
 # Ascoli GP · Circuito delle Cento Torri
 
-A browser racing game by [Fabio Mariani](https://fabiomariani.github.io/) set in Ascoli Piceno, Italy. The in-game interface is in Italian.
+A browser racing game by [Fabio Mariani](https://fabiomariani.github.io/) set in Ascoli Piceno, Italy. Use **EN** or **IT** on the main menu to switch between English and Italian. Italian is the default. The game saves the selection in the browser.
 
-Drive a 3,485.56 m fictional circuit. From Corso Vittorio Emanuele the route runs past Porta Tufilla and Lungotronto, crosses the historic centre, turns at Porta Romana and returns via Via Dino Angelini, Piazza Roma, Via XX Settembre and Piazza Arringo. Access the Jolly pit lane from Via Dante Alighieri onto Viale Alcide De Gasperi. This is a closed-course game with adapted geometry. Never use it as a driving route.
+Drive a 3,486.29 m fictional circuit. From Corso Vittorio Emanuele the route runs past Porta Tufilla and Lungotronto, crosses the historic centre, turns at Porta Romana and returns via Via Dino Angelini, Piazza Roma, Via XX Settembre and Piazza Arringo. Access the Jolly pit lane from Via Dante Alighieri onto Viale Alcide De Gasperi. This is a closed-course game with adapted geometry. Never use it as a driving route.
 
 ## Start here
 
@@ -68,8 +68,8 @@ Read [architecture](docs/ARCHITECTURE.md), [geodata and editing](docs/GEOGRAPHY.
 
 ## Scope and next improvements
 
-The track centreline, street network and many footprints derive from OpenStreetMap. The skyline, heights, road widths, track furniture, vegetation and building finishes include estimates. Windows are intentionally absent. The current model is stylised. Satellite and elevation pixels cannot resolve shop fronts or kerbs.
+The track centreline, street network and many footprints derive from OpenStreetMap. The skyline, heights, road widths, track furniture, vegetation and building finishes include estimates. Most buildings have simplified façades. The current model is stylised. Satellite and elevation pixels cannot resolve shop fronts or kerbs.
 
 The driving model uses track-relative motion and approximate contact resolution. AI cars use the main route and have no tyre, fuel or team strategy. Race position is on-track order. Reset penalties affect the timer. The CPU fallback simplifies buildings, lighting and aerial views. The bundled Three.js r160 classic build emits a deprecation warning.
 
-Next priorities are manual reference checks at road level, surveyed landmark heights, bespoke facades for Porta Tufilla and the cathedral, more detailed elevation and road cross-sections, AI pit strategy and real-device visual regression tests.
+Next priorities are manual reference checks at road level, surveyed landmark heights, a detailed cathedral façade, more detailed elevation and road cross-sections, AI pit strategy and real-device visual regression tests.

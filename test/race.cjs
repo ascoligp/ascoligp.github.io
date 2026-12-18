@@ -1,7 +1,13 @@
 const assert = require("node:assert/strict");
 for (const name of ["track", "field", "engine"]) require("../src/simulation/" + name + ".js");
 const tr = AP.trackFrom(require("../public/geo/track.json"));
-assert(tr.L > 3485 && tr.L < 3486);
+assert(tr.L > 3486 && tr.L < 3487);
+assert(tr.at(1147).w > 4.05);
+assert(tr.at(3261).k < -0.02 && tr.at(3271).k > 0.02);
+for (const side of [-1, 1]) {
+  assert(!AP.hasBarrier(1147, side) && !AP.hasBarrier(3250, side));
+  assert(AP.hasBarrier(1130, side) && AP.hasBarrier(1160, side));
+}
 assert(tr.street(0) === "Corso Vittorio Emanuele");
 assert(tr.street(325) === "Via Porta Tufilla");
 assert.deepEqual([2320, 2500, 2980, 3025, 3100, 3400].map(tr.street), [
@@ -76,25 +82,27 @@ for (const p of tr.nodes.concat(tr.pit.nodes)) {
   if (!cells.has(key)) cells.set(key, []);
   cells.get(key).push(p);
 }
-function clearance([x, z]) {
+function clearance([x, z], margin) {
   const key = Math.floor(x / 15) * 1024 + Math.floor(z / 15);
   for (let i = -1; i <= 1; i++)
     for (let j = -1; j <= 1; j++) {
       const pts = cells.get(key + i * 1024 + j);
       if (pts)
         for (const p of pts)
-          assert((x - p.x) ** 2 + (z - p.z) ** 2 > (p.w + 1) ** 2, "Ingombro a " + p.s + " m");
+          assert((x - p.x) ** 2 + (z - p.z) ** 2 > (p.w + margin) ** 2, "Ingombro a " + p.s + " m");
     }
 }
-function checkLine(pts) {
+function checkLine(pts, margin = 1) {
   for (let i = 1; i < pts.length; i++) {
     const [x, z] = pts[i - 1],
       [u, v] = pts[i],
       n = Math.ceil(Math.hypot(u - x, v - z) * 2);
-    for (let j = 0; j <= n; j++) clearance([x + ((u - x) * j) / (n || 1), z + ((v - z) * j) / (n || 1)]);
+    for (let j = 0; j <= n; j++) clearance([x + ((u - x) * j) / (n || 1), z + ((v - z) * j) / (n || 1)], margin);
   }
 }
-for (const [, , pts] of osm.buildings) checkLine([...pts, pts[0]]);
+const churches = new Set(["Battistero di San Giovanni", "Cattedrale di Sant'Emidio"]);
+for (const [, , pts, name] of osm.buildings) checkLine([...pts, pts[0]], churches.has(name) ? 0.25 : 1);
+assert(osm.buildings.some(([, , pts, name]) => name === "Torre campanaria" && pts[0][1] < -335));
 for (const [, pts] of osm.walls) checkLine(pts);
 console.log(
   "Verified clearances",

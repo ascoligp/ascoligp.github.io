@@ -86,6 +86,7 @@
     const mk = (key, map = null, opts = {}) =>
       (m[key] = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true, map, ...opts }));
     mk("plain");
+    AP.trees.materials(mk);
     mk(
       "stone",
       tex(512, 512, (c, w, h) => {
@@ -271,10 +272,13 @@
         B = add(b, v),
         C = add(c, v),
         D = add(d, v);
-      quad(name, a, b, B, A, color, shade * 0.82);
-      quad(name, c, d, D, C, color, shade * 0.74);
-      quad(name, d, a, A, D, color, shade * 0.57);
-      quad(name, b, c, C, B, color, shade * 0.91);
+      const u = name === "stone" ? width / 6 : 1,
+        t = name === "stone" ? length / 6 : 1,
+        h = name === "stone" ? height / 6 : 1;
+      quad(name, a, b, B, A, color, shade * 0.82, u, h);
+      quad(name, c, d, D, C, color, shade * 0.74, u, h);
+      quad(name, d, a, A, D, color, shade * 0.57, t, h);
+      quad(name, b, c, C, B, color, shade * 0.91, t, h);
       quad("plain", A, B, C, D, color, shade);
     }
     function flush(sc) {
