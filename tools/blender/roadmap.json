@@ -13,8 +13,8 @@
       "done": true
     },
     {
-      "title": "Ponte Maggiore: ritagliare il modello e posizionarlo",
-      "done": false
+      "title": "Ponte Maggiore: modello ritagliato e posizionato",
+      "done": true
     },
     {
       "title": "Scarpate e sponde del fiume dal terreno",
@@ -30,7 +30,7 @@
     },
     {
       "title": "Render dell'intero circuito con il rilievo",
-      "done": false
+      "done": true
     }
   ],
   "export": [

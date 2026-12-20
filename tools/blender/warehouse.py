@@ -52,7 +52,10 @@ MODELS = {
                       dx=-2.5, dy=-5.0, rot=1.0),
     'ponte_maggiore': dict(id='c8a9c87343b43370bccbcd66aa7a991', title='Ascoli Piceno - Ponte Maggiore',
                            author='Marco Scoccia', lat=42.853963, lon=13.585681, bridge='Ponte Maggiore',
-                           hold='includes its surroundings; trim before placing'),
+                           # the roadway only between the abutments and at deck height (it also holds the
+                           # approach roads and a river bed); no palms: the city plants its own trees
+                           trim=(('sfondo', (-45.0, -30.0, 8.0, 46.0, 40.0, 99.0)), ('queen', None)), deck=8.95,
+                           dx=-1.5, dy=2.0, rot=2.0),
     'palazzo_capitani': dict(id='58e5adc77bd3da122035e4a992adc6c9', title='Ascoli Piceno - Palazzo dei Capitani',
                              author='Marco Scoccia', lat=42.85441416115584, lon=13.57565569612606,
                              osm=['Palazzo dei Capitani del Popolo'],
@@ -139,6 +142,20 @@ def load(key, bpy):
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in bad], context='FACES')
         bm.to_mesh(me)
         bm.free()
+    for prefix, box in MODELS[key].get('trim', ()):
+        # keep a material's faces only inside a box (x0, y0, z0, x1, y1, z1) of model coordinates, or not at all
+        which = {i for i, mt in enumerate(me.materials) if mt and mt.name.startswith(prefix)}
+        if which:
+            import bmesh
+            bm = bmesh.new()
+            bm.from_mesh(me)
+
+            def out(f):
+                c = f.calc_center_median()
+                return box is None or not all(box[j] <= c[j] <= box[j + 3] for j in range(3))
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in which and out(f)], context='FACES')
+            bm.to_mesh(me)
+            bm.free()
     for mt in me.materials:
         if mt:
             matte(mt)
@@ -293,8 +310,9 @@ def transform(m, V):
     return W
 
 
-def place(key, bpy, ground):
-    """Import a model and stand it in the city. `ground(x, y)` gives the terrain height."""
+def place(key, bpy, ground, near=None):
+    """Import a model and stand it in the city. `ground(x, y)` gives the terrain height and
+    `near(x, y)` the distance from the course."""
     m = MODELS[key]
     ob = load(key, bpy)
     if ob is None:
@@ -304,8 +322,15 @@ def place(key, bpy, ground):
     me.vertices.foreach_get('co', V)
     W = transform(m, V.reshape(-1, 3))
     H = hull(W[:, :2])
-    base = m.get('base', max(float(V.reshape(-1, 3)[:, 2].min()), 0.0))  # model height that meets the ground
-    W[:, 2] += min(ground(x, y) for x, y in H) - base
+    if 'deck' in m:  # a bridge hangs from its roadway, at the road height of one end of the footprint
+        ends = [H[int(np.argmin(H[:, 0]))], H[int(np.argmax(H[:, 0]))]] if np.ptp(H[:, 0]) > np.ptp(H[:, 1]) else \
+               [H[int(np.argmin(H[:, 1]))], H[int(np.argmax(H[:, 1]))]]
+        # the end nearer the course has the surveyed road height; the far one only the coarse terrain
+        x, y = min(ends, key=lambda q: near(*q)) if near else ends[0]
+        W[:, 2] += ground(x, y) - m['deck']
+    else:
+        base = m.get('base', max(float(V.reshape(-1, 3)[:, 2].min()), 0.0))  # model height that meets the ground
+        W[:, 2] += min(ground(x, y) for x, y in H) - base
     me.vertices.foreach_set('co', W.ravel())
     me.update()
     return ob

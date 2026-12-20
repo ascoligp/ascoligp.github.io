@@ -951,6 +951,7 @@ def main():
     if a.warehouse:
         import warehouse as WH
         monuments = {k: WH.targets(m)[0] for k, m in WH.MODELS.items() if 'hold' not in m and os.path.exists(WH.path(k))}
+    modelled_bridges = {WH.MODELS[k]['bridge'] for k in monuments if 'bridge' in WH.MODELS[k]}
     replaced = {i for idx in monuments.values() for i in idx}
     # the wall survey: building index -> [(end, end, record)] in city coordinates
     surveyed = {}
@@ -1166,7 +1167,7 @@ def main():
     nbr = 0
     for w_ in oroot.iter('way'):
         tags = {t.get('k'): t.get('v') for t in w_.findall('tag')}
-        if tags.get('man_made') != 'bridge':
+        if tags.get('man_made') != 'bridge' or tags.get('name') in modelled_bridges:
             continue
         Q = np.array([((onodes[nd.get('ref')][1] - 13.581379) * 81680, -(42.853849 - onodes[nd.get('ref')][0]) * 111100)
                       for nd in w_.findall('nd') if nd.get('ref') in onodes])
@@ -1181,8 +1182,9 @@ def main():
     print(f'{nbr} bridges')
     near.build('buildings', slots, coll)
     for k_, idx in monuments.items():
-        c_ = np.mean([np.mean(osm['buildings'][i][2], 0) for i in idx], 0) * (1, -1)
-        if cam_dist(*c_) < a.context and WH.place(k_, bpy, ground):
+        c_ = (np.mean([np.mean(osm['buildings'][i][2], 0) for i in idx], 0) * (1, -1) if idx else
+              np.concatenate(WH.targets(WH.MODELS[k_])[1]).mean(0))  # a bridge stands for no building
+        if cam_dist(*c_) < a.context and WH.place(k_, bpy, ground, course_dist):
             print('3D Warehouse:', k_)
     if far.f:
         far.build('context', slots, coll)

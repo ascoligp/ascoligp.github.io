@@ -40,6 +40,9 @@ def report():
     seen = {r['id'] for r in survey if r['id'] in shot}
     usable = {r['id'] for r in survey if r['id'] in shot and r.get('visible') in ('yes', 'partial')
               and (r.get('confidence') or 0) >= MIN_CONFIDENCE}
+    # a model set aside for good (its hold says what stays instead) is not waited for
+    aside = [f for f in monuments if 'stays' in f['properties'].get('status', '')]
+    monuments = [f for f in monuments if f not in aside]
     placed = [f for f in monuments if f['properties'].get('status') == 'placed']
     lap = views('circuit')
     checked = set().union(*(views(r) for r in SURVEY_RUNS)) & lap if lap else set()
@@ -57,17 +60,19 @@ def report():
     phases = [
         phase('base', 'Dati di base dal GeoJSON', sum(base), len(base), 'file', 5),
         phase('monuments', 'Monumenti da 3D Warehouse', len(placed), len(monuments), 'modelli', 10,
-              ', '.join(f['properties']['key'] for f in monuments if f not in placed) and
-              'in sospeso: ' + ', '.join(f['properties']['key'] for f in monuments if f not in placed)),
+              '; '.join(x for x in (
+                  ', '.join(f['properties']['key'] for f in monuments if f not in placed) and
+                  'in sospeso: ' + ', '.join(f['properties']['key'] for f in monuments if f not in placed),
+                  aside and 'non usati: ' + ', '.join(f['properties']['key'] for f in aside)) if x)),
         phase('photos', 'Foto Street View dei muri', len(shot), len(ids), 'muri', 10),
         phase('survey', 'Muri letti dalle foto', len(seen), len(shot), 'muri', 5),
         phase('usable', 'Muri con rilievo utilizzabile', len(usable), len(ids), 'muri', 15,
               f'{len(seen) - len(usable)} foto non leggibili (ponteggi, alberi, edifici davanti)'),
         phase('buildings', 'Edifici costruiti dal rilievo', len({building[k] for k in usable}), len(set(building.values())),
               'edifici', 10),
-        phase('review', 'Viste renderizzate accanto alle foto', len(checked), len(lap), 'viste', 20),
-        checklist('finishing', 'Rifiniture della città', 15),
-        checklist('export', 'Città nel gioco', 10),
+        phase('review', 'Viste renderizzate accanto alle foto', len(checked), len(lap), 'viste', 10),
+        checklist('finishing', 'Rifiniture della città', 20),
+        checklist('export', 'Città nel gioco', 15),
     ]
     total = sum(p['weight'] for p in phases)
     percent = sum(p['weight'] * (p['done'] / p['total'] if p['total'] else 0) for p in phases) / total * 100

@@ -199,7 +199,7 @@ model keep their own generators.
 
 ```sh
 .venv/bin/python tools/blender/city.py --region cams --cams 5-f,20-f,40-f,55-f --name survey-test --warehouse --survey
-.venv/bin/python tools/blender/city.py --samples 20 --name survey --warehouse --survey   # the whole lap
+.venv/bin/python tools/blender/city.py --samples 20 --name survey --warehouse --survey   # the whole lap, 21 minutes
 ```
 
 `tools/blender/progress.py` counts photos, records, placed landmarks and rendered views
@@ -213,7 +213,9 @@ the model is; it also writes `modeling/progress.json`.
 geolocated them, so each one arrives in metres with east and north axes around a WGS84
 point. `warehouse.py fit` slides and turns the footprint over the OSM outline of the same
 building; the shift (2 to 6 m) and turn (up to 5.5 degrees) are kept in `MODELS`.
-`warehouse.py geojson` writes the placed footprints to `modeling/monuments.geojson` and
+A model can be trimmed on import (`trim`: a material's faces kept only inside a box, or
+dropped) and a bridge hangs from its `deck` height at the road level of its two ends,
+replacing the generated bridge of the same OSM name. `warehouse.py geojson` writes the placed footprints to `modeling/monuments.geojson` and
 marks the walls of those buildings in `facades.geojson`, so the wall survey knows they
 are already modelled.
 
@@ -235,7 +237,7 @@ are already modelled.
 | [San Francesco](https://3dwarehouse.sketchup.com/model/c4e019377c403d4dfa405f3b114bd63e) | Giorgio S. | 89% |
 | [Porta Solestà](https://3dwarehouse.sketchup.com/model/95a6703cccd8f599ca022320d94947cd) | Giorgio S. | 87% |
 | [Porta Tufilla](https://3dwarehouse.sketchup.com/model/f15cd3410607074eda15bb861dd137bf) | Giorgio S. | Not used: 6.8 m wide in all, narrower than the 8 m race lane, so the generated wide gate stays |
-| [Ponte Maggiore](https://3dwarehouse.sketchup.com/model/c8a9c87343b43370bccbcd66aa7a991) | Marco Scoccia | On hold: includes its surroundings and needs trimming |
+| [Ponte Maggiore](https://3dwarehouse.sketchup.com/model/c8a9c87343b43370bccbcd66aa7a991) | Marco Scoccia | 70%, trimmed to the roadway between the abutments, the arches, parapets, lamps and the east exedra |
 
 The models fall under the 3D Warehouse General Model License. It allows adapting them
 and distributing them inside a larger work with substantial content of its own, and
