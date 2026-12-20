@@ -25,6 +25,7 @@ Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because th
 - **Prova a tempo** runs continuously. The quickest valid lap plays back as a translucent ghost. Clear weather and sunset share records, rain has its own. Cutting a marked inside edge costs three seconds. Cuts and resets invalidate solo and qualifying laps.
 - **Assistita** handles steering and braking while you control the throttle. Sport reduces assistance. Esperta gives you manual steering and braking. Release the steering controls to hold your heading, even in a bend.
 - The telemetry panel shows shift lights and revs, G-forces, gear, speed, throttle and brake, DRS, tyre life and the gap to the car ahead. The two DRS zones are Via Dino Angelini and the start straight. The DRS box turns green when the DRS is available. Braking closes the flap. In a race the DRS needs a completed lap and a car less than a second ahead at the start of the zone. Rain disables it.
+- Follow another car closely on a straight to use its slipstream: the car ahead cuts your drag and the gap turns green. In fast corners the air behind it costs a little grip.
 - Choose **Sereno**, **Tramonto** or **Pioggia**. The rain setting changes grip and braking. Click **Esplora in 3D** to scrub along the track, drag the view or start a flyover.
 
 | Action | Key |

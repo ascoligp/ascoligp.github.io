@@ -866,6 +866,7 @@
     tele.ready = ready;
     const ahead = cfg.mode && p.pit < 0 && p.v > 5 ? run.gapAhead(p) : Infinity;
     $("gapBox").hidden = !(ahead < 10);
+    $("gapBox").classList.toggle("tow", p.tow > 0.15);
     $("gap").textContent = "+" + ahead.toFixed(2);
     const elapsed = run.time - run.lapStart;
     $("timer").textContent = fmt(run.qualifying ? 600 - run.t : run.race ? run.time : elapsed);

@@ -840,6 +840,9 @@ progress::-webkit-progress-value {
   display: block;
   margin-bottom: 0.4em;
 }
+#gapBox.tow b {
+  color: var(--green);
+}
 #sector {
   display: block;
   margin-top: 0.7em;

@@ -200,3 +200,21 @@ assert.equal(flap.player.drs, 1);
 flap.player.s = 2900;
 flap.step(1 / 90, {});
 assert.equal(flap.toggleDrs(), 0);
+
+// Aerodynamics: the player follows a rival 10 m ahead, or drives alone without `lat`.
+const behind = (s, v, lat, steps) => {
+  const session = new AP.Session(tr, { mode: 1, assist: 2, weather: 0, laps: 3 });
+  for (const r of session.rivals) r.s = 1200;
+  if (lat !== undefined) Object.assign(session.rivals[0], { s: s + 10, v, lat, reaction: 0 });
+  Object.assign(session.player, { s, v, lat: 0 });
+  for (let i = 0; i < steps; i++) session.step(1 / 90, { go: true });
+  return session;
+};
+// The tow adds speed on Via Dino Angelini. A car 3 m to the side gives no tow.
+const alone = behind(2460, 60, undefined, 135).player.v;
+assert(behind(2460, 60, 0, 135).player.v > alone + 0.8);
+assert.equal(behind(2460, 60, 3, 135).player.v, alone);
+// Dirty air costs a little grip in the fast bend at 818 m, none on the straight.
+const grip = (s, lat) => { const session = behind(s, 40, lat, 1); return session.grip(session.player); };
+assert(grip(818, 0) < grip(818) && grip(818, 0) > 0.9 * grip(818));
+assert.equal(grip(2600, 0), grip(2600));
