@@ -123,10 +123,13 @@
 
   function bridges(B, tr, land) {
     // Ponte Nuovo has a fourth, smaller opening over Via Porta Tufilla.
-    const crossing = tr.at(1084.5);
+    const { deck, radius, spring, bankRise } = tr.tufilla;
+    const crossing = tr.at(tr.tufilla.crossing);
+    const deckHeight = deck - crossing.y;
     const modern = { ...crossing, dx: -0.999, dz: -0.045 };
-    bridge(B, modern, -18, 90, 13, 12.1,
-      [[0, 6.4, 4.6], [21, 11, -1.6], [47, 12.4, -2.6], [73, 11, -1.6]]);
+    // The stone slab and asphalt add 0.37 m above the arch masonry.
+    bridge(B, modern, -7.6, 90, 13, deckHeight - 0.37,
+      [[0, radius, spring], [21, 11, -4], [47, 12.4, -5.4], [73, 11, -4]]);
     // The old crossing is lower and narrower. Both bearings follow the local OSM ways.
     const old = { x: -134, z: -351, y: 129, dx: -0.98, dz: -0.2 };
     bridge(B, old, 0, 82, 5.3, 0.2,
@@ -137,7 +140,7 @@
 
     // Tie the far abutments into the streets on the opposite banks.
     for (const [p, end, width, height, distance] of [
-      [modern, 90, 13, 12.47, 42], [old, 82, 5.3, 0.57, 8], [maggiore, 96, 14, 0.67, 16],
+      [modern, 90, 13, deckHeight, 42], [old, 82, 5.3, 0.57, 8], [maggiore, 96, 14, 0.67, 16],
     ]) {
       const a = adj(p, end, height), b = adj(a, distance);
       b.y = land.streetLevel(b.x, b.z);
@@ -151,14 +154,14 @@
     // Raised riverside street on the driver's left, descending to the junction.
     const bank = (s) => {
       const p = tr.at(s);
-      const rise = 12.5 * AP.smooth((s - 870) / 195) * AP.smooth((1171 - s) / 80);
-      return adj(p, -p.w - 2.4, rise);
+      return adj(p, -p.w - 2.4, bankRise(p));
     };
     for (let s = 870; s < 1170; s += 2) {
       const a = bank(s), b = bank(s + 2);
       B.quad("stone", at(a, 0, -16), at(b, 0, -16), at(b), at(a), stone, 0.88, 0.34, 2.7);
       B.quad("strada", at(a), at(b), at(b, -9), at(a, -9), 0xffffff, 1, 0.4, 1.8);
       B.quad("stone", at(a, -9, -16), at(b, -9, -16), at(b, -9), at(a, -9), stone, 0.7, 0.34, 2.7);
+      if (Math.abs(s + 1 - tr.tufilla.crossing) < 7) continue;
       B.quad("stone", at(a), at(b), at(b, 0, 0.94), at(a, 0, 0.94), stone, 1, 0.34, 0.16);
       B.quad("plain", at(a, 0.12, 0.94), at(b, 0.12, 0.94), at(b, -0.6, 0.94), at(a, -0.6, 0.94), stone);
     }

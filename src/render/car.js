@@ -670,28 +670,7 @@
     );
     box(0, 0.937, 2.315, 1.17, 0.239, 0.04, carbon, -0.655);
     box(0, 1.04, 2.253, 1.175, 0.027, 0.047, C, -0.26);
-    if (hd) decal(1.151, 0.225, 0, 0.952, 2.335, -0.655, wingArt(name, paint, second));
-    else
-      decal(
-        1.151,
-        0.225,
-        0,
-        0.952,
-        2.335,
-        -0.655,
-        texture("driver" + number, 512, 100, (ctx, w, h) => {
-          ctx.fillStyle = "#101217";
-          ctx.fillRect(0, 0, w, h);
-          ctx.fillStyle = paint;
-          ctx.fillRect(0, 0, 126, h);
-          ctx.fillStyle = second;
-          ctx.fillRect(w - 126, 0, 126, h);
-          ctx.fillStyle = "white";
-          ctx.textAlign = "center";
-          ctx.font = "italic 900 98px Arial";
-          ctx.fillText(String(number), 250, 86);
-        }),
-      );
+    decal(1.151, 0.225, 0, 0.952, 2.335, -0.655, wingArt(name, paint, second));
     box(0, 0.454, 2.235, 1.034, 0.046, 0.386, carbon, -0.277);
     box(0, 0.33, 2.226, 1.08, 0.034, 0.278, carbon, -0.164);
     box(0, 0.243, 2.117, 0.23, 0.227, 0.294, ebony);

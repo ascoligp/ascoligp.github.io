@@ -75,7 +75,7 @@
           txt("Frenata automatica e sterzo assistito. Gestisci il gas e scegli la traiettoria.", "Automatic braking and steering assistance. Control the throttle and choose your line."),
         ],
         ["steer", "Sport", txt("Aiuto parziale in curva. Frena prima dei tornanti.", "Some steering assistance. Brake before hairpins.")],
-        ["steer", txt("Esperta", "Expert"), txt("Senza assistenza. Modula gas e freno per gestire aderenza, carico e sovrasterzo.", "Unassisted. Balance throttle and brakes to manage grip, load transfer and oversteer.")],
+        ["steer", txt("Esperta", "Expert"), txt("Controlli tu sterzo, gas e freno. Se lasci lo sterzo, vai dritto.", "You control steering, throttle and brakes. Release the steering to go straight.")],
       ],
     ],
   ];
@@ -126,7 +126,7 @@
       btn("full", "full", txt("Schermo intero", "Full screen"));
     $("inTools").innerHTML =
       (cfg.mode && !run?.qualifying ? '<button class="pit-call" data-act="pit" aria-pressed="false" aria-label="' +
-        txt("Sosta al Gioli (B)", "Gioli pit stop (B)") + '">' + icon("pit") + "BOX</button>" : "") +
+        txt("Sosta ai box (B)", "Pit stop (B)") + '">' + icon("pit") + "BOX</button>" : "") +
       btn("camera", "camera", txt("Visuale (C)", "Camera (C)")) +
       soundBtn() +
       btn("pause", "pause", txt("Pausa (Esc)", "Pause (Esc)"));
@@ -227,7 +227,7 @@
       [txt("Freno", "Brake"), "S", "↓", txt("Spazio", "Space")],
       [txt("Sterzo", "Steer"), "A", "D", "←", "→"],
       [txt("Cambia visuale", "Change camera"), "C"],
-      [txt("Sosta al Gioli in gara", "Gioli pit stop during a race"), "B"],
+      [txt("Sosta ai box in gara", "Pit stop during a race"), "B"],
       [txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)"), "R"],
       [txt("Pausa", "Pause"), "Esc"],
     ];
@@ -251,7 +251,7 @@
   function info() {
     show(
       txt("Il circuito", "The circuit"),
-      '<p>Corso Vittorio Emanuele, Porta Tufilla, Lungotronto, centro storico, Porta Romana, Via Dino Angelini, Piazza Roma, Via XX Settembre e Piazza Arringo. ' + txt("Si torna su Corso Vittorio Emanuele per chiudere il giro di 3,49 km. L’ingresso ai box del Gioli passa da Via Dante Alighieri e prosegue su Viale De Gasperi.", "The 3.49 km lap ends back on Corso Vittorio Emanuele. The Gioli pit lane runs from Via Dante Alighieri to Viale De Gasperi.") + '</p><p>' + txt("Pista immaginaria adattata alle corse. Raggi di curva, larghezze e pendenze sono stati regolarizzati. Le altezze mancanti e le facciate sono ricostruite. Il modello digitale del terreno ha una risoluzione di circa 30 m.", "This fictional circuit has been adapted for racing. Corner radii, widths and slopes have been adjusted. Façades and missing heights are estimates. The terrain model has a resolution of about 30 m.") + '</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL 1.0</a><br><a href="geo/osm.json" download>' + txt("Geometrie urbane", "City geometry") + '</a> · <a href="geo/track.json" download>' + txt("Tracciato adattato", "Adapted track") + '</a></p><p>Contains modified Copernicus Sentinel data 2025.<br>Produced using Copernicus data and information funded by the European Union – EU-DEM layers.</p><p><a href="geo/credits.txt" target="_blank">' + txt("Fonti e rilievi", "Sources and elevation") + '</a> · <a href="vendor/three.LICENSE.txt" target="_blank">Three.js</a> · <a href="assets/fonts/OFL.txt" target="_blank">Barlow</a></p><p>' + txt("Foto di riferimento per la copertina", "Cover reference photo") +
+      '<p>Corso Vittorio Emanuele, Porta Tufilla, Lungotronto, centro storico, Porta Romana, Via Dino Angelini, Piazza Roma, Via XX Settembre e Piazza Arringo. ' + txt("Si torna su Corso Vittorio Emanuele per chiudere il giro di 3,49 km. L’ingresso ai box passa da Via Dante Alighieri e prosegue su Viale De Gasperi.", "The 3.49 km lap ends back on Corso Vittorio Emanuele. The pit lane runs from Via Dante Alighieri to Viale De Gasperi.") + '</p><p>' + txt("Pista immaginaria adattata alle corse. Raggi di curva, larghezze e pendenze sono stati regolarizzati. Le altezze mancanti e le facciate sono ricostruite. Il modello digitale del terreno ha una risoluzione di circa 30 m.", "This fictional circuit has been adapted for racing. Corner radii, widths and slopes have been adjusted. Façades and missing heights are estimates. The terrain model has a resolution of about 30 m.") + '</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL 1.0</a><br><a href="geo/osm.json" download>' + txt("Geometrie urbane", "City geometry") + '</a> · <a href="geo/track.json" download>' + txt("Tracciato adattato", "Adapted track") + '</a></p><p>Contains modified Copernicus Sentinel data 2025.<br>Produced using Copernicus data and information funded by the European Union – EU-DEM layers.</p><p><a href="geo/credits.txt" target="_blank">' + txt("Fonti e rilievi", "Sources and elevation") + '</a> · <a href="vendor/three.LICENSE.txt" target="_blank">Three.js</a> · <a href="assets/fonts/OFL.txt" target="_blank">Barlow</a></p><p>' + txt("Foto di riferimento per la copertina", "Cover reference photo") +
         ' · <a href="https://commons.wikimedia.org/wiki/File:Ascoli_Piceno_piazza_del_Popolo.PNG" target="_blank" rel="noopener">Ascoli Piceno, Piazza del Popolo</a> © ITASVE · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. ' +
         txt("Copertina rielaborata con IA, distribuita con la stessa licenza.", "AI-assisted cover adaptation released under the same license.") + '</p>',
     );
@@ -534,7 +534,7 @@
     }
     run.pitRequest = !run.pitRequest;
     document.querySelector("[data-act=pit]").setAttribute("aria-pressed", run.pitRequest);
-    message(run.pitRequest ? txt("Sosta prenotata · Gioli", "Pit stop requested · Gioli") : txt("Sosta annullata", "Pit stop cancelled"));
+    message(run.pitRequest ? txt("Sosta prenotata", "Pit stop requested") : txt("Sosta annullata", "Pit stop cancelled"));
   }
   function setFly(x) {
     fly = x;
@@ -819,7 +819,7 @@
     $("tyres").textContent = run.wear ? txt("Gomme ", "Tyres ") + life + "%" : "";
     $("tyres").classList.toggle("worn", life <= 20);
     $("street").textContent =
-      p.pit >= 0 ? (p.pit < 96 ? "Via Dante Alighieri" : "Gioli · Viale De Gasperi") : tr.street(p.s);
+      p.pit >= 0 ? (p.pit < 96 ? "Via Dante Alighieri" : "Viale De Gasperi") : tr.street(p.s);
     $("sector").textContent =
       km(mod(Math.max(0, p.s), tr.L)) +
       " KM   /   " +
@@ -839,9 +839,9 @@
     if (p.pit >= 0) {
       warn = run.pitTime > 0
         ? txt("Sosta  ·  ", "Pit stop  ·  ") + run.pitTime.toFixed(1) + " s"
-        : p.pit < AP.pitRules.release ? "Gioli  ·  60 km/h" : txt("Uscita box", "Pit exit");
+        : p.pit < AP.pitRules.release ? "BOX  ·  60 km/h" : txt("Uscita box", "Pit exit");
     } else if (run.pitRequest && p.s >= 0 && tr.entry - mod(p.s, tr.L) < 330) {
-      warn = txt("Gioli  ·  ingresso automatico", "Gioli  ·  automatic entry");
+      warn = txt("Ingresso automatico ai box", "Automatic pit entry");
     } else if (count <= 0) {
       let dist = 1e5,
         k = 0;
