@@ -40,7 +40,7 @@ for (const base of ["public", "src"]) {
   for (const path of files(base)) {
     assert(!/\.geojson$/i.test(path), path);
     if (/\.(jpg|jpeg|png|gif|webp|svg|avif)$/i.test(path)) {
-      assert([join("public", "assets/grid.png"), join("public", "assets/car-27.png"), join("public", "geo/satellite.jpg")].includes(path), path);
+      assert([join("public", "assets/grid.png"), join("public", "geo/satellite.jpg")].includes(path), path);
     }
     if (/\.(html|js|css)$/i.test(path) && !path.includes("vendor")) {
       assert.doesNotMatch(read(path, "utf8"), /atlante|atlas|amenities\.geojson|tribune|"stands"/i);

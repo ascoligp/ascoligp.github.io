@@ -101,29 +101,30 @@ button:active {
   overflow: hidden;
 }
 #menu {
-  background: #10141a url(assets/grid.png) center 22% / max(102%, 140vh) auto no-repeat;
+  background: #080c12;
   isolation: isolate;
+}
+/* Keep the wheels above the controls without stretching the paving or skyline. */
+#menu::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  top: 0;
+  right: 0;
+  height: calc(106.5% - clamp(112px, 17vh, 180px));
+  aspect-ratio: 16 / 9;
+  background: url(assets/grid.png) center / cover no-repeat;
+  mask-image: linear-gradient(90deg, transparent, black 26%);
 }
 #menu::after {
   content: "";
   position: absolute;
-  z-index: -2;
-  right: 1.5%;
-  bottom: max(14.5%, calc(112px - 2vh));
-  width: min(60vw, 95vh);
-  aspect-ratio: 2;
-  background: url(assets/car-27.png) center / contain no-repeat;
-  filter: drop-shadow(0 8px 7px #08080c73);
-}
-#menu:before {
-  content: "";
-  position: absolute;
-  inset: 0;
   z-index: -1;
+  inset: 0;
   background:
-    linear-gradient(90deg, rgba(5, 9, 16, 0.91) 0%, rgba(5, 9, 16, 0.63) 23%, rgba(5, 9, 16, 0.02) 58%),
-    linear-gradient(0deg, #070a10 0%, rgba(6, 10, 16, 0.8) 12%, transparent 34%),
-    linear-gradient(180deg, rgba(5, 9, 14, 0.39), transparent 20%);
+    linear-gradient(90deg, #060a11e8, #060a1199 25%, transparent 58%),
+    linear-gradient(0deg, #080c12 calc(clamp(112px, 17vh, 180px) - 6.5vh), transparent 28%),
+    linear-gradient(180deg, #05091066, transparent 22%);
 }
 header,
 #raceTop {
@@ -815,9 +816,6 @@ progress::-webkit-progress-value {
   #trace {
     width: 74px;
   }
-  #menu::after {
-    right: 0;
-  }
   .subtitle {
     font-size: 20px;
   }
@@ -879,36 +877,25 @@ progress::-webkit-progress-value {
   :root {
     --edge: 5.7vw;
   }
-  #menu {
-    background-size: auto 67%;
-    background-position: 46% 32%;
-    background-color: #080c12;
+  #menu::before {
+    top: auto;
+    bottom: calc(24% + max(72px, 8.5vh) + 82px + env(safe-area-inset-bottom));
+    height: clamp(56.25vw, 35vh, 85vw);
+    width: 100%;
+    background-position: 91% center;
+    mask-image: linear-gradient(transparent, black 15%, black 91%, transparent);
   }
   #menu::after {
-    width: min(99vw, 55vh);
-    right: 50%;
-    transform: translateX(50%);
-    bottom: 42%;
-  }
-  #menu:before {
-    background: linear-gradient(
-      180deg,
-      #070b12 0%,
-      #080c12 10.6%,
-      #0a0d1666 32%,
-      #0a0d1400 45%,
-      transparent 54%,
-      #080c12 79%
-    );
+    background: linear-gradient(#080c12 10%, #080c12aa 24%, transparent 39%);
   }
   #menu header {
     top: max(3.4%, env(safe-area-inset-top));
   }
   #hero {
-    top: 14%;
+    top: 11%;
     transform: none;
     width: 100%;
-    height: calc(62% - env(safe-area-inset-bottom) - 12px);
+    height: calc(65% - env(safe-area-inset-bottom) - 12px);
   }
   h1 {
     font-size: min(19vw, 12vh);
@@ -1243,10 +1230,26 @@ progress::-webkit-progress-value {
   #setup button:first-child { flex-basis: 55%; }
   #notice { top: 110px; }
 }
+@media (min-width: 560px) and (max-aspect-ratio: 1/1) {
+  #setup {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #setup button:only-child { grid-column: 1 / -1; }
+  #menu::before { bottom: calc(24% + max(72px, 8.5vh) + 99px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 1100px) and (orientation: landscape) {
+  #setup button { padding: 0 8px; gap: 6px; font-size: 14px; }
+}
 @media (max-height: 570px) and (orientation: landscape) {
-  #menu::after { bottom: 18%; }
+  #menu::before { height: 87%; }
+  #menu::after {
+    background:
+      linear-gradient(90deg, #080c12ed, #080c1299 30%, transparent 62%),
+      linear-gradient(0deg, #080c12 13%, transparent 28%);
+  }
   #setup { margin-top: 2vh; font-size: 13px; }
-  #setup button { min-height: 34px; padding: 0 7px; gap: 5px; }
+  #setup button { min-height: 34px; padding: 0 7px; gap: 5px; font-size: 13px; }
   #hero .primary { margin-top: 2vh; }
   #hero .eyebrow { display: none; }
 }
