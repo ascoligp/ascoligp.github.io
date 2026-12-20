@@ -173,7 +173,7 @@ Landmarks come from `tools/blender/landmarks.py`, chosen by OSM name in `LANDMAR
 | Other churches | Gabled Romanesque front facing the course: corner pilaster strips, splayed portal with stepped archivolts, oculus, hanging-arch frieze, gable. |
 | Towers | Medieval tower on its footprint with slit windows, string courses and merlons. The bell tower of Santa Maria Intervineas gets a belfry of paired arches and a spire. |
 | Porta Tufilla | Over the course at 1147.4 m, with the dimensions used by `src/render/landmarks.js`: 13.4 m block, 4.36 m arch, three-arch loggia, gable roof. |
-| Bridges | OSM `man_made=bridge` outlines: deck at road height, parapets and one great arch down to the river. |
+| Bridges | OSM `man_made=bridge` outlines: deck at road height, parapets and one great arch down to the river. A bridge the course passes under (Ponte Nuovo) becomes a viaduct instead: deck 9 m above the lane or at the height of its abutments, one arch centred on the lane and more arches of 14 to 20 m on 3 m piers to both ends. |
 
 ## Reading the road edges
 
@@ -224,8 +224,8 @@ is sparse, standing on the held-up ground. Edges lie 1.4 m further out where the
 shows a pavement, and nothing is built within a few metres of a building. Between the
 legs of a hairpin a wall or bank is no higher than the next leg of the course, and no
 trees are planted: the lap climbs about 1.3 m from leg to leg below Porta Tufilla where
-the photos show walls of 7 to 8 m, so those switchbacks stay flatter than the real ones
-until the course heights in `public/geo/track.json` are revised.
+the photos show walls of 7 to 8 m. The course heights in `public/geo/track.json` stay
+as they are, so those switchbacks are flatter than the real ones.
 
 ```sh
 .venv/bin/python tools/blender/city.py --region cams --cams 5-f,20-f,40-f,55-f --name survey-test --warehouse --survey

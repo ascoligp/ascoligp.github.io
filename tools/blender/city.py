@@ -1173,11 +1173,48 @@ def main():
                       for nd in w_.findall('nd') if nd.get('ref') in onodes])
         if len(Q) < 3 or cam_dist(*Q.mean(0)) > a.context:
             continue
+        bmats = dict(stone=slot(M['stone']), trim=slot(M['trim']), road=slot(M['asphalt']))
+        # its axis, stretched over the road that crosses it (the outline often stops at the abutment)
+        c_ = Q.mean(0)
+        ax_ = np.linalg.svd(Q - c_)[2][0]
+        ts = list((Q - c_) @ ax_)
+        for w2 in oroot.iter('way'):
+            t2 = {t.get('k'): t.get('v') for t in w2.findall('tag')}
+            if not (t2.get('bridge') and t2.get('highway') in ('primary', 'secondary', 'tertiary', 'residential', 'unclassified')):
+                continue
+            R_ = np.array([((onodes[nd.get('ref')][1] - 13.581379) * 81680, -(42.853849 - onodes[nd.get('ref')][0]) * 111100)
+                           for nd in w2.findall('nd') if nd.get('ref') in onodes])
+            off_ = np.abs((R_ - c_) @ np.array([ax_[1], -ax_[0]])) if len(R_) else np.array([99.0])
+            if len(R_) > 1 and off_.max() < 8 and np.abs((R_.mean(0) - c_) @ ax_) < np.ptp(ts):
+                ts += list((R_ - c_) @ ax_)
+        t0_, t1_ = min(ts), max(ts)
+        under = [t_ for t_ in np.arange(t0_, t1_, 1.0) if course_dist(*(c_ + ax_ * t_)) < 0.5]
+        if under:  # the course passes under it: a viaduct on arches, one of them over the lane
+            lane = (max(under) - min(under)) / 2 + 2.0  # half the lane's width along the axis, with a margin
+            mid_ = (min(under) + max(under)) / 2
+            t0_, t1_ = min(t0_, mid_ - lane - 6.0), max(t1_, mid_ + lane + 6.0)  # an abutment beyond the lane
+            P0_, L_ = c_ + ax_ * t0_, t1_ - t0_
+            road_ = max(float(NY[int(np.argmin(np.hypot(NX[:, 0] - (c_ + ax_ * t_)[0], NX[:, 1] - (c_ + ax_ * t_)[1])))]) for t_ in under)
+            deck = max(max(dem(*(c_ + ax_ * t_)) for t_ in (t0_ - 15, t0_, t1_, t1_ + 15)), road_ + 9.0)
+            span = max(14.0, min(20.0, L_ / max(1, round(L_ / 21.0)) - 3.0))
+            first = (mid_ - t0_ - max(lane, 6.5), mid_ - t0_ + max(lane, 6.5))
+            spans = [first]
+            while spans[-1][1] + 3.0 + span <= L_ - 1.5:  # more arches on piers 3 m wide, to both ends
+                spans.append((spans[-1][1] + 3.0, spans[-1][1] + 3.0 + span))
+            while spans[0][0] - 3.0 - span >= 1.5:
+                spans.insert(0, (spans[0][0] - 3.0 - span, spans[0][0] - 3.0))
+            arches = [(u0, u1, ground(*(P0_ + ax_ * ((u0 + u1) / 2)))) for u0, u1 in spans]
+            base_ = min(dem(*(P0_ + ax_ * u_)) for u_ in np.arange(0, L_, 5.0)) - 8.0
+            half_w_ = min(max(3.5, float(np.ptp((Q - c_) @ np.array([ax_[1], -ax_[0]]))) / 2), 6.0)
+            LM.viaduct(near, P0_, P0_ + ax_ * L_, half_w_, deck, arches, base_, bmats)
+            print(f"viaduct {tags.get('name')}: {L_:.0f} m, deck {deck - road_:.1f} m over the course, {len(arches)} arches")
+            nbr += 1
+            continue
         deck = ground(*Q.mean(0))
         river = min(dem(*q) for q in Q) - 8.0
         if deck - river < 5:
             continue
-        LM.arch_bridge(near, Q, deck, river, dict(stone=slot(M['stone']), trim=slot(M['trim'])))
+        LM.arch_bridge(near, Q, deck, river, bmats)
         nbr += 1
     print(f'{nbr} bridges')
     near.build('buildings', slots, coll)

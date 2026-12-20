@@ -430,6 +430,35 @@ def porta_tufilla(mesh, centre, along, gb, mats):
         Frame(mesh, a, b).rect(0, depth, gb, gb + 16.65, 0, st)
 
 
+def viaduct(mesh, P0, P1, half_w, deck, arches, base, mats):
+    """Masonry viaduct from P0 to P1: a wall on each flank pierced by round arches, the
+    vaults through it, the roadway on top and parapets. `arches` are (u0, u1, z0): the
+    span along the axis from P0 and the level of the ground under it."""
+    st = mats['stone']
+    P0, P1 = np.asarray(P0, float), np.asarray(P1, float)
+    L = float(np.linalg.norm(P1 - P0))
+    ax = (P1 - P0) / L
+    wd = np.array([ax[1], -ax[0]])
+    apex = deck - 1.5
+    for sgn in (1, -1):
+        # the frame's outward normal is to the right of A -> B: run it so that it faces away from the axis
+        A, B = (P0 + wd * half_w, P1 + wd * half_w) if sgn == 1 else (P1 - wd * half_w, P0 - wd * half_w)
+        F = Frame(mesh, A, B)
+        holes = []
+        for u0, u1, z0 in arches:
+            a_, b_ = (u0, u1) if sgn == 1 else (L - u1, L - u0)
+            holes.append((a_, b_, min(z0 - 0.5, apex - (b_ - a_) / 2 - 0.05), apex))
+        wall_with_holes(F, 0, L, base, deck, holes, st)
+        for h in holes:
+            arched_opening(F, *h, depth=half_w * 2, wall_m=st, side_m=st, back_m=None, n=16)
+        F.box(0, L, 0, 0.45, deck, deck + 1.05, st)  # parapet
+        F.box(-0.2, L + 0.2, 0, 0.25, deck - 0.6, deck - 0.3, mats['trim'])  # string course under it
+    F = Frame(mesh, P0 + wd * half_w, P1 + wd * half_w)
+    F.poly([(0, 0, deck), (L, 0, deck), (L, -2 * half_w, deck), (0, -2 * half_w, deck)], mats.get('road', st))
+    for u in (0.0, L):  # close the two ends down to the ground
+        F.poly([(u, 0, base), (u, -2 * half_w, base), (u, -2 * half_w, deck), (u, 0, deck)][::(1 if u else -1)], st)
+
+
 def arch_bridge(mesh, Q, deck, river, mats):
     """Masonry bridge on an OSM man_made=bridge outline: deck, parapets and one great arch."""
     st = mats['stone']
