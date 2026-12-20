@@ -10,7 +10,7 @@
   const openings = [
     [272, 307, -1, 2.4],
     [1166, 1184, -1, 2],
-    [1835, 1869, 1, 2.6],
+    [1835, 1869, 1, 3.2],
     [2332, 2350, -1, 1.4],
   ];
   function runoff(s, side) {
@@ -37,6 +37,13 @@
             x = lerp(282 + 10 * Math.sin(a), x, t);
             z = lerp(-25 + 10 * Math.cos(a), z, t);
           }
+        }
+        // Tuck the right-hander into Piazza Sant’Agostino before the original
+        // corner of the building at the entrance to Corso Mazzini.
+        if (loop && s > 1822 && s < 1886) {
+          x -= 2.2 * smooth((s - 1822) / 21) * smooth((1886 - s) / 29);
+          x -= 0.35 * Math.exp(-(((s - 1850) / 6) ** 2));
+          z -= 2.9 * smooth((s - 1822) / 23) * smooth((1874 - s) / 13);
         }
         if (!loop && s > 480) {
           // Cubic Hermite exit with a tangent parallel to Corso Vittorio Emanuele.
@@ -89,8 +96,10 @@
             [1800, 4.1],
             [1826, 4.2],
             [1842, 6.35],
-            [1853, 6.35],
-            [1861, 4.4],
+            [1851, 6.35],
+            [1862, 4.15],
+            [1869, 3.9],
+            [1876, 4.4],
             [1900, 4.45],
             [2250, 4.6],
             [2300, 5.15],

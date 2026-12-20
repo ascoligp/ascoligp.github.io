@@ -28,8 +28,9 @@
       } catch {}
     };
   const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false }, get("game", {})),
-    records = get("times-quintana", []);
-  const ghostKey = () => "ghost-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
+    records = get("times-piazza", []);
+  cfg.laps = AP.raceLaps(cfg.laps);
+  const ghostKey = () => "ghost-piazza-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
   let language = get("language", "it") === "en" ? "en" : "it";
   const txt = (it, en) => language === "en" ? en : it;
   const km = (metres) => (metres / 1000).toFixed(2).replace(".", txt(",", "."));
@@ -111,7 +112,7 @@
       '<button data-act="car">' + livery(d) + d.team.name + ' · ' + d.number + icon("down") + '</button>' +
       (cfg.mode ? '<button data-act="laps">' + cfg.laps + (cfg.laps === 1 ? txt(" giro", " lap") : txt(" giri", " laps")) +
         icon("down") + '</button>' +
-        toggle("qualifying", txt("Qualifiche 10′", "Qualifying 10′"), txt("Qualifiche senza degrado", "Qualifying without wear")) +
+        toggle("qualifying", txt("Qualifiche", "Qualifying"), txt("Qualifiche senza degrado", "Qualifying without wear")) +
         toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("Durata di 5 giri", "Lasts 5 laps")) : "");
   }
   function tools() {
@@ -276,7 +277,7 @@
       laps: cfg.laps, wear: cfg.wear, qualifying: cfg.qualifying };
     if (idx < 0) records.push(rec);
     else records[idx] = rec;
-    save("times-quintana", records);
+    save("times-piazza", records);
     return true;
   }
   function recordList() {
@@ -594,13 +595,13 @@
         break;
       case "laps":
         show(txt("Giri di gara", "Race laps"),
-          '<div class="statline"><label for="lapsInput">' + txt("Giri (1–99)", "Laps (1–99)") +
-          '</label><input id="lapsInput" type="number" inputmode="numeric" min="1" max="99" value="' +
+          '<div class="statline"><label for="lapsInput">' + txt("Giri (1–12)", "Laps (1–12)") +
+          '</label><input id="lapsInput" type="number" inputmode="numeric" min="1" max="12" value="' +
           cfg.laps + '"></div><div class="stack">' + action("setLaps", "OK", true) + '</div>');
         $("lapsInput").select();
         break;
       case "setLaps":
-        cfg.laps = clamp(Math.round(Number($("lapsInput").value) || cfg.laps), 1, 99);
+        cfg.laps = AP.raceLaps($("lapsInput").value || cfg.laps);
         save("game", cfg);
         setup();
         modal.close();

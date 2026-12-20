@@ -1,4 +1,6 @@
 (function ({ clamp, mod, lerp, smooth, limits, pitRules }) {
+  const raceLaps = (value) => clamp(Math.round(Number(value) || 3), 1, 12);
+
   // Single-track model. Resolve the two axle forces in the car's local frame.
   // Digital pedals ramp in to let the driver trail brake and modulate wheelspin.
   function expert(p, dt, gas, brake, input, q, grip) {
@@ -38,7 +40,7 @@
       this.qualifying = !!(cfg.mode && cfg.qualifying && !order);
       this.race = !!cfg.mode && !this.qualifying;
       this.wear = this.race && !!cfg.wear;
-      this.laps = this.race ? clamp(Math.round(cfg.laps || 3), 1, 99) : Infinity;
+      this.laps = this.race ? raceLaps(cfg.laps) : Infinity;
       this.t = 0;
       const driver = AP.grid[cfg.car] || AP.grid[0];
       this.player = {
@@ -257,5 +259,5 @@
       this.position = this.rivals.length ? this.order().indexOf(p) + 1 : 1;
     }
   }
-  AP.Session = Session;
+  Object.assign(AP, { raceLaps, Session });
 })(AP);

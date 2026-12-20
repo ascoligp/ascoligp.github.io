@@ -5,13 +5,13 @@
 | Element | Evidence | Interpretation in the game |
 | --- | --- | --- |
 | Road network and route | OSM way nodes and names | Filtered, widened and smoothed. The first hairpins were opened and a chicane through Piazza Arringo clears both the Baptistery and the Cathedral. |
-| Buildings, walls, parks and water | OSM outlines and classifications | Simplified rings, filled courtyards, some inferred heights, roof colours and vegetation. A buffered corridor cuts back 105 obstructing outlines. Both church footprints at the chicane retain their original outlines with more than 25 cm of clearance from the asphalt. |
+| Buildings, walls, parks and water | OSM outlines and classifications | Simplified rings, filled courtyards, some inferred heights, roof colours and vegetation. A buffered corridor cuts back obstructing outlines. Both church footprints at the chicane retain their original outlines with more than 25 cm of clearance from the asphalt. |
 | Side streets and piazzas | Road paths and pedestrian areas around both routes | Widths often inferred from tags. Approximate paving around Piazza Roma, Piazza Cecco d’Ascoli and Ventidio Basso. Surface meshes extend roughly 90 m from the course. |
 | Landmarks | Named features | Porta Tufilla has a widened passage for the full racing surface. The bell tower at Santa Maria Intervineas is shifted 5 m north to preserve the right-hand side of the widened course. |
 | Ground and skyline | EU-DEM surface elevations, Sentinel-2A colour | Surface heights can include roofs and trees. Smoothed race grades, lowered terrain under roads and varying mesh density are game adaptations. |
 | Box lane, fences, kerbs and race furniture | Game design | Fictional placement. The Gioli access uses Via Dante Alighieri and Viale Alcide De Gasperi. |
 
-The live track sampler reshapes the first left at Piazza Matteotti and the pit exit. The four inside openings use separate runoff widths. The DEM is adjusted locally at runtime to remove the decks from the two river channels. Ponte Nuovo includes the road vault in its southern abutment. The adjoining Lungotronto rises about 12.5 m above Via Porta Tufilla in the model. Deck heights, arch radii and retaining walls are visual estimates.
+The live track sampler reshapes the first left at Piazza Matteotti, the right at Piazza Sant’Agostino and the pit exit. The four inside openings use separate runoff widths. The DEM is adjusted locally at runtime to remove the decks from the two river channels. Ponte Nuovo includes the road vault in its southern abutment. The adjoining Lungotronto rises about 12.5 m above Via Porta Tufilla in the model. Deck heights, arch radii and retaining walls are visual estimates.
 
 All distances are in metres. Local east X = (longitude − 13.581379) × 81680. South Z = (42.853849 − latitude) × 111100. This linear approximation is intended for the city. Runtime points store [X, Z, height]. The Three.js scene uses [X, height, Z]. WGS84 GeoJSON always orders longitude before latitude.
 

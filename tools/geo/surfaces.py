@@ -76,6 +76,9 @@ for h, typ, pts, name in osm["buildings"]:
         print(name, "asphalt clearance", track.distance(g))
         assert track.distance(g) > 0.25
         landmarks.append(g)
+    elif (-685.2, -124.3) in map(tuple, pts):
+        # Preserve the shared corner of OSM ways 987939973 and 987939974.
+        assert track.distance(g) > 1.1
     elif corr.intersects(g):
         g = g.difference(corr)
         changed += 1

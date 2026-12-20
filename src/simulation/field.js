@@ -137,7 +137,9 @@
       if (session.wear && session.tyreAge(r) >= 4.9) session.enterPit(r, prev);
       session.checkMerge(r);
     }
-    for (let pass = 0; pass < 3; pass++) {
+    // When three cars squeeze into a two-car gap, moving the middle car
+    // sideways can recreate the previous contact. Settle the queue nose-to-tail.
+    for (let pass = 0; pass < 3 + cars.length; pass++) {
       let changed = false;
       for (let i = 0; i < cars.length; i++)
         for (let j = i + 1; j < cars.length; j++) {
@@ -148,7 +150,7 @@
           changed = true;
           const front = d >= 0 ? b : a,
             back = front === a ? b : a;
-          if (Math.abs(front.lat - back.lat) > 1.3 && Math.abs(d) < 5.05) {
+          if (pass < 3 && Math.abs(front.lat - back.lat) > 1.3 && Math.abs(d) < 5.05) {
             const sign = Math.sign(front.lat - back.lat);
             const edge = tr.at(front.s).w - 1.16;
             front.lat = clamp(back.lat + sign * 2.1, -edge, edge);

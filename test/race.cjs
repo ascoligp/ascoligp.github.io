@@ -124,6 +124,12 @@ for (const [s, side, width] of [[293, -1, 6], [1175, -1, 5], [1850, 1, 6], [2339
   assert(q.w >= width && !AP.hasBarrier(s, side) && AP.hasBarrier(s, -side));
   assert(AP.runoff(s, side) > 1.3);
 }
+// The two original facade edges must meet at the surveyed Corso Mazzini corner.
+assert(osm.buildings.some(([, , pts]) => pts.some(([x, z]) => x === -685.2 && z === -124.3)));
+for (let s = 1840; s <= 1867; s++) assert(!AP.hasBarrier(s, 1));
+assert(AP.runoff(1850, 1) > 3);
+assert.equal(new AP.Session(tr, { mode: 1, laps: 99 }).laps, 12);
+assert.equal(new AP.Session(tr, { mode: 1, laps: -1 }).laps, 1);
 const cut = new AP.Session(tr, { mode: 0, assist: 0 });
 Object.assign(cut.player, { s: 292, lat: -6.65, v: 10 });
 for (let i = 0; i < 10; i++) cut.step(1 / 90, {});

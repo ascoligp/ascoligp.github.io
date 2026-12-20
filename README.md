@@ -20,7 +20,7 @@ Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because th
 
 ## Play
 
-- Choose **Modalità → Gara** and set 1–99 laps, a car and optional qualifying and tyre wear on the home screen. Two cars represent each of the six Quintana sestieri. Without qualifying you start 12th. The ten-minute qualifying session uses fresh tyres and ranks the fastest valid laps.
+- Choose **Modalità → Gara** and set 1–12 laps, a car and optional qualifying and tyre wear on the home screen. Two cars represent each of the six sestieri. Without qualifying you start 12th. The ten-minute qualifying session uses fresh tyres and ranks the fastest valid laps.
 - With tyre wear enabled, plan a stop every five laps. Cars lose grip sharply beyond five laps. Request a stop before the pit entry, follow the automatic three-second service and rejoin after the 60 km/h zone ends at Parcheggio Ex Seminario. The AI follows the same route. Cars can pass through each other during qualifying, pit stops and the initial merge.
 - **Prova a tempo** runs continuously. The quickest valid lap plays back as a translucent ghost. Clear weather and sunset share records, rain has its own. Cutting a marked inside edge costs three seconds. Cuts and resets invalidate solo and qualifying laps.
 - **Assistita** handles steering and braking while you control the throttle. Sport reduces assistance. Esperta models axle slip, combined braking and cornering grip, load transfer and aerodynamic downforce with manual steering and braking.
