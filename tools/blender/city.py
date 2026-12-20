@@ -1,0 +1,1320 @@
+"""Procedural Ascoli along the circuit, built and rendered in Blender.
+
+Everything here is generated from repository data (OSM footprints, surfaces and trees in
+public/geo/osm.json, the lap in public/geo/track.json with the simulator's widths) plus
+procedural shader-node materials, so the result can be published with the game.
+Street View photos are used only to place comparison cameras and as private reference.
+
+    .venv/bin/python tools/blender/city.py --tag step10 --views 6
+
+1. Buildings: walls split into floors and bays with real recessed windows, travertine
+   surrounds, sills, shutters, string courses, a stepped cornice, shop fronts on the
+   ground floor facing the course, and hipped terracotta roofs.
+2. Ground: the repository's street, lane, kerb and piazza surfaces draped on the graded
+   road height, plus the race lane with its markings.
+3. Street furniture and vegetation: lamp posts along the course, trees at OSM tree
+   positions and scattered in parks near the course.
+4. Lighting: physical sky and sun. Cycles renders from the Street View camera poses so
+   each render sits next to its photo.
+
+Output: modeling/city/<name>/ with city.blend, renders and photo/render pairs.
+"""
+import argparse, json, math, os, random, sys, time
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import landmarks as LM  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+OUT = os.path.join(ROOT, 'modeling', 'city')
+SV = os.path.join(ROOT, 'modeling', 'streetview')
+
+PLASTER = ['#d9b98c', '#c99a6e', '#d7a98a', '#e0c9a0', '#bfa17c', '#cfae8a', '#d8c3a0', '#c7a589']
+# OSM names of the buildings that get a bespoke generator instead of the generic facade
+# (role, compass bearing the main front faces or None to face the course)
+LANDMARKS = {
+    "Cattedrale di Sant'Emidio": ('cathedral', 270),  # front on Piazza Arringo, to the west
+    'Chiesa di Santa Maria del Carmine': ('cathedral', None),
+    'Battistero di San Giovanni': ('baptistery', None),
+    "Palazzo dell'Arengo": ('arcade', None),
+}
+# Street surfaces read from the reference photos (every 50 m): setts on Corso Mazzini and
+# Piazza Sant'Agostino, banded setts on Piazza Arringo, worn unmarked asphalt in the rest of
+# the old town, centre lines only on the wide roads.
+PAVED_PIAZZA = {'Piazza Arringo'}
+PAVED_STREET = {"Piazza Sant'Agostino", 'Corso Giuseppe Mazzini'}
+HISTORIC = {'Largo del Cremore', 'Via Francesco Tamburini', 'Piazza Ventidio Basso', 'Via Pietro Marucci',
+            'Via Emidio Clementi', 'Via delle Torri', "Piazza Sant'Agostino", 'Corso Giuseppe Mazzini',
+            "Piazza Cecco d'Ascoli", 'Piazza Santa Maria Intervineas', 'Piazza Arringo', 'Via Venti Settembre',
+            'Piazza Roma'}
+SHUTTER = ['#3f5a3c', '#4d6a46', '#6b4a2e', '#5a3d27', '#7a6a55']
+
+
+def srgb(h):
+    h = h.lstrip('#')
+    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c) + (1.0,)
+
+
+class Mesh:
+    """Accumulates quads with material slots and metre-based UVs, then builds one object."""
+
+    def __init__(self):
+        self.v, self.f, self.m = [], [], []
+
+    def quad(self, pts, mat):
+        b = len(self.v)
+        self.v += [tuple(map(float, p)) for p in pts]
+        self.f.append(tuple(range(b, b + len(pts))))
+        self.m.append(mat)
+
+    def build(self, name, mats, coll):
+        import bpy
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(self.v, [], self.f)
+        uv = me.uv_layers.new(name='m')
+        for mt in mats:
+            me.materials.append(mt)
+        V = np.array(self.v)
+        for p, mi in zip(me.polygons, self.m):
+            p.material_index = mi
+            n = np.array(p.normal)
+            idx = list(p.loop_indices)
+            vs = V[[me.loops[i].vertex_index for i in idx]]
+            if abs(n[2]) < 0.6:  # wall-like: along the wall and height
+                t = np.array([-n[1], n[0], 0.0])
+                t /= max(np.linalg.norm(t), 1e-9)
+                for li, q in zip(idx, vs):
+                    uv.data[li].uv = (float(q @ t), float(q[2]))
+            else:
+                for li, q in zip(idx, vs):
+                    uv.data[li].uv = (float(q[0]), float(q[1]))
+        ob = bpy.data.objects.new(name, me)
+        coll.objects.link(ob)
+        return ob
+
+
+# ----------------------------------------------------------------------------- materials
+def materials():
+    import bpy
+    M = {}
+
+    def new(name):
+        m = bpy.data.materials.new(name)
+        nt = m.node_tree
+        nt.nodes.clear()
+        out = nt.nodes.new('ShaderNodeOutputMaterial')
+        bs = nt.nodes.new('ShaderNodeBsdfPrincipled')
+        nt.links.new(bs.outputs[0], out.inputs['Surface'])
+        uvn = nt.nodes.new('ShaderNodeUVMap')
+        uvn.uv_map = 'm'
+        return m, nt, bs, uvn.outputs[0], out
+
+    def node(nt, kind, **inputs):
+        n = nt.nodes.new(kind)
+        for k, v in inputs.items():
+            if k.startswith('_'):
+                setattr(n, k[1:], v)
+            else:
+                n.inputs[k].default_value = v
+        return n
+
+    def link(nt, a, b):
+        nt.links.new(a, b)
+
+    def mix_rgb(nt, fac, a, b):
+        mx = nt.nodes.new('ShaderNodeMix')
+        mx.data_type = 'RGBA'
+        s = {x.identifier: x for x in mx.inputs}
+        o = {x.identifier: x for x in mx.outputs}
+        link(nt, fac, s['Factor_Float']) if not isinstance(fac, float) else setattr(s['Factor_Float'], 'default_value', fac)
+        for key, val in (('A_Color', a), ('B_Color', b)):
+            if isinstance(val, tuple):
+                s[key].default_value = val
+            else:
+                link(nt, val, s[key])
+        return o['Result_Color']
+
+    def mapping(nt, uv, scale):
+        mp = node(nt, 'ShaderNodeMapping')
+        mp.inputs['Scale'].default_value = scale
+        link(nt, uv, mp.inputs['Vector'])
+        return mp.outputs[0]
+
+    def bump(nt, bs, height, strength, dist=0.02):
+        b = node(nt, 'ShaderNodeBump', Strength=strength, Distance=dist)
+        link(nt, height, b.inputs['Height'])
+        link(nt, b.outputs[0], bs.inputs['Normal'])
+
+    def occlusion_dirt(nt, colour, strength=0.45):
+        ao = node(nt, 'ShaderNodeAmbientOcclusion', Distance=0.6)
+        ao.samples = 8
+        mr = node(nt, 'ShaderNodeMapRange', **{'To Min': 1 - strength, 'To Max': 1.0})
+        link(nt, ao.outputs['AO'], mr.inputs['Value'])
+        mul = nt.nodes.new('ShaderNodeMix')
+        mul.data_type = 'RGBA'
+        mul.blend_type = 'MULTIPLY'
+        sk = {x.identifier: x for x in mul.inputs}
+        sk['Factor_Float'].default_value = 1.0
+        link(nt, colour, sk['A_Color'])
+        cm = node(nt, 'ShaderNodeCombineColor')
+        for ch in ('Red', 'Green', 'Blue'):
+            link(nt, mr.outputs[0], cm.inputs[ch])
+        link(nt, cm.outputs[0], sk['B_Color'])
+        return {x.identifier: x for x in mul.outputs}['Result_Color']
+
+    def plaster(name, hexcol):
+        m, nt, bs, uv, _ = new(name)
+        base = srgb(hexcol)
+        dirt = tuple(c * 0.72 for c in base[:3]) + (1,)
+        # vertical rain streaks: noise stretched along the height
+        streak = node(nt, 'ShaderNodeTexNoise', Scale=1.0, Detail=6.0, Roughness=0.6)
+        link(nt, mapping(nt, uv, (3.0, 0.25, 1.0)), streak.inputs['Vector'])
+        blot = node(nt, 'ShaderNodeTexNoise', Scale=0.35, Detail=4.0)
+        link(nt, uv, blot.inputs['Vector'])
+        ramp = node(nt, 'ShaderNodeMath', _operation='MULTIPLY')
+        link(nt, streak.outputs['Fac'], ramp.inputs[0])
+        link(nt, blot.outputs['Fac'], ramp.inputs[1])
+        sm = node(nt, 'ShaderNodeMapRange', **{'From Min': 0.18, 'From Max': 0.42})
+        link(nt, ramp.outputs[0], sm.inputs['Value'])
+        col = mix_rgb(nt, sm.outputs[0], base, dirt)
+        # patches where the plaster has fallen and the stone shows
+        loss = node(nt, 'ShaderNodeTexNoise', Scale=0.45, Detail=9.0, Roughness=0.7)
+        link(nt, uv, loss.inputs['Vector'])
+        lm = node(nt, 'ShaderNodeMapRange', **{'From Min': 0.6, 'From Max': 0.64})
+        link(nt, loss.outputs['Fac'], lm.inputs['Value'])
+        stone = node(nt, 'ShaderNodeTexBrick', Scale=1.0, **{'Brick Width': 0.5, 'Row Height': 0.28, 'Mortar Size': 0.02})
+        stone.inputs['Color1'].default_value = srgb('#b3a283')
+        stone.inputs['Color2'].default_value = srgb('#9c8c70')
+        stone.inputs['Mortar'].default_value = srgb('#7d7160')
+        link(nt, uv, stone.inputs['Vector'])
+        col = mix_rgb(nt, lm.outputs[0], col, stone.outputs['Color'])
+        link(nt, occlusion_dirt(nt, col), bs.inputs['Base Color'])
+        bs.inputs['Roughness'].default_value = 0.92
+        fine = node(nt, 'ShaderNodeTexNoise', Scale=40.0, Detail=8.0)
+        link(nt, uv, fine.inputs['Vector'])
+        h = node(nt, 'ShaderNodeMath', _operation='ADD')
+        link(nt, fine.outputs['Fac'], h.inputs[0])
+        neg = node(nt, 'ShaderNodeMath', _operation='MULTIPLY')
+        link(nt, lm.outputs[0], neg.inputs[0])
+        neg.inputs[1].default_value = -0.6
+        link(nt, neg.outputs[0], h.inputs[1])
+        bump(nt, bs, h.outputs[0], 0.3, 0.01)
+        return m
+
+    def travertine(name, block=(0.9, 0.42), hexcol='#cdbb98', mortar=0.006, rough=False):
+        m, nt, bs, uv, _ = new(name)
+        base = srgb(hexcol)
+        br = node(nt, 'ShaderNodeTexBrick', Scale=1.0, **{'Mortar Size': mortar, 'Brick Width': block[0],
+                                                          'Row Height': block[1], 'Bias': 0.0, 'Mortar Smooth': 0.3})
+        br.offset = 0.5
+        br.inputs['Color1'].default_value = base
+        br.inputs['Color2'].default_value = tuple(c * 0.74 for c in base[:3]) + (1,)
+        br.inputs['Mortar'].default_value = tuple(c * 0.6 for c in base[:3]) + (1,)
+        link(nt, uv, br.inputs['Vector'])
+        # travertine's horizontal pores and veins
+        wv = node(nt, 'ShaderNodeTexWave', Scale=6.0, Distortion=6.0, Detail=4.0, **{'Detail Scale': 2.0})
+        wv.bands_direction = 'Y'
+        link(nt, uv, wv.inputs['Vector'])
+        pores = node(nt, 'ShaderNodeTexNoise', Scale=60.0, Detail=2.0)
+        link(nt, mapping(nt, uv, (0.5, 3.0, 1.0)), pores.inputs['Vector'])
+        dark = tuple(c * 0.7 for c in base[:3]) + (1,)
+        c1 = mix_rgb(nt, wv.outputs['Fac'], br.outputs['Color'], dark)
+        mw = node(nt, 'ShaderNodeMix')  # keep the vein contrast low
+        c2 = mix_rgb(nt, 0.55, br.outputs['Color'], c1)
+        relief = None
+        if rough:  # irregular coursing: a second bond with other block sizes, chosen by noise
+            br2 = node(nt, 'ShaderNodeTexBrick', Scale=1.0, **{'Mortar Size': mortar * 2.5, 'Brick Width': block[0] * 0.62,
+                                                               'Row Height': block[1] * 0.7, 'Mortar Smooth': 0.5})
+            br2.offset = 0.35
+            br2.inputs['Color1'].default_value = tuple(min(1, c * 1.08) for c in base[:3]) + (1,)
+            br2.inputs['Color2'].default_value = tuple(c * 0.6 for c in base[:3]) + (1,)
+            br2.inputs['Bias'].default_value = -0.2
+            br2.inputs['Mortar'].default_value = tuple(c * 0.5 for c in base[:3]) + (1,)
+            link(nt, uv, br2.inputs['Vector'])
+            sel = node(nt, 'ShaderNodeTexNoise', Scale=0.25, Detail=2.0)
+            link(nt, uv, sel.inputs['Vector'])
+            st_ = node(nt, 'ShaderNodeMapRange', _interpolation_type='STEPPED', **{'From Min': 0.35, 'From Max': 0.65, 'Steps': 2})
+            link(nt, sel.outputs['Fac'], st_.inputs['Value'])
+            c2 = mix_rgb(nt, st_.outputs[0], c2, br2.outputs['Color'])
+            grime = node(nt, 'ShaderNodeTexNoise', Scale=0.6, Detail=10.0, Roughness=0.75)
+            link(nt, mapping(nt, uv, (1.0, 0.3, 1.0)), grime.inputs['Vector'])
+            gm = node(nt, 'ShaderNodeMapRange', **{'From Min': 0.4, 'From Max': 0.7, 'To Max': 0.75})
+            link(nt, grime.outputs['Fac'], gm.inputs['Value'])
+            c2 = mix_rgb(nt, gm.outputs[0], c2, srgb('#6e6455'))
+            relief = br2.outputs['Fac']
+        link(nt, occlusion_dirt(nt, c2), bs.inputs['Base Color'])
+        nt.nodes.remove(mw)
+        bs.inputs['Roughness'].default_value = 0.8
+        h = node(nt, 'ShaderNodeMath', _operation='ADD')
+        link(nt, br.outputs['Fac'], h.inputs[0])
+        sc = node(nt, 'ShaderNodeMath', _operation='MULTIPLY')
+        link(nt, pores.outputs['Fac'], sc.inputs[0])
+        sc.inputs[1].default_value = 0.3
+        link(nt, sc.outputs[0], h.inputs[1])
+        if relief is not None:
+            h2 = node(nt, 'ShaderNodeMath', _operation='ADD')
+            link(nt, h.outputs[0], h2.inputs[0])
+            link(nt, relief, h2.inputs[1])
+            face = node(nt, 'ShaderNodeTexNoise', Scale=3.0, Detail=6.0)
+            link(nt, uv, face.inputs['Vector'])
+            h3 = node(nt, 'ShaderNodeMath', _operation='ADD')
+            link(nt, h2.outputs[0], h3.inputs[0])
+            link(nt, face.outputs['Fac'], h3.inputs[1])
+            bump(nt, bs, h3.outputs[0], 0.9, 0.025)
+        else:
+            bump(nt, bs, h.outputs[0], 0.5, 0.01)
+        return m
+
+    def simple(name, hexcol, rough=0.6, metal=0.0, noise=0.0, scale=5.0):
+        m, nt, bs, uv, _ = new(name)
+        base = srgb(hexcol)
+        if noise:
+            nz = node(nt, 'ShaderNodeTexNoise', Scale=scale, Detail=8.0)
+            link(nt, uv, nz.inputs['Vector'])
+            link(nt, mix_rgb(nt, nz.outputs['Fac'], tuple(c * (1 - noise) for c in base[:3]) + (1,),
+                             tuple(min(1, c * (1 + noise)) for c in base[:3]) + (1,)), bs.inputs['Base Color'])
+            bump(nt, bs, nz.outputs['Fac'], 0.3, 0.01)
+        else:
+            bs.inputs['Base Color'].default_value = base
+        bs.inputs['Roughness'].default_value = rough
+        bs.inputs['Metallic'].default_value = metal
+        return m
+
+    def roof(name):
+        m, nt, bs, uv, _ = new(name)
+        # rows of coppi: bands along one axis, tile breaks along the other
+        wv = node(nt, 'ShaderNodeTexWave', Scale=1.0, Distortion=0.3)
+        wv.wave_profile = 'SIN'
+        link(nt, mapping(nt, uv, (4.0, 0.0, 0.0)), wv.inputs['Vector'])
+        br = node(nt, 'ShaderNodeTexBrick', Scale=1.0, **{'Brick Width': 0.25, 'Row Height': 0.45, 'Mortar Size': 0.01})
+        link(nt, uv, br.inputs['Vector'])
+        br.inputs['Color1'].default_value = srgb('#a65a35')
+        br.inputs['Color2'].default_value = srgb('#8c4a2d')
+        br.inputs['Mortar'].default_value = srgb('#5e3a28')
+        nz = node(nt, 'ShaderNodeTexNoise', Scale=0.8, Detail=5.0)
+        link(nt, uv, nz.inputs['Vector'])
+        link(nt, mix_rgb(nt, nz.outputs['Fac'], br.outputs['Color'], srgb('#6f5a4a')), bs.inputs['Base Color'])
+        bs.inputs['Roughness'].default_value = 0.85
+        h = node(nt, 'ShaderNodeMath', _operation='ADD')
+        link(nt, wv.outputs['Fac'], h.inputs[0])
+        link(nt, br.outputs['Fac'], h.inputs[1])
+        bump(nt, bs, h.outputs[0], 0.8, 0.04)
+        return m
+
+    def asphalt(name):
+        m, nt, bs, uv, _ = new(name)
+        nz = node(nt, 'ShaderNodeTexNoise', Scale=2.0, Detail=10.0, Roughness=0.7)
+        link(nt, uv, nz.inputs['Vector'])
+        patch = node(nt, 'ShaderNodeTexNoise', Scale=0.08, Detail=3.0)
+        link(nt, uv, patch.inputs['Vector'])
+        c = mix_rgb(nt, nz.outputs['Fac'], srgb('#3b3b3a'), srgb('#5a5856'))
+        link(nt, mix_rgb(nt, patch.outputs['Fac'], c, srgb('#2d2d2c')), bs.inputs['Base Color'])
+        bs.inputs['Roughness'].default_value = 0.88
+        grit = node(nt, 'ShaderNodeTexNoise', Scale=120.0, Detail=2.0)
+        link(nt, uv, grit.inputs['Vector'])
+        bump(nt, bs, grit.outputs['Fac'], 0.35, 0.005)
+        return m
+
+    def rubble(name, hexcol='#c9b893', size=(0.34, 0.17)):
+        """Coursed travertine rubble: Voronoi cells stretched along the wall give stones of
+        uneven size, each with its own tone, set in recessed mortar, with pitted faces."""
+        m, nt, bs, uv, _ = new(name)
+        base = srgb(hexcol)
+        q = mapping(nt, uv, (1 / size[0], 1 / size[1], 1.0))
+        cell = node(nt, 'ShaderNodeTexVoronoi', Scale=1.0, Randomness=0.75)
+        cell.feature = 'F1'
+        cell.distance = 'CHEBYCHEV'  # squarish, roughly coursed blocks
+        link(nt, q, cell.inputs['Vector'])
+        edge = node(nt, 'ShaderNodeTexVoronoi', Scale=1.0, Randomness=0.75)
+        edge.feature = 'DISTANCE_TO_EDGE'
+        edge.distance = 'CHEBYCHEV'
+        link(nt, q, edge.inputs['Vector'])
+        sep = node(nt, 'ShaderNodeSeparateColor')
+        link(nt, cell.outputs['Color'], sep.inputs[0])
+        tone = node(nt, 'ShaderNodeMapRange', **{'To Min': 0.0, 'To Max': 1.0})
+        link(nt, sep.outputs['Red'], tone.inputs['Value'])
+        stone = mix_rgb(nt, tone.outputs[0], tuple(c * 0.62 for c in base[:3]) + (1,),
+                        tuple(min(1, c * 1.12) for c in base[:3]) + (1,))
+        warm = mix_rgb(nt, sep.outputs['Green'], stone, srgb('#b49870'))
+        stone = mix_rgb(nt, 0.3, stone, warm)
+        pits = node(nt, 'ShaderNodeTexNoise', Scale=55.0, Detail=3.0, Roughness=0.8)
+        link(nt, uv, pits.inputs['Vector'])
+        pm = node(nt, 'ShaderNodeMapRange', **{'From Min': 0.55, 'From Max': 0.7, 'To Max': 0.6})
+        link(nt, pits.outputs['Fac'], pm.inputs['Value'])
+        stone = mix_rgb(nt, pm.outputs[0], stone, srgb('#6f6350'))
+        mortar = node(nt, 'ShaderNodeMapRange', **{'From Min': 0.04, 'From Max': 0.09})
+        link(nt, edge.outputs['Distance'], mortar.inputs['Value'])
+        col = mix_rgb(nt, mortar.outputs[0], srgb('#8a7f6c'), stone)
+        grime = node(nt, 'ShaderNodeTexNoise', Scale=0.5, Detail=8.0, Roughness=0.7)
+        link(nt, mapping(nt, uv, (1.0, 0.25, 1.0)), grime.inputs['Vector'])
+        gm = node(nt, 'ShaderNodeMapRange', **{'From Min': 0.45, 'From Max': 0.75, 'To Max': 0.6})
+        link(nt, grime.outputs['Fac'], gm.inputs['Value'])
+        col = mix_rgb(nt, gm.outputs[0], col, srgb('#5f574a'))
+        link(nt, occlusion_dirt(nt, col, 0.5), bs.inputs['Base Color'])
+        bs.inputs['Roughness'].default_value = 0.9
+        face = node(nt, 'ShaderNodeTexNoise', Scale=6.0, Detail=8.0)
+        link(nt, uv, face.inputs['Vector'])
+        h = node(nt, 'ShaderNodeMath', _operation='MULTIPLY_ADD')
+        link(nt, face.outputs['Fac'], h.inputs[0])
+        h.inputs[1].default_value = 0.35
+        link(nt, mortar.outputs[0], h.inputs[2])
+        h2 = node(nt, 'ShaderNodeMath', _operation='SUBTRACT')
+        link(nt, h.outputs[0], h2.inputs[0])
+        link(nt, pm.outputs[0], h2.inputs[1])
+        bump(nt, bs, h2.outputs[0], 1.0, 0.03)
+        return m
+
+    def serranda(name):
+        m, nt, bs, uv, _ = new(name)
+        wv = node(nt, 'ShaderNodeTexWave', Scale=1.0, Distortion=0.0)
+        wv.bands_direction = 'Y'
+        link(nt, mapping(nt, uv, (1.0, 9.0, 1.0)), wv.inputs['Vector'])
+        nz = node(nt, 'ShaderNodeTexNoise', Scale=1.5, Detail=6.0)
+        link(nt, uv, nz.inputs['Vector'])
+        link(nt, mix_rgb(nt, nz.outputs['Fac'], srgb('#8f8e8a'), srgb('#6a6864')), bs.inputs['Base Color'])
+        bs.inputs['Roughness'].default_value = 0.5
+        bs.inputs['Metallic'].default_value = 0.6
+        bump(nt, bs, wv.outputs['Fac'], 0.6, 0.01)
+        return m
+
+    def setts_colour(nt, uv, scale=0.12, bands=True):
+        """Grey stone setts with travertine bands on an 8 m grid, as in Ascoli's piazzas."""
+        br = node(nt, 'ShaderNodeTexBrick', Scale=1.0, **{'Brick Width': scale * 1.3, 'Row Height': scale,
+                                                          'Mortar Size': 0.012, 'Mortar Smooth': 0.4, 'Bias': 0.0})
+        br.inputs['Color1'].default_value = srgb('#6e6a64')
+        br.inputs['Color2'].default_value = srgb('#57534e')
+        br.inputs['Mortar'].default_value = srgb('#3e3b37')
+        link(nt, uv, br.inputs['Vector'])
+        sep = node(nt, 'ShaderNodeSeparateXYZ')
+        link(nt, uv, sep.inputs[0])
+        want_bands = bands
+        bands = []
+        for ax in ('X', 'Y'):
+            md = node(nt, 'ShaderNodeMath', _operation='FLOORED_MODULO')
+            link(nt, sep.outputs[ax], md.inputs[0])
+            md.inputs[1].default_value = 8.0
+            lt = node(nt, 'ShaderNodeMath', _operation='LESS_THAN')
+            link(nt, md.outputs[0], lt.inputs[0])
+            lt.inputs[1].default_value = 0.35
+            bands.append(lt.outputs[0])
+        mx = node(nt, 'ShaderNodeMath', _operation='MAXIMUM')
+        link(nt, bands[0], mx.inputs[0])
+        link(nt, bands[1], mx.inputs[1])
+        if not want_bands:
+            for l_ in list(nt.links):
+                if l_.to_node == mx:
+                    nt.links.remove(l_)
+            mx.inputs[0].default_value = 0.0
+            mx.inputs[1].default_value = 0.0
+        nz = node(nt, 'ShaderNodeTexNoise', Scale=0.5, Detail=4.0)
+        link(nt, uv, nz.inputs['Vector'])
+        c = mix_rgb(nt, mx.outputs[0], br.outputs['Color'], srgb('#cfc5b0'))
+        return mix_rgb(nt, nz.outputs['Fac'], c, srgb('#4f4b45')), br.outputs['Fac']
+
+    def setts(name, bands=True):
+        m, nt, bs, uv, _ = new(name)
+        col, h = setts_colour(nt, uv, bands=bands)
+        link(nt, col, bs.inputs['Base Color'])
+        bs.inputs['Roughness'].default_value = 0.75
+        bump(nt, bs, h, 0.6, 0.02)
+        return m
+
+    def race_lane(name, paving=False, bands=True, paint=True):
+        """Asphalt or setts with markings; UV u = distance along the lap, v = offset / half width."""
+        m, nt, bs, uv, _ = new(name)
+        sep = node(nt, 'ShaderNodeSeparateXYZ')
+        link(nt, uv, sep.inputs[0])
+        nz = node(nt, 'ShaderNodeTexNoise', Scale=2.0, Detail=10.0, Roughness=0.7)
+        link(nt, uv, nz.inputs['Vector'])
+        if paving:  # piazzas keep their setts; the lane's own UV is along/across, so use object space
+            co = node(nt, 'ShaderNodeTexCoord')
+            col, h = setts_colour(nt, co.outputs['Object'], bands=bands)
+            if not bands:  # travertine gutters along both edges of a paved street
+                sep2 = node(nt, 'ShaderNodeSeparateXYZ')
+                link(nt, uv, sep2.inputs[0])
+                ab = node(nt, 'ShaderNodeMath', _operation='ABSOLUTE')
+                link(nt, sep2.outputs['Y'], ab.inputs[0])
+                gt = node(nt, 'ShaderNodeMath', _operation='GREATER_THAN')
+                link(nt, ab.outputs[0], gt.inputs[0])
+                gt.inputs[1].default_value = 0.9
+                col = mix_rgb(nt, gt.outputs[0], col, srgb('#c9bea8'))
+            bump(nt, bs, h, 0.6, 0.02)
+            link(nt, col, bs.inputs['Base Color'])
+            bs.inputs['Roughness'].default_value = 0.75
+            return m
+        else:
+            asph = mix_rgb(nt, nz.outputs['Fac'], srgb('#363635'), srgb('#555352'))
+            if not paint:  # worn town asphalt: patches, no markings
+                co = node(nt, 'ShaderNodeTexCoord')
+                pt = node(nt, 'ShaderNodeTexNoise', Scale=0.12, Detail=4.0)
+                link(nt, co.outputs['Object'], pt.inputs['Vector'])
+                pm = node(nt, 'ShaderNodeMapRange', **{'From Min': 0.5, 'From Max': 0.53})
+                link(nt, pt.outputs['Fac'], pm.inputs['Value'])
+                asph = mix_rgb(nt, pm.outputs[0], asph, srgb('#5e5c58'))
+                link(nt, asph, bs.inputs['Base Color'])
+                bs.inputs['Roughness'].default_value = 0.85
+                return m
+        absv = node(nt, 'ShaderNodeMath', _operation='ABSOLUTE')
+        link(nt, sep.outputs['Y'], absv.inputs[0])
+        edge = node(nt, 'ShaderNodeMapRange', _interpolation_type='STEPPED', **{'From Min': 0.9, 'From Max': 0.93, 'To Min': 0, 'To Max': 1})
+        link(nt, absv.outputs[0], edge.inputs['Value'])
+        edge2 = node(nt, 'ShaderNodeMath', _operation='COMPARE')  # 1 inside the 0.90..0.94 stripe
+        link(nt, absv.outputs[0], edge2.inputs[0])
+        edge2.inputs[1].default_value = 0.915
+        edge2.inputs[2].default_value = 0.018
+        centre = node(nt, 'ShaderNodeMath', _operation='COMPARE')
+        link(nt, sep.outputs['Y'], centre.inputs[0])
+        centre.inputs[1].default_value = 0.0
+        centre.inputs[2].default_value = 0.012
+        dash = node(nt, 'ShaderNodeMath', _operation='PINGPONG')
+        link(nt, sep.outputs['X'], dash.inputs[0])
+        dash.inputs[1].default_value = 4.5
+        dsh = node(nt, 'ShaderNodeMath', _operation='GREATER_THAN')
+        link(nt, dash.outputs[0], dsh.inputs[0])
+        dsh.inputs[1].default_value = 2.0
+        cd = node(nt, 'ShaderNodeMath', _operation='MULTIPLY')
+        link(nt, centre.outputs[0], cd.inputs[0])
+        link(nt, dsh.outputs[0], cd.inputs[1])
+        paint = node(nt, 'ShaderNodeMath', _operation='MAXIMUM')
+        link(nt, edge2.outputs[0], paint.inputs[0])
+        link(nt, cd.outputs[0], paint.inputs[1])
+        link(nt, mix_rgb(nt, paint.outputs[0], asph, srgb('#e8e6df')), bs.inputs['Base Color'])
+        bs.inputs['Roughness'].default_value = 0.85
+        nt.nodes.remove(edge)
+        return m
+
+    def leaves(name):
+        m, nt, bs, uv, out = new(name)
+        oi = node(nt, 'ShaderNodeObjectInfo')
+        nz = node(nt, 'ShaderNodeTexNoise', Scale=6.0, Detail=6.0)
+        co = node(nt, 'ShaderNodeTexCoord')
+        link(nt, co.outputs['Object'], nz.inputs['Vector'])
+        c = mix_rgb(nt, nz.outputs['Fac'], srgb('#2c4a1c'), srgb('#5f7f34'))
+        c = mix_rgb(nt, oi.outputs['Random'], c, srgb('#476b2a'))
+        link(nt, c, bs.inputs['Base Color'])
+        bs.inputs['Roughness'].default_value = 0.7
+        bs.inputs['Subsurface Weight'].default_value = 0.15
+        vor = node(nt, 'ShaderNodeTexVoronoi', Scale=9.0)
+        link(nt, co.outputs['Object'], vor.inputs['Vector'])
+        bump(nt, bs, vor.outputs['Distance'], 1.0, 0.08)
+        # break the crown outline into clumps of leaves
+        holes = node(nt, 'ShaderNodeTexNoise', Scale=3.5, Detail=8.0, Roughness=0.65)
+        link(nt, co.outputs['Object'], holes.inputs['Vector'])
+        cut = node(nt, 'ShaderNodeMath', _operation='GREATER_THAN')
+        link(nt, holes.outputs['Fac'], cut.inputs[0])
+        cut.inputs[1].default_value = 0.42
+        tr = nt.nodes.new('ShaderNodeBsdfTransparent')
+        mx = nt.nodes.new('ShaderNodeMixShader')
+        link(nt, cut.outputs[0], mx.inputs[0])
+        link(nt, tr.outputs[0], mx.inputs[1])
+        link(nt, bs.outputs[0], mx.inputs[2])
+        link(nt, mx.outputs[0], out.inputs['Surface'])
+        return m
+
+    M['plaster'] = [plaster(f'plaster{i}', c) for i, c in enumerate(PLASTER)]
+    M['shutter'] = [simple(f'shutter{i}', c, 0.55, noise=0.15, scale=30) for i, c in enumerate(SHUTTER)]
+    M['stone'] = travertine('travertine')
+    M['trim'] = travertine('trim', block=(1.2, 0.6), hexcol='#d2c6ad', mortar=0.0)
+    M['glass'] = simple('glass', '#1c2226', 0.06, 0.0)
+    M['shop'] = simple('shopfront', '#26292b', 0.12, 0.0)
+    M['frame'] = simple('frame', '#3a3633', 0.5, 0.3)
+    M['roof'] = roof('roof')
+    M['asphalt'] = asphalt('asphalt')
+    M['lane'] = race_lane('race lane')
+    M['kerb'] = travertine('kerb', block=(0.8, 0.5), hexcol='#cfc6b4', mortar=0.01)
+    M['piazza'] = setts('piazza setts')
+    M['lane_paved'] = race_lane('race lane on piazza setts', paving=True)
+    M['lane_setts'] = race_lane('race lane on street setts', paving=True, bands=False)
+    M['lane_plain'] = race_lane('race lane, town asphalt', paint=False)
+    M['street_setts'] = setts('street setts', bands=False)
+    M['rough'] = rubble('travertine rubble')
+    M['serranda'] = serranda('roller shutter')
+    M['cobble'] = travertine('sampietrini', block=(0.14, 0.12), hexcol='#8f877b', mortar=0.03)
+    M['leaves'] = leaves('leaves')
+    M['water'] = simple('water', '#3d4f55', 0.04)
+    M['rubble'] = travertine('rubble masonry', block=(0.55, 0.32), hexcol='#a89a82', mortar=0.03)
+    M['grass'] = simple('grass and earth', '#5f6b3c', 0.95, noise=0.45, scale=1.5)
+    M['pipe'] = simple('rain pipe', '#6d6a63', 0.5, 0.4)
+    M['wood'] = simple('wood', '#5b3b24', 0.6, noise=0.25, scale=18)
+    M['bark'] = simple('bark', '#4a3b2e', 0.9, noise=0.35, scale=12)
+    M['iron'] = simple('iron', '#2a2c2c', 0.45, 0.7)
+    M['lamp'] = simple('lamp glass', '#f4efe4', 0.2)
+    return M
+
+
+# ----------------------------------------------------------------------------- geometry
+def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False, historic=False):
+    """One wall with floors, bays and recessed openings. mats: dict of slot indices."""
+    A3, B3 = np.array([A[0], A[1], 0.0]), np.array([B[0], B[1], 0.0])
+    L = float(np.linalg.norm(B3 - A3))
+    U = (B3 - A3) / L
+    N = np.array([U[1], -U[0], 0.0])  # outward for counter-clockwise footprints
+    Z = np.array([0.0, 0.0, 1.0])
+    P = lambda lu, ln, z: A3 + U * lu + N * ln + Z * z
+
+    def rect(lu0, lu1, z0, z1, ln, m):  # facing outwards
+        mesh.quad([P(lu0, ln, z0), P(lu1, ln, z0), P(lu1, ln, z1), P(lu0, ln, z1)], m)
+
+    def box(lu0, lu1, ln0, ln1, z0, z1, m):
+        rect(lu0, lu1, z0, z1, ln1, m)
+        mesh.quad([P(lu0, ln0, z1), P(lu1, ln0, z1), P(lu1, ln1, z1), P(lu0, ln1, z1)], m)
+        mesh.quad([P(lu0, ln1, z0), P(lu1, ln1, z0), P(lu1, ln0, z0), P(lu0, ln0, z0)], m)
+        mesh.quad([P(lu0, ln0, z0), P(lu0, ln1, z0), P(lu0, ln1, z1), P(lu0, ln0, z1)], m)
+        mesh.quad([P(lu1, ln1, z0), P(lu1, ln0, z0), P(lu1, ln0, z1), P(lu1, ln1, z1)], m)
+
+    wall = mats['wall']
+    H = top - gb
+    if L < 2.6 or H < 3.5 or style['kind'] == 'blank':
+        rect(0, L, gb, top, 0, wall)
+        return
+    gf = 0.0 if upper_only else (4.2 if near_course else 3.6)
+    fh = style['floor']
+    nfl = max(0, int((H - gf - 0.9) / fh))
+    if upper_only:
+        near_course = False
+    bay = style['bay']
+    nb = max(1, int((L - 0.8) / bay))
+    margin = (L - nb * bay) / 2
+    openings = []  # (lu0, lu1, z0, z1, kind)
+    for b in range(nb):
+        c = margin + (b + 0.5) * bay
+        if upper_only:
+            pass
+        elif near_course and style['shops'] and rng.random() < style['shopiness']:
+            w = min(bay - 0.8, 2.6)
+            openings.append((c - w / 2, c + w / 2, gb + 0.05, gb + 3.0, 'shop'))
+        elif near_course and historic and rng.random() < 0.45:  # stone portal with a round head
+            openings.append((c - 0.85, c + 0.85, gb + 0.05, gb + 3.7, 'adoor'))
+        elif near_course and rng.random() < (0.75 if historic else 0.5):
+            openings.append((c - 0.75, c + 0.75, gb + 0.05, gb + 2.9, 'door'))
+        elif rng.random() < 0.8:
+            w = 1.0
+            openings.append((c - w / 2, c + w / 2, gb + 1.2, gb + 2.8, 'low'))
+        for f in range(nfl):
+            if style['church']:
+                continue
+            z0 = gb + gf + f * fh + 0.85
+            openings.append((c - style['win'] / 2, c + style['win'] / 2, z0, z0 + style['winh'], 'win'))
+    if style['church']:
+        for b in range(0, nb, 2):
+            c = margin + (b + 0.5) * bay
+            openings.append((c - 0.6, c + 0.6, gb + H * 0.45, gb + H * 0.45 + min(4.5, H * 0.35), 'win'))
+    # wall surface: grid cells around the openings
+    xs = sorted({0.0, L, *[o[0] for o in openings], *[o[1] for o in openings]})
+    zs = sorted({gb, top, *[o[2] for o in openings], *[o[3] for o in openings]})
+    ground_wall = mats['base'] if style['stone_base'] else wall
+    for i in range(len(xs) - 1):
+        for j in range(len(zs) - 1):
+            x0, x1, z0, z1 = xs[i], xs[i + 1], zs[j], zs[j + 1]
+            if x1 - x0 < 1e-4 or z1 - z0 < 1e-4:
+                continue
+            cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+            if any(o[0] <= cx <= o[1] and o[2] <= cz <= o[3] for o in openings):
+                continue
+            rect(x0, x1, z0, z1, 0, ground_wall if cz < gb + gf else wall)
+    for (x0, x1, z0, z1, kind) in openings:
+        if kind == 'adoor':
+            import landmarks as LM_
+            LM_.arched_opening(LM_.Frame(mesh, A, B), x0, x1, z0, z1, depth=0.45,
+                               wall_m=ground_wall, side_m=mats['trim'], back_m=mats['door'])
+            continue
+        d = 0.35 if kind == 'shop' else 0.24
+        side = mats['trim'] if kind != 'shop' else mats['frame']
+        # reveals and back
+        mesh.quad([P(x0, -d, z0), P(x1, -d, z0), P(x1, 0, z0), P(x0, 0, z0)], side)
+        mesh.quad([P(x0, 0, z1), P(x1, 0, z1), P(x1, -d, z1), P(x0, -d, z1)], side)
+        mesh.quad([P(x0, -d, z0), P(x0, 0, z0), P(x0, 0, z1), P(x0, -d, z1)], side)
+        mesh.quad([P(x1, 0, z0), P(x1, -d, z0), P(x1, -d, z1), P(x1, 0, z1)], side)
+        if kind == 'door':
+            rect(x0, x1, z0, z1, -d, mats['door'])
+            box(x0 - 0.22, x0, 0, 0.06, z0, z1, mats['trim'])
+            box(x1, x1 + 0.22, 0, 0.06, z0, z1, mats['trim'])
+            box(x0 - 0.3, x1 + 0.3, 0, 0.1, z1, z1 + 0.3, mats['trim'])
+            continue
+        if kind == 'shop':
+            shut = rng.random() < style['shut']
+            rect(x0, x1, z0, z1, -d, mats['serranda'] if shut else mats['shop'])
+            if not shut:  # door frame and transom inside the shop window
+                box((x0 + x1) / 2 - 0.04, (x0 + x1) / 2 + 0.04, -d, -d + 0.06, z0, z1, mats['frame'])
+                box(x0, x1, -d, -d + 0.06, z1 - 0.7, z1 - 0.62, mats['frame'])
+            box(x0 - 0.05, x1 + 0.05, 0, 0.06, z1, z1 + 0.5, mats['frame'])  # fascia for the sign
+            continue
+        closed = rng.random() < style['closed']
+        rect(x0, x1, z0, z1, -d, mats['shutter'] if closed else mats['glass'])
+        if kind == 'low':  # iron grille on ground floor windows
+            nbar = max(3, int((x1 - x0) / 0.13))
+            for b in range(1, nbar):
+                xb = x0 + b * (x1 - x0) / nbar
+                box(xb - 0.012, xb + 0.012, 0.02, 0.045, z0, z1, mats['iron'])
+            for zb in (z0 + 0.25, z1 - 0.25):
+                box(x0, x1, 0.02, 0.05, zb - 0.015, zb + 0.015, mats['iron'])
+            box(x0 - 0.14, x0, 0, 0.04, z0, z1, mats['trim'])
+            box(x1, x1 + 0.14, 0, 0.04, z0, z1, mats['trim'])
+            box(x0 - 0.2, x1 + 0.2, 0, 0.12, z0 - 0.08, z0, mats['trim'])
+        if kind == 'win':
+            if not closed:  # mullion and transom
+                mid = (x0 + x1) / 2
+                box(mid - 0.03, mid + 0.03, -d, -d + 0.05, z0, z1, mats['frame'])
+                box(x0, x1, -d, -d + 0.05, z1 - 0.55, z1 - 0.49, mats['frame'])
+            t = 0.14  # travertine surround, sill and cornice over the window
+            box(x0 - t, x0, 0, 0.04, z0, z1, mats['trim'])
+            box(x1, x1 + t, 0, 0.04, z0, z1, mats['trim'])
+            box(x0 - t, x1 + t, 0, 0.06, z1, z1 + t, mats['trim'])
+            box(x0 - 0.2, x1 + 0.2, 0, 0.14, z0 - 0.09, z0, mats['trim'])
+            if style['pediment']:
+                box(x0 - 0.25, x1 + 0.25, 0, 0.18, z1 + 0.25, z1 + 0.37, mats['trim'])
+            if not closed and rng.random() < style['open']:
+                w = (x1 - x0) / 2
+                box(x0 - t - w, x0 - t, 0.04, 0.08, z0, z1, mats['shutter'])
+                box(x1 + t, x1 + t + w, 0.04, 0.08, z0, z1, mats['shutter'])
+            first = abs(z0 - (gb + gf + 0.85)) < 0.05 and not upper_only
+            if first and rng.random() < style['balcony']:  # balcony on the piano nobile
+                bz = z0 - 0.1
+                box(x0 - 0.55, x1 + 0.55, 0, 0.85, bz - 0.2, bz, mats['trim'])
+                for k in range(int((x1 - x0 + 1.1) / 0.14) + 1):
+                    xb = x0 - 0.5 + k * 0.14
+                    box(xb - 0.012, xb + 0.012, 0.76, 0.79, bz, bz + 1.0, mats['iron'])
+                for xb in (x0 - 0.52, x1 + 0.52):
+                    box(xb - 0.012, xb + 0.012, 0.0, 0.79, bz + 0.97, bz + 1.0, mats['iron'])
+                box(x0 - 0.55, x1 + 0.55, 0.75, 0.8, bz + 0.97, bz + 1.03, mats['iron'])
+    if near_course and L > 6:  # rainwater pipes down the wall ends
+        for lu in (0.25, L - 0.25):
+            box(lu - 0.055, lu + 0.055, 0.06, 0.17, gb + 0.2, top - 0.3, mats['pipe'])
+    if historic and near_course and not upper_only:  # wall lanterns instead of lamp posts
+        for lu in np.arange(rng.uniform(3, 9), L - 2, 22.0):
+            box(lu - 0.03, lu + 0.03, 0, 0.75, gb + 5.25, gb + 5.31, mats['iron'])
+            box(lu - 0.02, lu + 0.02, 0.6, 0.64, gb + 4.95, gb + 5.25, mats['iron'])
+            box(lu - 0.17, lu + 0.17, 0.45, 0.79, gb + 4.45, gb + 4.95, mats['lamp'])
+            box(lu - 0.2, lu + 0.2, 0.42, 0.82, gb + 4.95, gb + 5.02, mats['iron'])
+    # string courses, plinth and stepped cornice
+    for f in range(nfl):
+        z = gb + gf + f * fh
+        box(0, L, 0, 0.07, z - 0.08, z + 0.08, mats['trim'])
+    if not upper_only:
+        box(0, L, 0, 0.05, gb - 0.5, gb + 0.6, mats['trim'])
+    box(0, L, 0, 0.18, top - 0.45, top - 0.25, mats['trim'])
+    box(0, L, 0, 0.42, top - 0.25, top - 0.1, mats['trim'])
+    box(0, L, 0, 0.62, top - 0.1, top, mats['trim'])
+    if near_course and not style.get('stone', False) and style.get('eave', False):  # timber eaves
+        box(-0.4, L + 0.4, 0, 0.95, top, top + 0.12, mats['door'])
+        for lu in np.arange(0.3, L, 0.65):
+            box(lu - 0.05, lu + 0.05, 0.55, 0.9, top - 0.14, top, mats['door'])
+
+
+def hip_roof(bm_add, poly, z, rise):
+    """Footprint face at eave height, inset and raised: a hipped roof seen from the street."""
+    import bmesh
+    bm = bmesh.new()
+    vs = [bm.verts.new((x, y, z)) for x, y in poly]
+    f = bm.faces.new(vs)
+    span = min(np.ptp([p[0] for p in poly]), np.ptp([p[1] for p in poly]))
+    ins = max(0.5, min(span * 0.35, 4.0))
+    r = bmesh.ops.inset_region(bm, faces=[f], thickness=ins, depth=min(rise, ins * 0.5), use_even_offset=True)
+    bm_add(bm)
+    bm.free()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--tag', default='', help='Street View dataset for the comparison cameras')
+    ap.add_argument('--region', default='course', choices=['course', 'cams'],
+                    help='measure --detail/--context from the course centreline or from the cameras')
+    ap.add_argument('--views', type=int, default=0, help='how many comparison views to render, 0 = all')
+    ap.add_argument('--render', default='f')
+    ap.add_argument('--cams', default='', help='explicit views like 309-f,313-r; overrides --views/--render')
+    ap.add_argument('--detail', type=float, default=70.0, help='full facade detail within this distance of a camera')
+    ap.add_argument('--context', type=float, default=160.0, help='simple buildings up to this distance')
+    ap.add_argument('--samples', type=int, default=48)
+    ap.add_argument('--size', default='640x400')
+    ap.add_argument('--sun', default='225,42', help='sun azimuth,elevation in degrees')
+    ap.add_argument('--name', default='stretch')
+    ap.add_argument('--seed', type=int, default=7)
+    a = ap.parse_args()
+    out = os.path.join(OUT, a.name)
+    os.makedirs(os.path.join(out, 'render'), exist_ok=True)
+    t0 = time.time()
+    import bpy, bmesh
+    from mathutils import Vector, noise
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    coll = sc.collection
+
+    osm = json.load(open(os.path.join(ROOT, 'public', 'geo', 'osm.json')))
+    nodes = json.load(open(os.path.join(OUT, 'nodes.json')))
+    NX = np.array([[n['x'], -n['z']] for n in nodes])
+    NY = np.array([n['y'] for n in nodes])
+    NW = np.array([n['w'] for n in nodes])
+    NS = np.array([n['s'] for n in nodes])
+
+    def nearest(x, y, k=4):
+        d = np.hypot(NX[:, 0] - x, NX[:, 1] - y)
+        i = np.argpartition(d, k)[:k]
+        return d, i
+
+    tnames = sorted(json.load(open(os.path.join(ROOT, 'public', 'geo', 'track.json')))['names'])
+
+    def name_at(s_):
+        cur = tnames[-1][1]
+        for dd, nm_ in tnames:
+            if s_ >= dd:
+                cur = nm_
+        return cur
+
+    NAME = [name_at(n['s']) for n in nodes]
+    PIAZZA = np.array([nm_ in PAVED_PIAZZA for nm_ in NAME])
+    HIST = np.array([nm_ in HISTORIC for nm_ in NAME])
+    PAVE = np.array([1 if nm_ in PAVED_PIAZZA else 2 if nm_ in PAVED_STREET else 3 if (nm_ in HISTORIC or n['w'] < 5.0) else 0
+                     for nm_, n in zip(NAME, nodes)])
+
+    land = json.load(open(os.path.join(ROOT, 'public', 'geo', 'land.json')))
+    LX, LZ = np.array(land['x']), np.array(land['z'])
+    LH = np.array(land['h']).reshape(len(LZ), len(LX))
+
+    def dem(x, y):
+        """EU-DEM surface height, bilinear, at Blender (x, y) = game (X, -Z)."""
+        z = -y
+        a_ = int(np.clip(np.searchsorted(LX, x) - 1, 0, len(LX) - 2))
+        b_ = int(np.clip(np.searchsorted(LZ, z) - 1, 0, len(LZ) - 2))
+        u_ = min(max((x - LX[a_]) / (LX[a_ + 1] - LX[a_]), 0), 1)
+        v_ = min(max((z - LZ[b_]) / (LZ[b_ + 1] - LZ[b_]), 0), 1)
+        h0 = LH[b_, a_] * (1 - u_) + LH[b_, a_ + 1] * u_
+        h1 = LH[b_ + 1, a_] * (1 - u_) + LH[b_ + 1, a_ + 1] * u_
+        return float(h0 * (1 - v_) + h1 * v_)
+
+    def ground(x, y):
+        """Graded road height near the course, blending into the DEM beyond 20-60 m."""
+        d, i = nearest(x, y)
+        w = 1 / (d[i] + 0.5) ** 4  # the nearest node dominates, so hairpin branches do not mix
+        road = float((NY[i] * w).sum() / w.sum())
+        t = min(max((float(d[i].min()) - 20.0) / 40.0, 0.0), 1.0)
+        return road if t == 0 else road * (1 - t) + dem(x, y) * t
+
+    def course_dist(x, y):
+        d = np.hypot(NX[:, 0] - x, NX[:, 1] - y)
+        i = int(np.argmin(d))
+        return float(d[i]) - float(NW[i])
+
+    # comparison cameras from the Street View dataset (odd panoramas: never used for anything else)
+    data = json.load(open(os.path.join(SV, a.tag, 'samples.json')))
+    pts = [p for p in data['points'] if p.get('views') and not p.get('dup_of')]
+    pts.sort(key=lambda p: p['s'])
+    gaps = np.diff([p['s'] for p in pts] + [pts[0]['s'] + data['total']])
+    start = (int(np.argmax(gaps)) + 1) % len(pts)
+    pts = pts[start:] + pts[:start]
+    cams = []
+    for k, p in enumerate(pts):
+        for v in a.render.split(','):
+            if v in p['views']:
+                cams.append((p, v, p['views'][v]))
+    # Google returned an indoor photosphere (a church interior) for sample 65 of the 50 m set
+    cams = [c for c in cams if not (a.tag == '' and c[0]['i'] == 65)]
+    if a.views:
+        step = max(1, len(cams) // a.views)
+        cams = cams[::step][:a.views]
+    if a.cams:
+        byid = {p['i']: p for p in pts}
+        cams = []
+        for c in a.cams.split(','):
+            i, v = c.split('-')
+            p = byid[int(i)]
+            cams.append((p, v, p['views'][v]))
+    allc = np.array([[p['pano_x'], -p['pano_z']] for p in pts])
+
+    def cam_dist(x, y):
+        ref = NX if a.region == 'course' else allc
+        return float(np.min(np.hypot(ref[:, 0] - x, ref[:, 1] - y)))
+
+    M = materials()
+    slots = []
+
+    def slot(m):
+        if m not in slots:
+            slots.append(m)
+        return slots.index(m)
+
+    rng = random.Random(a.seed)
+    bmesh_roofs = bmesh.new()
+
+    def add_roof(bm):
+        bm.to_mesh(tmp)
+        bmesh_roofs.from_mesh(tmp)
+
+    tmp = bpy.data.meshes.new('tmp')
+    near, far = Mesh(), Mesh()
+    nb_full = nb_simple = 0
+    for bi, (height, kind, poly, nm) in enumerate(osm['buildings']):
+        P = np.array([[x, -z] for x, z in poly], dtype=float)
+        if len(P) > 2 and np.allclose(P[0], P[-1]):
+            P = P[:-1]
+        if len(P) < 3:
+            continue
+        dmin = min(cam_dist(x, y) for x, y in P)
+        if dmin > a.context:
+            continue
+        area = 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
+        if abs(area) < 6:
+            continue
+        if area < 0:
+            P = P[::-1]
+        g = [ground(x, y) for x, y in P]
+        gb = min(g) - 0.6
+        top = float(np.mean(g)) + max(height, 4.0)
+        r = random.Random(bi * 7919 + a.seed)
+        church = kind in ('church', 'cathedral', 'chapel')
+        dn = np.hypot(NX[:, 0] - P[:, 0].mean(), NX[:, 1] - P[:, 1].mean())
+        kn = int(np.argmin(dn))
+        historic = bool(HIST[kn]) and dn[kn] < 45
+        stone = church or r.random() < (0.7 if historic else 0.35)
+        hist_shops = r.uniform(0.05, 0.35)
+        style = dict(kind=kind, church=church, floor=r.choice([3.2, 3.4, 3.6, 3.9]), bay=r.choice([3.0, 3.3, 3.6, 4.0]),
+                     win=r.choice([1.1, 1.2, 1.3]), winh=r.choice([2.0, 2.2, 2.4]), closed=r.uniform(0.2, 0.5),
+                     open=r.uniform(0.5, 0.9), pediment=r.random() < 0.4, shopiness=r.uniform(0.15, 0.8),
+                     balcony=r.uniform(0.0, 0.45), shut=r.uniform(0.2, 0.6), eave=r.random() < 0.55, shops=not church and kind not in ('school',),
+                     stone_base=stone or r.random() < 0.6)
+        wallmat = (M['rough'] if historic and not church else M['stone']) if stone else r.choice(M['plaster'])
+        style['stone'] = stone
+        if historic:
+            style['shopiness'] = hist_shops
+        role, facing = LANDMARKS.get(nm, (None, None))
+        if role is None and kind == 'church':
+            role = 'romanesque'
+        elif role is None and kind == 'tower':
+            role = 'belfry' if 'campanaria' in (nm or '').lower() else 'tower'
+        elif role is None and kind == 'gate':
+            role = 'gate'
+        if role:
+            stone = True
+            wallmat = M['stone']
+            style.update(stone_base=True)
+        if dmin <= a.detail:
+            mats = dict(wall=slot(wallmat), base=slot(M['rough'] if historic and not church else M['stone']), trim=slot(M['trim']), glass=slot(M['glass']),
+                        shop=slot(M['shop']), frame=slot(M['frame']), shutter=slot(r.choice(M['shutter'])),
+                        door=slot(M['wood']), serranda=slot(M['serranda']), iron=slot(M['iron']), lamp=slot(M['lamp']), pipe=slot(M['pipe']),
+                        stone=slot(M['stone']), roof_slot=slot(M['roof']), water=slot(M['water']))
+            if role == 'baptistery':
+                LM.baptistery(near, P, gb, max(height, 12.0), mats)
+                nb_full += 1
+                continue
+            if role in ('tower', 'belfry'):
+                LM.tower(near, P, gb, max(height, 12.0), mats, belfry=role == 'belfry')
+                nb_full += 1
+                continue
+            front = -1
+            if role in ('cathedral', 'romanesque', 'gate'):  # the facade: long wall looking at the course
+                def score(e):
+                    A_, B_ = P[e], P[(e + 1) % len(P)]
+                    L_ = float(np.linalg.norm(B_ - A_))
+                    U_ = (B_ - A_) / L_
+                    N_ = np.array([U_[1], -U_[0]])
+                    mid_ = (A_ + B_) / 2
+                    d_ = np.hypot(NX[:, 0] - mid_[0], NX[:, 1] - mid_[1])
+                    k_ = int(np.argmin(d_))
+                    to = (NX[k_] - mid_) / max(d_[k_], 1e-6)
+                    if facing is not None:
+                        to = np.array([math.sin(math.radians(facing)), math.cos(math.radians(facing))])
+                        return L_ * max(0.0, float(N_ @ to))
+                    return L_ * max(0.0, float(N_ @ to)) / (1 + d_[k_] / 30)
+                front = max(range(len(P)), key=score)
+            for e in range(len(P)):
+                A, B = P[e], P[(e + 1) % len(P)]
+                mid = (A + B) / 2
+                nc = course_dist(*mid) < 9 and np.linalg.norm(B - A) > 4
+                if e == front and role in ('romanesque', 'gate'):
+                    LM.romanesque_front(near, A, B, ground(*mid) - 0.3, top, mats)
+                    continue
+                if e == front:
+                    LM.renaissance_facade(near, A, B, ground(*mid) - 0.3, top, mats)
+                    if facing is not None:  # the Duomo's campanile on its north flank, placed from photos
+                        Fr = LM.Frame(near, A, B)
+                        rot = math.atan2(Fr.U[1], Fr.U[0])
+                        LM.bell_tower(near, Fr.P(4.5, -16.0, 0)[:2], 7.5, rot, ground(*mid) - 0.3, 44.0, mats)
+                    continue
+                if role == 'arcade' and course_dist(*mid) < 25 and np.linalg.norm(B - A) > 8:
+                    gl = ground(*mid) - 0.3
+                    LM.arcade_ground_floor(LM.Frame(near, A, B), gl, 7.6, mats, bay=6.2, depth=4.5)
+                    facade(near, mats, A, B, gl + 7.6, top, r, style, False, upper_only=True)
+                    continue
+                facade(near, mats, A, B, ground(*mid) - 0.6 if nc else gb, top, r, style, nc, historic=historic)
+            nb_full += 1
+            hip_roof(add_roof, P, top, rise=1.8 if not church else 3.0)
+            continue
+        else:
+            m = slot(wallmat)
+            for e in range(len(P)):
+                A, B = P[e], P[(e + 1) % len(P)]
+                far.quad([(A[0], A[1], gb), (B[0], B[1], gb), (B[0], B[1], top), (A[0], A[1], top)], m)
+            nb_simple += 1
+        hip_roof(add_roof, P, top, rise=1.8 if not church else 3.0)
+    # fountains: amenity=fountain outlines from the bundled OSM extract
+    import gzip, xml.etree.ElementTree as ET
+    oroot = ET.parse(gzip.open(os.path.join(ROOT, 'tools', 'geo', 'data', 'centre.osm.gz'))).getroot()
+    onodes = {n_.get('id'): (float(n_.get('lat')), float(n_.get('lon'))) for n_ in oroot.iter('node')}
+    fmats = dict(stone=slot(M['stone']), water=slot(M['water']))
+    nfount = 0
+    for w_ in oroot.iter('way'):
+        tags = {t.get('k'): t.get('v') for t in w_.findall('tag')}
+        if tags.get('amenity') != 'fountain':
+            continue
+        Q = np.array([((onodes[nd.get('ref')][1] - 13.581379) * 81680, -(42.853849 - onodes[nd.get('ref')][0]) * 111100)
+                      for nd in w_.findall('nd') if nd.get('ref') in onodes])
+        if len(Q) < 3:
+            continue
+        c_ = Q.mean(0)
+        if cam_dist(*c_) > a.context:
+            continue
+        LM.fountain(near, c_, float(np.hypot(*(Q - c_).T).mean()), ground(*c_) + 0.02, fmats)
+        nfount += 1
+    print(f'{nfount} fountains')
+    k_ = int(np.argmin(np.abs(NS - 1147.4)))  # Porta Tufilla, where src/render/landmarks.js puts it
+    if cam_dist(*NX[k_]) < a.context:
+        j_ = min(k_ + 2, len(NX) - 1)
+        LM.porta_tufilla(near, NX[k_], NX[j_] - NX[k_ - 2], float(NY[k_]) - 0.1, fmats | dict(trim=slot(M['trim']), roof_slot=slot(M['roof'])))
+    nbr = 0
+    for w_ in oroot.iter('way'):
+        tags = {t.get('k'): t.get('v') for t in w_.findall('tag')}
+        if tags.get('man_made') != 'bridge':
+            continue
+        Q = np.array([((onodes[nd.get('ref')][1] - 13.581379) * 81680, -(42.853849 - onodes[nd.get('ref')][0]) * 111100)
+                      for nd in w_.findall('nd') if nd.get('ref') in onodes])
+        if len(Q) < 3 or cam_dist(*Q.mean(0)) > a.context:
+            continue
+        deck = ground(*Q.mean(0))
+        river = min(dem(*q) for q in Q) - 8.0
+        if deck - river < 5:
+            continue
+        LM.arch_bridge(near, Q, deck, river, dict(stone=slot(M['stone']), trim=slot(M['trim'])))
+        nbr += 1
+    print(f'{nbr} bridges')
+    near.build('buildings', slots, coll)
+    if far.f:
+        far.build('context', slots, coll)
+    bmesh_roofs.to_mesh(tmp)
+    roofs = bpy.data.objects.new('roofs', tmp)
+    tmp.materials.append(M['roof'])
+    uv = tmp.uv_layers.new(name='m')
+    for poly in tmp.polygons:  # tiles run down the slope
+        n = Vector(poly.normal)
+        down = Vector((n.x, n.y, 0)).normalized() if n.xy.length > 1e-3 else Vector((1, 0, 0))
+        side = Vector((-down.y, down.x, 0))
+        for li in poly.loop_indices:
+            co = tmp.vertices[tmp.loops[li].vertex_index].co
+            uv.data[li].uv = (co.dot(side), co.dot(down) / max(n.z, 0.3))
+    coll.objects.link(roofs)
+    print(f'{nb_full} detailed and {nb_simple} simple buildings in {time.time() - t0:.0f}s')
+
+    # ground surfaces from the repository, draped on the graded road height
+    region = lambda x, y: cam_dist(x, y) < a.context + 20
+    gmesh = Mesh()
+    gmat = {'via': slot(M['asphalt']), 'vicolo': slot(M['cobble']), 'piazza': slot(M['piazza']), 'bordo': slot(M['kerb'])}
+    lift = {'via': 0.0, 'vicolo': 0.01, 'piazza': 0.02, 'bordo': 0.14}
+    for kind, verts, tris in osm['surfaces']:
+        V = [(x, -z) for x, z in verts]
+        H = {}
+        for t in range(0, len(tris), 3):
+            tri = tris[t:t + 3]
+            cx = sum(V[i][0] for i in tri) / 3
+            cy = sum(V[i][1] for i in tri) / 3
+            if not region(cx, cy):
+                continue
+            pts3 = []
+            for i in tri:
+                if i not in H:
+                    H[i] = ground(*V[i]) + lift[kind]
+                pts3.append((V[i][0], V[i][1], H[i]))
+            m_ = gmat[kind]
+            if kind == 'bordo':  # no raised pavements where the street is setts from wall to wall
+                d_ = np.hypot(NX[:, 0] - cx, NX[:, 1] - cy)
+                k_ = int(np.argmin(d_))
+                if PAVE[k_] in (2, 3) and HIST[k_] and d_[k_] < NW[k_] + 8:
+                    pts3 = [(x_, y_, z_ - lift['bordo'] + 0.02) for x_, y_, z_ in pts3]
+                    gmesh.quad(pts3, slot(M['street_setts'] if PAVE[k_] == 2 else M['asphalt']))
+                    continue
+            if kind == 'via':  # the course corridor through a piazza is paved like the piazza
+                d_ = np.hypot(NX[:, 0] - cx, NX[:, 1] - cy)
+                k_ = int(np.argmin(d_))
+                if PAVE[k_] == 1 and d_[k_] < NW[k_] + 12:
+                    m_ = gmat['piazza']
+                elif PAVE[k_] == 2 and d_[k_] < NW[k_] + 12:
+                    m_ = slot(M['street_setts'])
+            gmesh.quad(pts3, m_)
+    # a base plane under everything
+    ref = NX if a.region == 'course' else allc
+    xs = ref[:, 0]
+    ys = ref[:, 1]
+    lo, hi = (xs.min() - a.context - 40, ys.min() - a.context - 40), (xs.max() + a.context + 40, ys.max() + a.context + 40)
+    gstep = 8.0
+    for x in np.arange(lo[0], hi[0], gstep):
+        for y in np.arange(lo[1], hi[1], gstep):
+            q = [(x, y), (x + gstep, y), (x + gstep, y + gstep), (x, y + gstep)]
+            gmesh.quad([(px, py, ground(px, py) - 0.08) for px, py in q], slot(M['grass']))
+    gob = gmesh.build('ground', slots, coll)
+    # rivers: OSM water outlines at a level just under the lowest DEM along their banks
+    for wi, poly_w in enumerate(osm['water']):
+        Wp = [(x_, -z_) for x_, z_ in poly_w]
+        if min(cam_dist(*q) for q in Wp) > a.context + 200:
+            continue
+        level = float(np.percentile([dem(*q) for q in Wp], 5)) - 4.0
+        Wa = np.array(Wp)
+        near_course = [float(NY[k]) for k in range(0, len(NX), 4)
+                       if np.min(np.hypot(Wa[:, 0] - NX[k, 0], Wa[:, 1] - NX[k, 1])) < 80]
+        if near_course:  # the 62.5 m DEM smooths the gorge: keep the water under the road
+            level = min(level, min(near_course) - 3.0)
+        bmw = bmesh.new()
+        vs_ = [bmw.verts.new((q[0], q[1], level)) for q in Wp[:-1] if True]
+        try:
+            fw = bmw.faces.new(vs_)
+        except ValueError:
+            bmw.free()
+            continue
+        bmesh.ops.triangulate(bmw, faces=[fw], quad_method='BEAUTY', ngon_method='EAR_CLIP')
+        mw = bpy.data.meshes.new(f'river{wi}')
+        bmw.to_mesh(mw)
+        bmw.free()
+        mw.materials.append(M['water'])
+        mw.uv_layers.new(name='m')
+        coll.objects.link(bpy.data.objects.new(f'river{wi}', mw))
+    # race lane: ribbon over the course with u = lap distance, v = offset / half width
+    lane = bpy.data.meshes.new('lane')
+    idx = [i for i in range(len(nodes)) if cam_dist(*NX[i]) < a.context + 30]
+    vs, fs, uvs = [], [], []
+    for i in idx:
+        n = nodes[i]
+        j = min(i + 1, len(nodes) - 1)
+        dx, dy = NX[j] - NX[max(i - 1, 0)]
+        l = math.hypot(dx, dy) or 1
+        nx, ny = dy / l, -dx / l
+        for side in (-1, 1):
+            vs.append((NX[i, 0] + nx * n['w'] * side, NX[i, 1] + ny * n['w'] * side, n['y'] + 0.035))
+    for k in range(len(idx)):
+        k1 = (k + 1) % len(idx)
+        if idx[k1] != (idx[k] + 1) % len(nodes):
+            continue
+        a0, a1 = 2 * k, 2 * k1
+        fs.append((a0, a0 + 1, a1 + 1, a1))
+    lane.from_pydata(vs, [], fs)
+    luv = lane.uv_layers.new(name='m')
+    for poly in lane.polygons:
+        for li in poly.loop_indices:
+            vi = lane.loops[li].vertex_index
+            luv.data[li].uv = (NS[idx[vi // 2]], -1.0 if vi % 2 == 0 else 1.0)
+    for m_ in (M['lane'], M['lane_paved'], M['lane_setts'], M['lane_plain']):
+        lane.materials.append(m_)
+    tris = []
+    for kind, verts, tri in osm['surfaces']:
+        if kind != 'piazza':
+            continue
+        V = np.array([(x, -z) for x, z in verts])
+        T = np.array(tri).reshape(-1, 3)
+        tris.append(V[T])
+    tris = np.concatenate(tris) if tris else np.zeros((0, 3, 2))
+    for poly in lane.polygons:
+        c = np.array(poly.center[:2])
+        a_, b_, c_ = tris[:, 0], tris[:, 1], tris[:, 2]
+        v0, v1, v2 = c_ - a_, b_ - a_, c - a_
+        d00 = (v0 * v0).sum(1); d01 = (v0 * v1).sum(1); d11 = (v1 * v1).sum(1)
+        d20 = (v2 * v0).sum(1); d21 = (v2 * v1).sum(1)
+        den = d00 * d11 - d01 * d01 + 1e-12
+        u_ = (d11 * d20 - d01 * d21) / den
+        v_ = (d00 * d21 - d01 * d20) / den
+        k_ = idx[lane.loops[poly.loop_indices[0]].vertex_index // 2]
+        poly.material_index = int(PAVE[k_])
+    coll.objects.link(bpy.data.objects.new('race lane', lane))
+
+    # retaining walls and parapets where the terrain beside the course rises or falls
+    bpts = np.array([v for b_ in osm['buildings'] for v in b_[2]]) * np.array([1, -1])
+    wallm = Mesh()
+    wslot = [M['rubble']]
+    runs = {-1: [], 1: []}
+    for i in idx[::2]:
+        n = nodes[i]
+        j = (i + 1) % len(nodes)
+        dx, dy = NX[j] - NX[i - 1]
+        l = math.hypot(dx, dy) or 1
+        nx, ny = dy / l, -dx / l
+        for side in (-1, 1):
+            ex, ey = NX[i, 0] + nx * (n['w'] + 0.6) * side, NX[i, 1] + ny * (n['w'] + 0.6) * side
+            dh = dem(ex + nx * 6 * side, ey + ny * 6 * side) - float(NY[i])
+            free = np.min(np.hypot(bpts[:, 0] - ex, bpts[:, 1] - ey)) > 8
+            kind = 'wall' if dh > 1.5 and free else 'parapet' if dh < -2.0 and free else None
+            runs[side].append((ex, ey, float(NY[i]), kind, min(dh, 7.0)))
+    for side, run in runs.items():
+        for (x0, y0, z0, k0, h0), (x1, y1, z1, k1, h1) in zip(run, run[1:]):
+            if k0 is None or k0 != k1 or math.hypot(x1 - x0, y1 - y0) > 8:
+                continue
+            ta, tb = (z0 + h0, z1 + h1) if k0 == "wall" else (z0 + 1.0, z1 + 1.0)
+            wallm.quad([(x0, y0, z0 - 0.3), (x1, y1, z1 - 0.3), (x1, y1, tb), (x0, y0, ta)], 0)
+            ox, oy = (y1 - y0), -(x1 - x0)
+            ol = math.hypot(ox, oy) or 1
+            ox, oy = ox / ol * 0.45 * side, oy / ol * 0.45 * side
+            wallm.quad([(x0, y0, ta), (x1, y1, tb), (x1 + ox, y1 + oy, tb), (x0 + ox, y0 + oy, ta)], 0)
+    if wallm.f:
+        wallm.build('retaining walls', wslot, coll)
+    print(f'{len(wallm.f) // 2} wall segments')
+
+    # lamp posts both sides of the course every 28 m
+    lamp_mats = [M['iron'], M['lamp']]
+    lm = Mesh()
+
+    def cyl(mesh, c, r, z0, z1, m, seg=8):
+        for s in range(seg):
+            a0, a1 = 2 * math.pi * s / seg, 2 * math.pi * (s + 1) / seg
+            p = lambda ang, z: (c[0] + r * math.cos(ang), c[1] + r * math.sin(ang), z)
+            mesh.quad([p(a0, z0), p(a1, z0), p(a1, z1), p(a0, z1)], m)
+
+    last = -1e9
+    for i in idx:
+        if NS[i] - last < 28 or HIST[i]:  # the old town has wall lanterns instead
+            continue
+        last = NS[i]
+        j = min(i + 1, len(nodes) - 1)
+        dx, dy = NX[j] - NX[max(i - 1, 0)]
+        l = math.hypot(dx, dy) or 1
+        nx, ny = dy / l, -dx / l
+        for side in (-1, 1):
+            off = nodes[i]['w'] + 1.4
+            c = (NX[i, 0] + nx * off * side, NX[i, 1] + ny * off * side)
+            z = ground(*c)
+            cyl(lm, c, 0.07, z, z + 6.2, 0)
+            hx, hy = c[0] - nx * side * 1.1, c[1] - ny * side * 1.1
+            cyl(lm, ((c[0] + hx) / 2, (c[1] + hy) / 2), 0.25, z + 6.1, z + 6.2, 0, 6)
+            cyl(lm, (hx, hy), 0.22, z + 5.75, z + 6.1, 1, 8)
+    if lm.f:
+        lm.build('lamps', lamp_mats, coll)
+
+    # trees: OSM points, plus a loose grid inside parks near the course
+    def inside(pt, poly):
+        x, y = pt
+        c = False
+        for k in range(len(poly)):
+            (x1, y1), (x2, y2) = poly[k], poly[k - 1]
+            if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1 + 1e-12) + x1:
+                c = not c
+        return c
+
+    tree_pts = [(x, -z) for x, z in osm['trees']]
+    for park in osm['parks']:
+        Pp = [(x, -z) for x, z in park]
+        arr = np.array(Pp)
+        if min(cam_dist(x, y) for x, y in Pp) > a.context:
+            continue
+        area_p = abs(0.5 * np.sum(arr[:, 0] * np.roll(arr[:, 1], -1) - np.roll(arr[:, 0], -1) * arr[:, 1]))
+        placed = []
+        for _ in range(int(area_p / 35) * 3):  # random, at least 4 m apart: about one tree per 35 m2
+            if len(placed) >= area_p / 35:
+                break
+            q = (rng.uniform(arr[:, 0].min(), arr[:, 0].max()), rng.uniform(arr[:, 1].min(), arr[:, 1].max()))
+            if not inside(q, Pp) or course_dist(*q) < 3 or cam_dist(*q) > a.context:
+                continue
+            if any((q[0] - o[0]) ** 2 + (q[1] - o[1]) ** 2 < 16 for o in placed[-300:]):
+                continue
+            placed.append(q)
+        tree_pts += placed
+    tree_pts = [t for t in tree_pts if cam_dist(*t) < a.context and course_dist(*t) > 1.5]
+    variants = []
+    for vi in range(8):
+        bm = bmesh.new()
+        r = random.Random(100 + vi)
+        trunk_h = r.uniform(2.5, 4.0)
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=0.28, radius2=0.16, depth=trunk_h,
+                              matrix=__import__('mathutils').Matrix.Translation((0, 0, trunk_h / 2)))
+        nt = len(bm.faces)
+        crown = r.uniform(2.6, 5.2)
+        for c in range(r.randint(14, 22)):
+            ang, rad = r.uniform(0, 2 * math.pi), r.uniform(0, crown * 0.7)
+            ctr = (math.cos(ang) * rad, math.sin(ang) * rad, trunk_h + crown * 0.55 + r.uniform(-1.4, 2.2))
+            res = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=r.uniform(0.9, 1.8),
+                                             matrix=__import__('mathutils').Matrix.Translation(ctr))
+            for v in res['verts']:
+                d = noise.noise(v.co * 0.9 + Vector((vi * 10, 0, 0)))
+                v.co += v.co.normalized() * 0 + (v.co - Vector(ctr)).normalized() * d * 0.6
+        me = bpy.data.meshes.new(f'tree{vi}')
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(M['bark'])
+        me.materials.append(M['leaves'])
+        for k, poly in enumerate(me.polygons):
+            poly.material_index = 0 if k < nt else 1
+        me.uv_layers.new(name='m')
+        variants.append(me)
+    tcoll = bpy.data.collections.new('trees')
+    coll.children.link(tcoll)
+    for k, (x, y) in enumerate(tree_pts):
+        ob = bpy.data.objects.new(f'tree.{k}', variants[k % len(variants)])
+        ob.location = (x, y, ground(x, y) - 0.1)
+        ob.rotation_euler = (0, 0, rng.uniform(0, 2 * math.pi))
+        s_ = rng.uniform(0.7, 1.4)
+        ob.scale = (s_, s_, s_ * rng.uniform(0.9, 1.15))
+        tcoll.objects.link(ob)
+    print(f'{len(tree_pts)} trees; scene built in {time.time() - t0:.0f}s')
+
+    # light: physical sky plus a sun lamp
+    az, el = (float(v) for v in a.sun.split(','))
+    world = bpy.data.worlds.new('sky')
+    sc.world = world
+    wn = world.node_tree
+    bg = wn.nodes['Background']
+    sky = wn.nodes.new('ShaderNodeTexSky')
+    kinds = [i.identifier for i in sky.bl_rna.properties['sky_type'].enum_items]
+    for k in ('MULTIPLE_SCATTERING', 'SINGLE_SCATTERING', 'NISHITA', 'HOSEK_WILKIE'):
+        if k in kinds:
+            sky.sky_type = k
+            break
+    for prop, val in (('sun_elevation', math.radians(el)), ('sun_rotation', math.radians(90 - az)),
+                      ('sun_disc', False), ('altitude', 160.0), ('air_density', 1.0), ('aerosol_density', 1.2)):
+        if hasattr(sky, prop):
+            setattr(sky, prop, val)
+    wn.links.new(sky.outputs[0], bg.inputs['Color'])
+    bg.inputs['Strength'].default_value = 0.32
+    sun = bpy.data.lights.new('sun', 'SUN')
+    sun.energy = 3.2
+    sun.angle = math.radians(0.6)
+    sun.color = (1.0, 0.93, 0.84)
+    sob = bpy.data.objects.new('sun', sun)
+    d = Vector((math.sin(math.radians(az)) * math.cos(math.radians(el)),
+                math.cos(math.radians(az)) * math.cos(math.radians(el)), math.sin(math.radians(el))))
+    sob.rotation_euler = (-d).to_track_quat('-Z', 'Y').to_euler()
+    coll.objects.link(sob)
+    sc.render.engine = 'CYCLES'
+    sc.cycles.device = 'CPU'
+    sc.cycles.samples = a.samples
+    sc.cycles.use_denoising = True
+    sc.cycles.max_bounces = 6
+    sc.view_settings.view_transform = 'AgX'
+    sc.view_settings.exposure = -0.3
+    try:
+        sc.view_settings.look = 'AgX - Medium High Contrast'
+    except TypeError:
+        pass
+    W, Hh = (int(v) for v in a.size.split('x'))
+    sc.render.resolution_x, sc.render.resolution_y = W, Hh
+    cd = bpy.data.cameras.new('cam')
+    cam = bpy.data.objects.new('cam', cd)
+    coll.objects.link(cam)
+    sc.camera = cam
+    from PIL import Image
+    for p, v, view in cams:
+        cd.sensor_fit = 'HORIZONTAL'
+        cd.angle = math.radians(view['fov'])
+        cd.clip_start, cd.clip_end = 0.1, 3000
+        x, y = p['pano_x'], -p['pano_z']
+        k_ = int(np.argmin(np.abs(NS - p['s'])))  # road height at the photo's lap distance
+        cam.location = (x, y, float(NY[k_]) + 2.5)
+        cam.rotation_euler = (math.pi / 2, 0, -math.radians(view['heading']))
+        name = f"{p['i']:03d}-{v}"
+        sc.render.filepath = os.path.join(out, 'render', name + '.png')
+        t1 = time.time()
+        bpy.ops.render.render(write_still=True)
+        ph = Image.open(os.path.join(SV, a.tag, view['img'])).convert('RGB').resize((W, Hh))
+        rd = Image.open(sc.render.filepath).convert('RGB')
+        pair = Image.new('RGB', (W * 2 + 8, Hh), (255, 255, 255))
+        pair.paste(ph, (0, 0))
+        pair.paste(rd, (W + 8, 0))
+        pair.save(os.path.join(out, 'render', name + '-pair.jpg'), quality=88)
+        print(f'rendered {name} in {time.time() - t1:.0f}s')
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(out, 'city.blend'))
+    print(f'done in {time.time() - t0:.0f}s -> {out}')
+
+
+if __name__ == '__main__':
+    main()
