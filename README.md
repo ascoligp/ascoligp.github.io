@@ -2,7 +2,7 @@
 
 A browser racing game by [Fabio Mariani](https://fabiomariani.github.io/) set in Ascoli Piceno, Italy. Use **EN** or **IT** on the main menu to switch between English and Italian. Italian is the default. The game saves the selection in the browser.
 
-Drive a 3,486.29 m fictional circuit. From Corso Vittorio Emanuele the route runs past Porta Tufilla and Lungotronto, crosses the historic centre, turns at Porta Romana and returns via Via Dino Angelini, Piazza Roma, Via XX Settembre and Piazza Arringo. Access the Gioli pit lane from Via Dante Alighieri onto Viale Alcide De Gasperi. This is a closed-course game with adapted geometry. Never use it as a driving route.
+Drive a 3,486.29 m fictional circuit. From Corso Vittorio Emanuele the route runs past Porta Tufilla and Lungotronto, crosses the historic centre, turns at Porta Romana and returns via Via Dino Angelini, Piazza Roma, Via XX Settembre and Piazza Arringo. Access the pit lane from Via Dante Alighieri onto Viale Alcide De Gasperi. This is a closed-course game with adapted geometry. Never use it as a driving route.
 
 ## Start here
 
@@ -23,7 +23,7 @@ Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because th
 - Choose **Modalità → Gara** and set 1–12 laps, a car and optional qualifying and tyre wear on the home screen. Two cars represent each of the six sestieri. Without qualifying you start 12th. The ten-minute qualifying session uses fresh tyres and ranks the fastest valid laps.
 - With tyre wear enabled, plan a stop every five laps. Cars lose grip sharply beyond five laps. Request a stop before the pit entry, follow the automatic three-second service and rejoin after the 60 km/h zone ends at Parcheggio Ex Seminario. The AI follows the same route. Cars can pass through each other during qualifying, pit stops and the initial merge.
 - **Prova a tempo** runs continuously. The quickest valid lap plays back as a translucent ghost. Clear weather and sunset share records, rain has its own. Cutting a marked inside edge costs three seconds. Cuts and resets invalidate solo and qualifying laps.
-- **Assistita** handles steering and braking while you control the throttle. Sport reduces assistance. Esperta models axle slip, combined braking and cornering grip, load transfer and aerodynamic downforce with manual steering and braking.
+- **Assistita** handles steering and braking while you control the throttle. Sport reduces assistance. Esperta gives you manual steering and braking. Release the steering controls to hold your heading, even in a bend.
 - Choose **Sereno**, **Tramonto** or **Pioggia**. The rain setting changes grip and braking. Click **Esplora in 3D** to scrub along the track, drag the view or start a flyover.
 
 | Action | Key |

@@ -75,6 +75,17 @@ for (const m of [
 ])
   file("src/" + m + ".js");
 let tr = AP.trackFrom(file("geo/track.json"));
+const crossing = tr.at(tr.tufilla.crossing);
+const land = AP.city.landBuilder(file("geo/land.json"), file("geo/osm.json"), {}, new THREE.Scene(), tr);
+const depth = (p) => p.y - land.high(p.x, -390);
+assert(Math.abs(depth(crossing) - depth(tr.at(1010))) < 0.15);
+assert(Math.abs(crossing.y + tr.tufilla.bankRise(crossing) - tr.at(1200).y) < 0.01);
+assert(crossing.y + tr.tufilla.spring + tr.tufilla.radius < tr.at(1200).y - 0.9);
+for (let s = 1010; s <= 1200; s++) {
+  const p = tr.at(s);
+  for (const r of [-p.w, 0, p.w])
+    assert(land.high(p.x - p.dz * r, p.z + p.dx * r) < p.y, "Terrain crosses road at " + s);
+}
 let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
 (async () => {
   for (const cfg of [

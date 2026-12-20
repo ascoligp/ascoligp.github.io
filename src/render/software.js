@@ -136,7 +136,7 @@
       c.font = "italic 900 .235px Race, sans-serif";
       c.fillStyle = "white";
       c.textAlign = "center";
-      c.fillText(String(driver.number), 0, -0.637, 1.11);
+      if (!driver.ghost) c.fillText(driver.team.name.toUpperCase(), 0, -0.637, 1.45);
       c.restore();
     }
     const cityIndex = tr.nodes.map((p, i) => {
@@ -255,8 +255,8 @@
           }
           const roadS = mod(p.s, tr.L);
           if (path === tr && side < 0 && roadS >= 870 && roadS < 1170) {
-            const rise = 12.5 * AP.smooth((roadS - 870) / 195) * AP.smooth((1171 - roadS) / 80);
-            polygon([project(p, w - 2), project(q, b - 2), project(q, b - 2, rise), project(p, w - 2, rise)], "#b9a284");
+            const rise = tr.tufilla.bankRise;
+            polygon([project(p, w - 2), project(q, b - 2), project(q, b - 2, rise(q)), project(p, w - 2, rise(p))], "#b9a284");
           }
           if (path === tr ? AP.hasBarrier(roadS, side) : side < 0 || p.s < 132 || p.s > 257)
             polygon([u, v, project(q, b, 1.1), project(p, w, 1.1)], turn ? "#dd3425" : "#e9ebea");
@@ -265,12 +265,13 @@
             "#fffefa",
           );
         }
-        if (path === tr && mod(p.s, tr.L) < 1084.5 && mod(q.s, tr.L) >= 1084.5) {
-          const g = tr.at(1084.5);
+        const { crossing, radius, spring, deck } = tr.tufilla;
+        if (path === tr && mod(p.s, tr.L) < crossing && mod(q.s, tr.L) >= crossing) {
+          const g = tr.at(crossing), top = deck - g.y + 1;
+          const bottom = (d) => Math.abs(d) > radius ? 0 : spring + Math.sqrt(Math.max(0, radius ** 2 - d ** 2));
           for (let j = -16; j < 16; j++) {
             const x = j * 0.8, y = x + 0.8;
-            const bottom = (d) => Math.abs(d) > 6.4 ? 0 : 4.6 + Math.sqrt(Math.max(0, 6.4 ** 2 - d ** 2));
-            polygon([project(g, x, bottom(x)), project(g, y, bottom(y)), project(g, y, 13), project(g, x, 13)],
+            polygon([project(g, x, bottom(x)), project(g, y, bottom(y)), project(g, y, top), project(g, x, top)],
               j % 2 ? "#cdbb9e" : "#c4b397");
           }
         }

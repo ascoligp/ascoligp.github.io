@@ -20,11 +20,28 @@
   }
   const pitRules = { stop: 159, offset: 2.35, release: 310, limit: 60 / 3.6 };
   function trackFrom(data) {
+    // Keep the upper street at the 1.20 km junction. Dip the racing surface
+    // below it, with level transitions into the original elevation profile.
+    const crossing = 1084.5, approach = 1010, junction = 1200;
+    function elevation(s) {
+      const u = s * data.points.length / data.length, i = Math.floor(u);
+      return lerp(data.points[i][2], data.points[i + 1][2], u - i);
+    }
+    const deck = elevation(junction), drop = elevation(crossing) + 9.6 - deck;
+    const tufilla = {
+      crossing, approach, junction, deck, radius: 6.4, spring: 2.15,
+      bankRise(p) {
+        return (deck - p.y) * smooth((p.s - 870) / 195) * smooth((1170 - p.s) / 60);
+      },
+    };
     // Smooth only the affected stretches, keeping the surveyed joins and timing distances.
     function reshape(points, length, loop) {
       const ds = length / (points.length - (loop ? 0 : 1));
       return points.map(([x, z, y], i) => {
         const s = i * ds;
+        if (loop && s > approach && s < junction)
+          y -= drop * smooth((s - approach) / (crossing - approach)) *
+            smooth((junction - s) / (junction - crossing));
         if (loop && s > 246 && s < 305) {
           // A ten metre radius sweeps through 120 degrees in Piazza Matteotti.
           if (s < 282) {
@@ -173,7 +190,7 @@
       for (let n of data.names) if (n[0] <= s) name = n[1];
       return name;
     }
-    return { ...path, pit, entry: data.entry, exit: data.exit, street, names: data.names };
+    return { ...path, pit, tufilla, entry: data.entry, exit: data.exit, street, names: data.names };
   }
   function limits(tr, wet) {
     const g = wet ? 0.69 : 1,

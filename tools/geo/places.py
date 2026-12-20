@@ -40,7 +40,7 @@ def dump(name, features):
 dump("circuit", [
     dict(type="Feature", geometry=dict(type="LineString", coordinates=[
         ll(*p) for p in (list(line) + ([] if i else [line[0]]))]),
-        properties=dict(name=["Cento Torri", "Gioli"][i],
+        properties=dict(name=["Cento Torri", "Box"][i],
                         length_m=tr[["length", "pitLength"][i]], status="adapted circuit"))
     for i, line in enumerate(axes)
 ])
@@ -66,7 +66,7 @@ def view(target, radius):
         if len(obstacles.query(ray, predicate="intersects")):
             continue
         metre = round(j * (tr["pitLength"] / (len(line)-1) if pit else tr["length"] / len(line)), 1)
-        street = "Gioli" if pit else next((n for m, n in reversed(tr["names"]) if metre >= m),
+        street = "Box" if pit else next((n for m, n in reversed(tr["names"]) if metre >= m),
                                          "Corso Vittorio Emanuele")
         lon, lat = ll(*eye)
         heading = round(math.degrees(math.atan2(delta[0], -delta[1]))) % 360

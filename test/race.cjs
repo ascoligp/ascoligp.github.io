@@ -153,6 +153,25 @@ const rain = new AP.Session(tr, { mode: 0, assist: 2, weather: 2 });
 for (const session of [dry, rain]) {
   session.player.v = 40;
   for (let i = 0; i < 35; i++) session.step(1 / 90, { right: true, stop: true });
-  assert(session.player.spin > 0 && Math.abs(session.player.sideSpeed) > 0.01);
+  assert(session.player.yaw > 0 && session.player.lat > 0 && session.player.brakes);
+  const heading = () => Math.atan2(session.sample.dz, session.sample.dx) + session.player.yaw;
+  const angle = heading();
+  for (let i = 0; i < 10; i++) session.step(1 / 90, {});
+  assert.equal(session.player.steer, 0);
+  assert(Math.abs(heading() - angle) < 1e-8);
 }
 assert(dry.player.v < rain.player.v);
+
+// Enter the first left at speed without touching the steering. The road
+// bends away, but the car continues in a straight line until contact.
+const manual = new AP.Session(tr, { mode: 0, assist: 2 });
+Object.assign(manual.player, { s: 281, v: 42 });
+const start = manual.sample;
+for (let i = 0; i < 17; i++) {
+  manual.step(1 / 90, { go: true });
+  const q = manual.sample, p = manual.player;
+  const dx = q.x - p.lat * q.dz - start.x, dz = q.z + p.lat * q.dx - start.z;
+  assert(Math.abs(start.dx * dz - start.dz * dx) < 0.001);
+  assert(!p.brakes && !manual.hit);
+}
+assert(manual.player.lat > 1 && manual.player.v > 42);

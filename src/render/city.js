@@ -60,6 +60,27 @@
         i = b * n + a;
       return lerp(lerp(H[i], H[i + 1], u), lerp(H[i + n], H[i + n + 1], u), v);
     }
+    // In this stretch the road runs west. Follow its elevation along each
+    // north-south DEM column, keeping the channel as deep as at km 1.01.
+    const { approach, junction } = tr.tufilla;
+    const start = tr.at(approach), end = tr.at(junction);
+    const riverZ = -390, depth = start.y - high(start.x, riverZ);
+    for (let i = 0; i < n; i++) {
+      const x = X[i];
+      if (x >= start.x || x <= end.x) continue;
+      let s = approach + start.x - x;
+      for (let step = 0; step < 3; step++) {
+        const p = tr.at(s);
+        s += (x - p.x) / p.dx;
+      }
+      const p = tr.at(s), channelDrop = high(x, riverZ) - (p.y - depth);
+      for (let j = 0; j < k; j++) {
+        const z = Z[j], index = j * n + i;
+        const channel = AP.smooth((46 - Math.abs(z - riverZ)) / 30) * AP.smooth((junction - s) / 70);
+        const bank = AP.smooth((20 - Math.abs(z - p.z)) / 9);
+        H[index] -= Math.max(channel * channelDrop, bank * Math.max(0, H[index] - p.y + 0.9));
+      }
+    }
     const terrainTex = tex(
       3072,
       3072,

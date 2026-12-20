@@ -48,7 +48,7 @@ corr = S.union_all(
 ).simplify(0.05)
 
 
-# Reserve a pad for temporary garages along the Gioli pit road
+# Reserve a pad for temporary garages along the pit road
 def pad(path, start, end, d1, d2):
     p = [a for a in path if start <= a["s"] <= end]
     return S.Polygon(
