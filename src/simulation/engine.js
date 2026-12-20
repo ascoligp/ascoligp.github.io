@@ -1,5 +1,7 @@
 (function ({ clamp, mod, lerp, smooth, limits, pitRules }) {
   const raceLaps = (value) => clamp(Math.round(Number(value) || 3), 1, 12);
+  // DRS zones in lap metres: Via Dino Angelini and the start straight across the line.
+  const drsZones = [[2460, 2858], [3328, 245]];
 
   // Drive in world coordinates. Project the result back onto the road's
   // local axes so a bend changes relative yaw without steering the car.
@@ -45,6 +47,7 @@
         Object.assign(car, {
           s: cfg.mode ? slot.s : 0, lat: cfg.mode ? slot.lat : 0,
           pit: -1, pitTime: 0, served: false, pitVisits: 0, freshAt: 0, merging: false,
+          drs: 0, drsZone: -1,
           lapStart: 0, completed: 0, best: Infinity, finish: null,
         });
       });
@@ -87,6 +90,34 @@
       const age = this.tyreAge(p);
       return 1 - 0.16 * Math.min(1, age / 5) ** 2 - 0.55 * smooth((age - 5) / 0.22);
     }
+    // Seconds to the nearest car ahead on the road.
+    gapAhead(p) {
+      let d = Infinity;
+      for (const b of this.cars) {
+        const g = b === p || b.finish || b.pit >= 0 ? 0 : AP.gap(p, b, this.tr.L);
+        if (g > 0 && g < d) d = g;
+      }
+      return d / Math.max(p.v, 1);
+    }
+    // p.drs: 0 closed, 1 available, 2 open. A dry zone is free outside races. In a race it
+    // needs a completed lap and a car less than a second ahead on entering the zone.
+    updateDrs(p) {
+      const m = mod(p.s, this.tr.L);
+      const zone = this.wet || p.s < 0 ? -1 : drsZones.findIndex(([a, b]) => (a < b ? m >= a && m < b : m >= a || m < b));
+      if (zone !== p.drsZone) {
+        p.drsZone = zone;
+        p.drs = +(zone >= 0 && (!this.race || (p.completed > 0 && this.gapAhead(p) < 1)));
+      }
+      if (p.brakes) p.drs = Math.min(p.drs, 1);
+      else if (p.drs && p !== this.player) p.drs = 2;
+    }
+    toggleDrs() {
+      const p = this.player;
+      if (p.drs && !p.brakes && p.pit < 0) p.drs = 3 - p.drs;
+      return p.drs;
+    }
+    // Share of the aerodynamic drag that is left with the flap open.
+    drag(p) { return p.drs === 2 ? 0.45 : 1; }
     impact(f = 0.56) {
       if (this.t - this.lastImpact > 0.47) {
         this.player.v *= f;
@@ -151,7 +182,8 @@
       const lim = this.speedLimit[q.i] * Math.sqrt(grip);
       const target = assist === 0 ? lim * 1.04 : lim * 1.21 + 1;
       p.brakes = !!brake || (!manual && p.v > target + 0.65);
-      const acc = gas * (13.7 - 0.075 * p.v) * boost - 1.6 - 0.0008 * p.v ** 2 - 9 * q.grade;
+      this.updateDrs(p);
+      const acc = gas * (13.7 - 0.075 * p.v) * boost - 1.6 - 0.0008 * this.drag(p) * p.v ** 2 - 9 * q.grade;
       p.v = clamp(p.v + dt * (p.brakes ? -23 * boost : acc), 0, 88);
       const kmax = Math.min(0.235, (25 * boost) / Math.max(1, p.v ** 2));
       if (manual) {

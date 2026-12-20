@@ -175,3 +175,28 @@ for (let i = 0; i < 17; i++) {
   assert(!p.brakes && !manual.hit);
 }
 assert(manual.player.lat > 1 && manual.player.v > 42);
+
+// DRS: only in a dry zone, and in a race only from a completed lap with a car less than a second ahead.
+const drsAt = (cfg, ahead, completed = 0) => {
+  const session = new AP.Session(tr, { assist: 2, weather: 0, laps: 3, ...cfg });
+  for (const r of session.rivals) r.s = 1200;
+  if (ahead) session.rivals[0].s = 2460 + ahead;
+  Object.assign(session.player, { s: 2440, v: 60, lat: 0, completed });
+  while (session.player.s < 2500) session.step(1 / 90, { go: true });
+  return session;
+};
+assert.equal(drsAt({ mode: 0 }).player.drs, 1);
+assert.equal(drsAt({ mode: 0, weather: 2 }).toggleDrs(), 0);
+assert.equal(drsAt({ mode: 1 }, 30, 0).player.drs, 0);
+assert.equal(drsAt({ mode: 1 }, 30, 1).player.drs, 1);
+assert.equal(drsAt({ mode: 1 }, 150, 1).player.drs, 0);
+// The open flap adds speed on the straight. The brake closes it and the end of the zone removes it.
+const shut = drsAt({ mode: 0 }), flap = drsAt({ mode: 0 });
+assert.equal(flap.toggleDrs(), 2);
+for (let i = 0; i < 270; i++) for (const session of [shut, flap]) session.step(1 / 90, { go: true });
+assert(flap.player.s < 2858 && flap.player.v > shut.player.v + 1);
+flap.step(1 / 90, { stop: true });
+assert.equal(flap.player.drs, 1);
+flap.player.s = 2900;
+flap.step(1 / 90, {});
+assert.equal(flap.toggleDrs(), 0);

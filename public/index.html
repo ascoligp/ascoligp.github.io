@@ -138,7 +138,6 @@
             <span id="lap"></span>
             <b id="timer">0:00.000</b>
             <small id="best"></small>
-            <div id="tyres"></div>
           </div>
           <div id="notice"></div>
           <nav id="inTools"></nav>
@@ -155,11 +154,43 @@
           </div>
         </div>
         <div id="speedo">
-          <div id="rev"><div></div></div>
-          <div class="velocity">
-            <strong id="gear">1</strong>
-            <b id="kmh">0</b>
-            <span>KM/H</span>
+          <div class="revs">
+            <div id="rev"><div></div></div>
+            <b><span id="rpm">0</span><small>RPM</small></b>
+          </div>
+          <div class="gauges">
+            <div class="gforce">
+              <div class="gring"><i id="gdot"></i></div>
+              <dl>
+                <dt>LAT</dt>
+                <dd id="glat">0.0</dd>
+                <dt>LONG</dt>
+                <dd id="glon">0.0</dd>
+              </dl>
+            </div>
+            <div class="dial">
+              <svg viewBox="-75 -70 150 140" aria-hidden="true">
+                <path d="M-16 59.9A62 62 0 0 1-16-59.9M16 59.9A62 62 0 0 0 16-59.9" />
+                <path id="brake" pathLength="100" d="M-16 59.9A62 62 0 0 1-16-59.9" />
+                <path id="gas" pathLength="100" d="M16 59.9A62 62 0 0 0 16-59.9" />
+              </svg>
+              <strong id="gear">1</strong>
+              <b id="kmh">0</b>
+              <span>KM/H</span>
+              <small data-en="BRAKE">FRENO</small>
+              <small>GAS</small>
+            </div>
+          </div>
+          <div class="telemetry">
+            <button id="drs" data-act="drs" aria-pressed="false">DRS</button>
+            <div id="wear">
+              <span id="tyres"></span>
+              <div id="tyreBar"><div></div></div>
+            </div>
+            <div id="gapBox">
+              <span data-en="GAP">DISTACCO</span>
+              <b id="gap"></b>
+            </div>
           </div>
           <span id="sector"></span>
         </div>

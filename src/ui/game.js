@@ -228,6 +228,7 @@
       [txt("Sterzo", "Steer"), "A", "D", "←", "→"],
       [txt("Cambia visuale", "Change camera"), "C"],
       [txt("Sosta ai box in gara", "Pit stop during a race"), "B"],
+      [txt("Apri o chiudi il DRS", "Open or close the DRS"), "E"],
       [txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)"), "R"],
       [txt("Pausa", "Pause"), "Esc"],
     ];
@@ -243,7 +244,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e i due pulsanti di sterzo. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and steering buttons. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e i due pulsanti di sterzo. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and steering buttons. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -521,6 +522,11 @@
     tick = performance.now();
     frameId = requestAnimationFrame(frame);
   }
+  function drs() {
+    if (state !== "drive") return;
+    if (!run.player.drs) message(txt("DRS non disponibile", "DRS not available"));
+    run.toggleDrs();
+  }
   function pit() {
     if (state !== "drive" || !run.race) return;
     if (run.lap === run.laps) {
@@ -674,6 +680,9 @@
       case "pit":
         if (!e.detail) pit();
         break;
+      case "drs":
+        if (!e.detail) drs();
+        break;
       case "overview":
         setFly(false);
         tour.overview = !tour.overview;
@@ -690,9 +699,10 @@
   // Secondary touches may never generate a click while another finger holds GAS.
   // Handle all pointers immediately and keep click for keyboard/assistive activation.
   document.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || !e.target.closest("[data-act=pit]")) return;
+    const act = e.button === 0 && (e.target.closest("[data-act=pit]") ? pit : e.target.closest("[data-act=drs]") && drs);
+    if (!act) return;
     e.preventDefault();
-    pit();
+    act();
   });
   modal.addEventListener("cancel", (e) => {
     e.preventDefault();
@@ -734,6 +744,7 @@
     if (e.code === "Escape" || e.code === "KeyP") pause();
     if (e.code === "KeyC") camera();
     if (e.code === "KeyB") pit();
+    if (e.code === "KeyE") drs();
     if (e.code === "KeyM") toggleAudio();
     if (e.code === "KeyR" && count <= 0) {
       run.resetRoad();
@@ -793,6 +804,7 @@
     tour.radius = clamp(tour.radius * Math.exp(e.deltaY * 0.0011), 44, 690);
     updateTour();
   };
+  let tele = {};
   function hud() {
     let p = run.player,
       s = run.sample,
@@ -805,9 +817,48 @@
       0,
       1,
     );
-    $("rev").firstElementChild.style.width = rpm * 100 + "%";
+    $("rev").firstElementChild.style.clipPath = "inset(0 " + (100 - (Math.round(rpm * 15) / 15) * 100) + "% 0 0)";
+    $("rpm").textContent = String(Math.round(80 + rpm * 160) * 50).replace(/(\d{3})$/, " $1");
     $("kmh").textContent = speed;
     $("gear").textContent = i;
+    $("gas").style.strokeDasharray = (key.go && !p.brakes ? 100 : 0) + " 100";
+    $("brake").style.strokeDasharray = (p.brakes ? 100 : 0) + " 100";
+    // G-forces from the change of speed and heading since the last frame, smoothed.
+    const heading = Math.atan2(s.dz, s.dx) + p.yaw,
+      step = run.t - tele.t;
+    if (tele.run !== run) tele = { run, lat: 0, lon: 0 };
+    else if (step > 0) {
+      const f = 1 - Math.exp(-step * 9),
+        turn = Math.atan2(Math.sin(heading - tele.h), Math.cos(heading - tele.h));
+      tele.lat = lerp(tele.lat, clamp((p.v * turn) / step / 9.81, -3, 3), f);
+      tele.lon = lerp(tele.lon, clamp((p.v - tele.v) / step / 9.81, -3, 3), f);
+    }
+    Object.assign(tele, { t: run.t, v: p.v, h: heading });
+    // The dot shows the force on the driver: up under braking, left in a right-hand bend.
+    const reach = 50 / Math.max(3, Math.hypot(tele.lat, tele.lon));
+    $("gdot").style.left = 50 - tele.lat * reach + "%";
+    $("gdot").style.top = 50 + tele.lon * reach + "%";
+    $("glat").textContent = Math.abs(tele.lat).toFixed(1);
+    $("glon").textContent = (Math.round(tele.lon * 10) / 10 || 0).toFixed(1);
+    $("drs").classList.toggle("ready", p.drs === 1);
+    $("drs").classList.toggle("open", p.drs === 2);
+    $("drs").setAttribute("aria-pressed", p.drs === 2);
+    const ready = p.drs === 1 && p.v > 20;
+    if (ready && !tele.ready) {
+      tone(880);
+      if (!tele.told)
+        message(
+          matchMedia("(pointer:coarse)").matches
+            ? txt("DRS disponibile · tocca DRS", "DRS available · tap DRS")
+            : txt("DRS disponibile · premi E", "DRS available · press E"),
+          2200,
+        );
+      tele.told = true;
+    }
+    tele.ready = ready;
+    const ahead = cfg.mode && p.pit < 0 && p.v > 5 ? run.gapAhead(p) : Infinity;
+    $("gapBox").hidden = !(ahead < 10);
+    $("gap").textContent = "+" + ahead.toFixed(2);
     const elapsed = run.time - run.lapStart;
     $("timer").textContent = fmt(run.qualifying ? 600 - run.t : run.race ? run.time : elapsed);
     $("lap").textContent = (run.qualifying ? txt("QUALIFICHE", "QUALIFYING") :
@@ -818,6 +869,8 @@
     const life = Math.ceil(100 * clamp(1 - run.tyreAge(p) / 5, 0, 1));
     $("tyres").textContent = run.wear ? txt("Gomme ", "Tyres ") + life + "%" : "";
     $("tyres").classList.toggle("worn", life <= 20);
+    $("wear").hidden = !run.wear;
+    $("tyreBar").firstElementChild.style.width = life + "%";
     $("street").textContent =
       p.pit >= 0 ? (p.pit < 96 ? "Via Dante Alighieri" : "Viale De Gasperi") : tr.street(p.s);
     $("sector").textContent =
