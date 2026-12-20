@@ -765,7 +765,6 @@ progress::-webkit-progress-value {
 #brake {
   stroke: var(--green);
   stroke-dasharray: 0 100;
-  transition: stroke-dasharray 0.12s linear;
 }
 #brake {
   stroke: var(--red);

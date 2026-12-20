@@ -805,6 +805,14 @@
     updateTour();
   };
   let tele = {};
+  // The assisted brake pulses at every step, so the pedals show their mean pressure.
+  const pedal = { gas: 0, brake: 0 };
+  function pedals(dt) {
+    const f = 1 - Math.exp(-dt * 9),
+      p = run.player;
+    pedal.gas = lerp(pedal.gas, key.go && !p.brakes ? 1 : 0, f);
+    pedal.brake = lerp(pedal.brake, p.brakes ? 1 : 0, f);
+  }
   function hud() {
     let p = run.player,
       s = run.sample,
@@ -821,8 +829,8 @@
     $("rpm").textContent = String(Math.round(80 + rpm * 160) * 50).replace(/(\d{3})$/, " $1");
     $("kmh").textContent = speed;
     $("gear").textContent = i;
-    $("gas").style.strokeDasharray = (key.go && !p.brakes ? 100 : 0) + " 100";
-    $("brake").style.strokeDasharray = (p.brakes ? 100 : 0) + " 100";
+    $("gas").style.strokeDasharray = Math.round(pedal.gas * 100) + " 100";
+    $("brake").style.strokeDasharray = Math.round(pedal.brake * 100) + " 100";
     // G-forces from the change of speed and heading since the last frame, smoothed.
     const heading = Math.atan2(s.dz, s.dx) + p.yaw,
       step = run.t - tele.t;
@@ -989,6 +997,7 @@
           let step = Math.min(1 / 90, rem);
           const lap = run.lapTimes.length;
           run.step(step, key);
+          pedals(step);
           if (!run.race && run.lapTimes.length > lap) {
             const time = run.lapTimes[lap];
             const pb = !cfg.mode && run.lastValid && record(time);
