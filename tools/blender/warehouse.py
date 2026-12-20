@@ -34,7 +34,7 @@ MODELS = {
     'porta_tufilla': dict(id='f15cd3410607074eda15bb861dd137bf', title='Porta Tufilla - Ascoli Piceno',
                           author='Giorgio S.', lat=42.857012801009944, lon=13.578386746191555,
                           # 6.8 m wide in all: the 8 m race lane cannot pass under it at true size
-                          hold='narrower than the course'),
+                          hold='narrower than the course: the generated wide gate stays'),
     'cattedrale': dict(id='3b466578a50fc23272e0b7454ab6c5cd', title="Cattedrale di Sant'Emidio",
                        author='Giorgio S.', lat=42.853542617233515, lon=13.578730578692547,
                        osm=["Cattedrale di Sant'Emidio"],

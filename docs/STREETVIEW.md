@@ -234,7 +234,7 @@ are already modelled.
 | [Caffè storico Meletti](https://3dwarehouse.sketchup.com/model/6ab30f7999920b62035e4a992adc6c9) | Marco Scoccia | 89% |
 | [San Francesco](https://3dwarehouse.sketchup.com/model/c4e019377c403d4dfa405f3b114bd63e) | Giorgio S. | 89% |
 | [Porta Solestà](https://3dwarehouse.sketchup.com/model/95a6703cccd8f599ca022320d94947cd) | Giorgio S. | 87% |
-| [Porta Tufilla](https://3dwarehouse.sketchup.com/model/f15cd3410607074eda15bb861dd137bf) | Giorgio S. | On hold: 6.8 m wide in all, narrower than the 8 m race lane |
+| [Porta Tufilla](https://3dwarehouse.sketchup.com/model/f15cd3410607074eda15bb861dd137bf) | Giorgio S. | Not used: 6.8 m wide in all, narrower than the 8 m race lane, so the generated wide gate stays |
 | [Ponte Maggiore](https://3dwarehouse.sketchup.com/model/c8a9c87343b43370bccbcd66aa7a991) | Marco Scoccia | On hold: includes its surroundings and needs trimming |
 
 The models fall under the 3D Warehouse General Model License. It allows adapting them
