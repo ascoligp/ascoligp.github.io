@@ -27,6 +27,24 @@ exact panorama. The key comes from `GOOGLE_MAPS_API_KEY` and is never printed.
 
 Runs are resumable. A panorama already used by an earlier sample is recorded as a duplicate.
 
+## One photo per wall
+
+`tools/geo/rebuild.py` writes `circuit.geojson`, `amenities.geojson` and `facades.geojson`
+into `modeling/`. The last one lists every wall with a clear view from the race or pit
+lane: 451 walls on 212 buildings. `tools/streetview/walls.py` takes one photo of each, from
+the panorama that sees the wall most squarely with nothing in between, framed on the
+wall's two ends and its height. Photos and `index.json` (panorama, date, distance, how
+square and how clear the view is) go to `modeling/walls`.
+
+```sh
+python3 tools/streetview/walls.py                 # every wall, resumable
+python3 tools/streetview/walls.py --building 191  # one building
+```
+
+The first run found a photo for 435 walls on 206 buildings; 16 walls have no outdoor
+panorama within reach. Some photos are too close, or hidden by scaffolding or trees, and
+need a second look from another panorama.
+
 ## Projecting onto facades
 
 `tools/streetview/facades.py` runs with Blender as a Python module.
@@ -124,6 +142,45 @@ Landmarks come from `tools/blender/landmarks.py`, chosen by OSM name in `LANDMAR
 | Towers | Medieval tower on its footprint with slit windows, string courses and merlons. The bell tower of Santa Maria Intervineas gets a belfry of paired arches and a spire. |
 | Porta Tufilla | Over the course at 1147.4 m, with the dimensions used by `src/render/landmarks.js`: 13.4 m block, 4.36 m arch, three-arch loggia, gable roof. |
 | Bridges | OSM `man_made=bridge` outlines: deck at road height, parapets and one great arch down to the river. |
+
+### Landmarks from 3D Warehouse
+
+`tools/blender/warehouse.py` lists models from SketchUp 3D Warehouse and
+`city.py --warehouse` stands them in place of the generated landmarks. Their authors
+geolocated them, so each one arrives in metres with east and north axes around a WGS84
+point. `warehouse.py fit` slides and turns the footprint over the OSM outline of the same
+building; the shift (2 to 6 m) and turn (up to 5.5 degrees) are kept in `MODELS`.
+`warehouse.py geojson` writes the placed footprints to `modeling/monuments.geojson` and
+marks the walls of those buildings in `facades.geojson`, so the wall survey knows they
+are already modelled.
+
+```sh
+.venv/bin/python tools/blender/warehouse.py fetch
+.venv/bin/python tools/blender/warehouse.py fit
+.venv/bin/python tools/blender/warehouse.py geojson
+.venv/bin/python tools/blender/city.py --tag step10 --region cams --cams 319-f,323-f --name wh-arringo --warehouse
+```
+
+| Model | Author | Overlap with OSM |
+| --- | --- | --- |
+| [Cattedrale di Sant'Emidio](https://3dwarehouse.sketchup.com/model/3b466578a50fc23272e0b7454ab6c5cd) | Giorgio S. | 78% |
+| [Battistero di San Giovanni](https://3dwarehouse.sketchup.com/model/1a6197d3dc8eaba3352d2d38ef4cd1f0) | Giorgio S. | 93% |
+| [Chiesa San Vincenzo Anastasio](https://3dwarehouse.sketchup.com/model/uda36d717-b004-44da-9234-a1b2dffdfc55) | Giorgio S. | 82% |
+| [Tribunale Ascoli Piceno](https://3dwarehouse.sketchup.com/model/ea9a08828c7421a11fbc774c7df5eb65) | guido C. | 70% |
+| [Palazzo dei Capitani](https://3dwarehouse.sketchup.com/model/58e5adc77bd3da122035e4a992adc6c9) | Marco Scoccia | 92% |
+| [Caffè storico Meletti](https://3dwarehouse.sketchup.com/model/6ab30f7999920b62035e4a992adc6c9) | Marco Scoccia | 89% |
+| [San Francesco](https://3dwarehouse.sketchup.com/model/c4e019377c403d4dfa405f3b114bd63e) | Giorgio S. | 89% |
+| [Porta Solestà](https://3dwarehouse.sketchup.com/model/95a6703cccd8f599ca022320d94947cd) | Giorgio S. | 87% |
+| [Porta Tufilla](https://3dwarehouse.sketchup.com/model/f15cd3410607074eda15bb861dd137bf) | Giorgio S. | On hold: 6.8 m wide in all, narrower than the 8 m race lane |
+| [Ponte Maggiore](https://3dwarehouse.sketchup.com/model/c8a9c87343b43370bccbcd66aa7a991) | Marco Scoccia | On hold: includes its surroundings and needs trimming |
+
+The models fall under the 3D Warehouse General Model License. It allows adapting them
+and distributing them inside a larger work with substantial content of its own, and
+forbids distributing a model on its own or claiming it. The GLB files therefore stay in
+the ignored `modeling/warehouse`, and anything exported to the game must carry these
+credits. The aerial photo and terrain that SketchUp adds to a geolocated model are
+Google's imagery and are removed on import. Only the GLB export is public; the SketchUp
+file needs a Trimble sign-in.
 
 The two Piazza Arringo fountains come from their `amenity=fountain` outlines in
 `tools/geo/data/centre.osm.gz`: steps, basin with water, shaft, bowl and finial. The

@@ -730,6 +730,8 @@ def main():
     ap.add_argument('--sun', default='225,42', help='sun azimuth,elevation in degrees')
     ap.add_argument('--name', default='stretch')
     ap.add_argument('--seed', type=int, default=7)
+    ap.add_argument('--warehouse', action='store_true',
+                    help='stand the 3D Warehouse models of tools/blender/warehouse.py in place of the generated landmarks')
     a = ap.parse_args()
     out = os.path.join(OUT, a.name)
     os.makedirs(os.path.join(out, 'render'), exist_ok=True)
@@ -843,7 +845,14 @@ def main():
     tmp = bpy.data.meshes.new('tmp')
     near, far = Mesh(), Mesh()
     nb_full = nb_simple = 0
+    monuments = {}  # 3D Warehouse model -> the OSM buildings it stands for
+    if a.warehouse:
+        import warehouse as WH
+        monuments = {k: WH.targets(m)[0] for k, m in WH.MODELS.items() if 'hold' not in m and os.path.exists(WH.path(k))}
+    replaced = {i for idx in monuments.values() for i in idx}
     for bi, (height, kind, poly, nm) in enumerate(osm['buildings']):
+        if bi in replaced:
+            continue
         P = np.array([[x, -z] for x, z in poly], dtype=float)
         if len(P) > 2 and np.allclose(P[0], P[-1]):
             P = P[:-1]
@@ -987,6 +996,10 @@ def main():
         nbr += 1
     print(f'{nbr} bridges')
     near.build('buildings', slots, coll)
+    for k_, idx in monuments.items():
+        c_ = np.mean([np.mean(osm['buildings'][i][2], 0) for i in idx], 0) * (1, -1)
+        if cam_dist(*c_) < a.context and WH.place(k_, bpy, ground):
+            print('3D Warehouse:', k_)
     if far.f:
         far.build('context', slots, coll)
     bmesh_roofs.to_mesh(tmp)
