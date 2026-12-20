@@ -19,7 +19,7 @@ Street View photos are used only to place comparison cameras and as private refe
 
 Output: modeling/city/<name>/ with city.blend, renders and photo/render pairs.
 """
-import argparse, json, math, os, random, sys, time
+import argparse, json, math, os, random, re, sys, time
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -53,6 +53,8 @@ SHUTTER = ['#3f5a3c', '#4d6a46', '#6b4a2e', '#5a3d27', '#7a6a55']
 STOREY = {'medieval': (3.6, 3.3), 'renaissance_baroque': (4.4, 4.0), 'nineteenth': (4.2, 3.8), 'early_20c': (4.0, 3.6),
           'postwar_modern': (3.4, 3.1), 'contemporary': (3.3, 3.0)}
 MODERN = ('postwar_modern', 'contemporary')
+# survey notes that say greenery stands in front of the wall
+GREEN = re.compile(r'\b(trees?|vegetation|wooded|ivy|shrubs?|hedge|wisteria|climbers?|brambles|overgrown|foliage|palms?)\b', re.I)
 
 
 def storey(obs):
@@ -952,9 +954,13 @@ def main():
     replaced = {i for idx in monuments.values() for i in idx}
     # the wall survey: building index -> [(end, end, record)] in city coordinates
     surveyed = {}
+    green = []  # walls the photos show behind trees, hedges or creepers: (end, end, camera, hidden altogether)
     if a.survey:
         widx = json.load(open(os.path.join(ROOT, 'modeling', 'walls', 'index.json')))
         for rec in json.load(open(os.path.join(ROOT, 'modeling', 'survey.json'))):
+            if rec['id'] in widx and widx[rec['id']].get('status') == 'ok' and GREEN.search(rec.get('note') or ''):
+                w_ = widx[rec['id']]
+                green.append((*(np.array([x, -z]) for x, z in (*w_['endpoints_xz'], w_['eye_xz'])), rec.get('visible') == 'no'))
             if (rec.get('visible') in ('yes', 'partial') and rec['id'] in widx and (rec.get('confidence') or 0) >= 0.35
                     and not {'garden_wall', 'retaining_wall'} & set(rec.get('features') or ())):
                 (ax, az), (bx, bz) = widx[rec['id']]['endpoints_xz']
@@ -973,6 +979,10 @@ def main():
         mat, col = rec.get('material'), rec.get('color') or '#d9c9a8'
         return (M['stone'] if mat == 'travertine_ashlar' else M['rough'] if mat == 'rubble_stone' else M['brick'] if mat == 'brick'
                 else tinted('render', col) if mat in ('concrete_modern', 'glass_modern') else tinted('plaster', col))
+
+    def plinth(rec):
+        """The stone of a dressed ground floor: rubble where the note says so or the house is medieval."""
+        return M['rough'] if 'rubble' in (rec.get('note') or '').lower() or rec.get('era') == 'medieval' else M['stone']
 
     def wall_record(recs, A_, B_):
         """The survey record of the wall A-B: same line, nearest midpoint."""
@@ -1050,7 +1060,7 @@ def main():
             if lead:
                 if lead.get('shutter_color'):
                     mats['shutter'] = slot(tinted('shutter', lead['shutter_color']))
-                mats['base'] = slot(M['stone'] if style['stone_base'] else wallmat)
+                mats['base'] = slot(plinth(lead) if style['stone_base'] else wallmat)
             if role == 'baptistery':
                 LM.baptistery(near, P, gb, max(height, 12.0), mats)
                 nb_full += 1
@@ -1106,11 +1116,14 @@ def main():
                         facade(near, dict(mats, wall=slot(wall_material(own))), A, B, gl + storey(own)[0], top, r, style, False,
                                upper_only=True, obs=own)
                         continue
-                    if own:
+                    if own:  # its own wall, plinth and shutters, whatever the lead wall is made of
                         mats_w = dict(mats, wall=slot(wall_material(own)))
+                        dressed = own.get('material') == 'stone_ground_plaster_above' or 'rustication' in (own.get('features') or ())
+                        mats_w['base'] = slot(plinth(own)) if dressed else mats_w['wall']
                         if own.get('shutter_color'):
                             mats_w['shutter'] = slot(tinted('shutter', own['shutter_color']))
-                        facade(near, mats_w, A, B, ground(*mid) - 0.6 if nc else gb, top, r, style, nc, historic=historic, obs=own)
+                        style_w = dict(style, stone_base=dressed, stone=own.get('material') in ('travertine_ashlar', 'rubble_stone'))
+                        facade(near, mats_w, A, B, ground(*mid) - 0.6 if nc else gb, top, r, style_w, nc, historic=historic, obs=own)
                         continue
                 facade(near, mats, A, B, ground(*mid) - 0.6 if nc else gb, top, r, style, nc, historic=historic, obs=obs)
             nb_full += 1
@@ -1394,6 +1407,25 @@ def main():
                 continue
             placed.append(q)
         tree_pts += placed
+    # surveyed walls hidden by greenery: a row of trees between the wall and where it was photographed from
+    boxes = [(np.array([[x, -z] for x, z in b[2]]),) for b in osm['buildings']]
+    for A_, B_, E_, hidden in green:
+        L_ = float(np.linalg.norm(B_ - A_))
+        if L_ < 1e-3 or cam_dist(*((A_ + B_) / 2)) > a.context:
+            continue
+        U_ = (B_ - A_) / L_
+        N_ = np.array([U_[1], -U_[0]])
+        if (E_ - (A_ + B_) / 2) @ N_ < 0:
+            N_ = -N_
+        n_ = max(1, int(L_ / 5.0)) if hidden else min(2, max(1, int(L_ / 9.0)))  # a row, or the odd tree in front
+        for k_ in range(n_):
+            q = A_ + U_ * (L_ * (k_ + 0.5) / n_ + rng.uniform(-1, 1)) + N_ * rng.uniform(2.5, 4.5)
+            if course_dist(*q) < 5.5 or any((q[0] - o[0]) ** 2 + (q[1] - o[1]) ** 2 < 9 for o in tree_pts):
+                continue
+            if any(P_[:, 0].min() < q[0] < P_[:, 0].max() and P_[:, 1].min() < q[1] < P_[:, 1].max() and inside(q, P_.tolist())
+                   for P_, in boxes):
+                continue
+            tree_pts.append((float(q[0]), float(q[1])))
     tree_pts = [t for t in tree_pts if cam_dist(*t) < a.context and course_dist(*t) > 1.5]
     variants = []
     for vi in range(8):

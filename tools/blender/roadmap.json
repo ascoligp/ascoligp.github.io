@@ -1,0 +1,54 @@
+{
+  "finishing": [
+    {
+      "title": "Base e materiale propri per ogni muro rilevato",
+      "done": true
+    },
+    {
+      "title": "Correggere i record assegnati all'edificio sbagliato",
+      "done": false
+    },
+    {
+      "title": "Porta Tufilla: modello reale o varco largo",
+      "done": false
+    },
+    {
+      "title": "Ponte Maggiore: ritagliare il modello e posizionarlo",
+      "done": false
+    },
+    {
+      "title": "Scarpate e sponde del fiume dal terreno",
+      "done": false
+    },
+    {
+      "title": "Alberi davanti ai muri che il rilievo segnala nascosti",
+      "done": true
+    },
+    {
+      "title": "Muri di cinta e ringhiere dei giardini",
+      "done": false
+    },
+    {
+      "title": "Render dell'intero circuito con il rilievo",
+      "done": false
+    }
+  ],
+  "export": [
+    {
+      "title": "Decidere cosa può entrare nel gioco (licenza Street View)",
+      "done": false
+    },
+    {
+      "title": "Esportare gli edifici in un formato per Three.js",
+      "done": false
+    },
+    {
+      "title": "Caricare i modelli nel gioco al posto di quelli procedurali",
+      "done": false
+    },
+    {
+      "title": "Crediti dei modelli 3D Warehouse nel gioco",
+      "done": false
+    }
+  ]
+}

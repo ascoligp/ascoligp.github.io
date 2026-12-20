@@ -39,11 +39,43 @@ square and how clear the view is) go to `modeling/walls`.
 ```sh
 python3 tools/streetview/walls.py                 # every wall, resumable
 python3 tools/streetview/walls.py --building 191  # one building
+python3 tools/streetview/walls.py --redo          # another panorama for the unreadable walls
 ```
 
-The first run found a photo for 435 walls on 206 buildings; 16 walls have no outdoor
-panorama within reach. Some photos are too close, or hidden by scaffolding or trees, and
-need a second look from another panorama.
+Only Google's own panoramas are used: visitors' photospheres near a wall are often shop
+interiors or courtyards. Each wall is tried from up to thirteen standpoints (four
+distances in front of it, shifted a third of its length to either side, and the place
+on the course that sees it), and the score counts how much of the wall is in clear
+sight. `--redo` takes the walls without a photo, or whose record in the survey says the
+wall cannot be read, and accepts only a panorama that wall has not tried; the photo it
+replaces moves to `modeling/walls/old`.
+
+The first run found a photo for 435 walls; a `--redo` round replaced 81 photos and found
+10 more, so 445 of the 451 walls on all 212 buildings have one. The six that remain
+have no Google panorama within reach.
+
+## Reading the walls
+
+`tools/streetview/SURVEY.md` is the brief for reading one photo: it fixes a JSON record
+per wall with storeys, bays, material, colour, ground floor, windows, shutters,
+balconies, roof, era, a list of features, a confidence and a note. `survey.py` hands the
+photos out in chunks and collects the answers; a record is tied to the panorama it
+describes, so a wall whose photo was taken again is handed out again.
+
+```sh
+python3 tools/streetview/survey.py chunks --size 50   # walls still to read -> modeling/survey/chunk-N.json
+python3 tools/streetview/survey.py merge              # modeling/survey/out-*.json -> modeling/survey.json
+```
+
+Each chunk goes to a reader (here, an agent looking at the photos) who writes
+`out-N.json` beside it. The records describe Street View photos, so `survey.json` stays
+in the ignored `modeling/` like the photos themselves.
+
+Of the 420 walls outside the landmark models, 414 have a record: 124 clearly visible,
+232 partly, 58 not readable (scaffolding and sheeting, trees and earth banks, a nearer
+building in the way, one demolished building). 289 records on 159 buildings are
+confident enough to build from. A second photo from another panorama made 38 of the 85
+walls unreadable at first readable; the rest are hidden from every standpoint.
 
 ## Projecting onto facades
 
@@ -142,6 +174,37 @@ Landmarks come from `tools/blender/landmarks.py`, chosen by OSM name in `LANDMAR
 | Towers | Medieval tower on its footprint with slit windows, string courses and merlons. The bell tower of Santa Maria Intervineas gets a belfry of paired arches and a spire. |
 | Porta Tufilla | Over the course at 1147.4 m, with the dimensions used by `src/render/landmarks.js`: 13.4 m block, 4.36 m arch, three-arch loggia, gable roof. |
 | Bridges | OSM `man_made=bridge` outlines: deck at road height, parapets and one great arch down to the river. |
+
+### Surveyed walls
+
+`city.py --survey` builds each wall that has a usable record (visible or partly visible,
+confidence 0.35 or more) as recorded instead of at random:
+
+- storeys and their heights by era set the eaves, when within 12 m of the OSM height;
+- bays, arched or rectangular windows, surrounds, louvred or roller shutters in the
+  recorded colour, balconies in iron or concrete at the recorded count;
+- the ground floor: shops, garages, doors, a stone portal, an arcade, or blank;
+- travertine ashlar, rubble, brick, or plaster in the recorded colour, with a dressed
+  stone ground floor only where the record says so; modern blocks get plain render, a
+  thin coping and a flat roof;
+- pilasters, quoins, string courses, awnings, drainpipes and wall lanterns from the
+  feature list.
+
+The widest confident wall of a building is its lead: walls nobody photographed follow
+its storeys, material and shutters, without its portal, balconies or shops. Where a note
+says trees, a hedge or creepers stand in front of a wall, trees are planted between the
+wall and the place it was photographed from: a row when the wall is hidden altogether,
+one or two otherwise. Landmarks, churches, towers and the walls under a 3D Warehouse
+model keep their own generators.
+
+```sh
+.venv/bin/python tools/blender/city.py --region cams --cams 5-f,20-f,40-f,55-f --name survey-test --warehouse --survey
+.venv/bin/python tools/blender/city.py --samples 20 --name survey --warehouse --survey   # the whole lap
+```
+
+`tools/blender/progress.py` counts photos, records, placed landmarks and rendered views
+against the plan, adds the checklist in `tools/blender/roadmap.json` and prints how far
+the model is; it also writes `modeling/progress.json`.
 
 ### Landmarks from 3D Warehouse
 
