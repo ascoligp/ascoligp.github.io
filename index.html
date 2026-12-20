@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ascoli GP · Circuito delle Cento Torri</title>
+    <script>
+      // GitHub Pages serves this branch from the repository root, but the page is in public/ and its
+      // scripts are in src/. Load the real page and resolve its relative paths from public/.
+      fetch("public/index.html")
+        .then((response) => response.text())
+        .then((html) => {
+          document.open();
+          document.write(
+            html.replace("<head>", '<head><base href="public/" />').replaceAll('src="src/', 'src="../src/'),
+          );
+          document.close();
+        });
+    </script>
+  </head>
+  <body></body>
+</html>
