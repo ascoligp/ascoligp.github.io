@@ -577,6 +577,9 @@ progress::-webkit-progress-value {
   color: #e0e5ec;
   font-size: 14px;
 }
+#timing #fps {
+  display: block;
+}
 #notice {
   position: absolute;
   left: 50%;
@@ -840,6 +843,9 @@ progress::-webkit-progress-value {
   display: block;
   margin-bottom: 0.4em;
 }
+#gapBox.tow b {
+  color: var(--green);
+}
 #sector {
   display: block;
   margin-top: 0.7em;
@@ -870,6 +876,9 @@ progress::-webkit-progress-value {
 }
 #touch div:first-child button {
   font: 500 54px/1 Arial;
+}
+#touch.tilt div:first-child {
+  visibility: hidden;
 }
 #touch button[data-key="go"] {
   background: #e72520cf;
@@ -1376,8 +1385,9 @@ progress::-webkit-progress-value {
 .team-row strong { margin-right: auto; }
 .team-row button { min-width: 46px; }
 #hero .primary { margin-top: clamp(12px, 2vh, 25px); }
-#tyres { font: 700 1.1em/1 Race; letter-spacing: 0.08em; text-transform: uppercase; color: #82edc5; }
-#tyres.worn { color: #ffba44; }
+#tyres, #damage { font: 700 1.1em/1 Race; letter-spacing: 0.08em; text-transform: uppercase; color: #82edc5; }
+#tyres.worn, #damage.worn { color: #ffba44; }
+#damage { white-space: nowrap; }
 .pit-call {
   background: #101725ec;
   border: 2px solid #fff9;

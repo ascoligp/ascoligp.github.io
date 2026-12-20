@@ -7,7 +7,7 @@
   // local axes so a bend changes relative yaw without steering the car.
   function manualStep(tr, p, q, dt, input, maxTurn) {
     if (p.steer * input <= 0) p.steer = 0;
-    p.steer = input * Math.min(1, Math.abs(p.steer) + dt * 5);
+    p.steer = Math.sign(input) * Math.min(Math.abs(input), Math.abs(p.steer) + dt * 5);
     const distance = p.v * dt;
     const turn = distance * p.steer * Math.min(0.145, maxTurn);
     const heading = Math.atan2(q.dz, q.dx) + p.yaw;
@@ -34,6 +34,8 @@
       this.qualifying = !!(cfg.mode && cfg.qualifying && !order);
       this.race = !!cfg.mode && !this.qualifying;
       this.wear = this.race && !!cfg.wear;
+      // Share of a car written off per 30 m/s lost in an impact: off, light, moderate, realistic.
+      this.damage = this.race ? [0, 0.35, 0.7, 1][cfg.damage] || 0 : 0;
       this.laps = this.race ? raceLaps(cfg.laps) : Infinity;
       this.t = 0;
       const driver = AP.grid[cfg.car] || AP.grid[0];
@@ -47,8 +49,9 @@
         Object.assign(car, {
           s: cfg.mode ? slot.s : 0, lat: cfg.mode ? slot.lat : 0,
           pit: -1, pitTime: 0, served: false, pitVisits: 0, freshAt: 0, merging: false,
-          drs: 0, drsZone: -1,
+          drs: 0, drsZone: -1, tow: 0, dirty: 0,
           lapStart: 0, completed: 0, best: Infinity, finish: null,
+          damage: 0,
         });
       });
       this.line = cfg.mode ? AP.racingLine(tr) : [];
@@ -88,7 +91,7 @@
     tyreAge(p) { return this.wear ? Math.max(0, (p.s - p.freshAt) / this.tr.L) : 0; }
     grip(p) {
       const age = this.tyreAge(p);
-      return 1 - 0.16 * Math.min(1, age / 5) ** 2 - 0.55 * smooth((age - 5) / 0.22);
+      return (1 - 0.16 * Math.min(1, age / 5) ** 2 - 0.55 * smooth((age - 5) / 0.22)) * (1 - 0.06 * p.dirty) * (1 - 0.25 * p.damage);
     }
     // Seconds to the nearest car ahead on the road.
     gapAhead(p) {
@@ -99,9 +102,22 @@
       }
       return d / Math.max(p.v, 1);
     }
+    // Slipstream and dirty air from the nearest car ahead in line: p.tow fades out
+    // by 60 m, p.dirty by 35 m and only in fast corners.
+    updateAero(p) {
+      let d = Infinity;
+      for (const b of this.cars) {
+        const g = b === p || b.finish || b.pit >= 0 || Math.abs(b.lat - p.lat) >= 1.6 ? 0 : AP.gap(p, b, this.tr.L);
+        if (g > 0 && g < d) d = g;
+      }
+      const corner = p.v < 35 ? 0 : clamp((Math.abs(this.tr.at(p.s).k) - 0.004) / 0.008, 0, 1);
+      p.tow = p.pit < 0 ? clamp((60 - d) / 54, 0, 1) : 0;
+      p.dirty = p.pit < 0 ? clamp((35 - d) / 29, 0, 1) * corner : 0;
+    }
     // p.drs: 0 closed, 1 available, 2 open. A dry zone is free outside races. In a race it
     // needs a completed lap and a car less than a second ahead on entering the zone.
     updateDrs(p) {
+      this.updateAero(p);
       const m = mod(p.s, this.tr.L);
       const zone = this.wet || p.s < 0 ? -1 : drsZones.findIndex(([a, b]) => (a < b ? m >= a && m < b : m >= a || m < b));
       if (zone !== p.drsZone) {
@@ -116,11 +132,13 @@
       if (p.drs && !p.brakes && p.pit < 0) p.drs = 3 - p.drs;
       return p.drs;
     }
-    // Share of the aerodynamic drag that is left with the flap open.
-    drag(p) { return p.drs === 2 ? 0.45 : 1; }
+    // Share of the aerodynamic drag that is left with the flap open and in the tow. Damage adds up to 120%.
+    drag(p) { return (p.drs === 2 ? 0.45 : 1) * (1 - 0.3 * p.tow) * (1 + 1.2 * p.damage); }
     impact(f = 0.56) {
       if (this.t - this.lastImpact > 0.47) {
-        this.player.v *= f;
+        const p = this.player;
+        p.damage = Math.min(1, p.damage + this.damage * p.v * (1 - f) / 30);
+        p.v *= f;
         this.lastImpact = this.t;
         this.hit = 1;
       }
@@ -147,6 +165,7 @@
           p.served = true;
           p.pitVisits++;
           p.freshAt = (p.completed + 1) * tr.L;
+          p.damage = 0;
         }
         return;
       }
@@ -158,7 +177,7 @@
       if (p.pit >= stop - 0.01 && !p.served) {
         p.pit = stop;
         p.v = 0;
-        p.pitTime = 3;
+        p.pitTime = 3 + 5 * p.damage;
         p.brakes = true;
       }
       p.travel += dt * p.v;
@@ -176,7 +195,7 @@
     driveRoad(p, dt, key) {
       const q = this.sample, assist = this.cfg.assist, grip = this.grip(p);
       const boost = (this.wet ? 0.72 : 1) * grip;
-      const gas = +!!key.go, brake = +!!key.stop, inp = +!!key.right - +!!key.left;
+      const gas = +!!key.go, brake = +!!key.stop, inp = clamp(+!!key.right - +!!key.left + (key.tilt || 0), -1, 1);
       const prev = p.s;
       const manual = assist === 2;
       const lim = this.speedLimit[q.i] * Math.sqrt(grip);
