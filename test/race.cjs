@@ -161,6 +161,16 @@ for (const session of [dry, rain]) {
   assert(Math.abs(heading() - angle) < 1e-8);
 }
 assert(dry.player.v < rain.player.v);
+// Tilt steering is analog: part of the lock, on the side of the tilt.
+const tilted = (key) => {
+  const session = new AP.Session(tr, { mode: 0, assist: 2, weather: 0 });
+  session.player.v = 40;
+  for (let i = 0; i < 35; i++) session.step(1 / 90, key);
+  return session.player.yaw;
+};
+const lock = tilted({ right: true });
+assert(tilted({ tilt: 0.6 }) > 0.4 * lock && tilted({ tilt: 0.6 }) < lock);
+assert(tilted({ tilt: -0.6 }) < -0.4 * lock);
 
 // Enter the first left at speed without touching the steering. The road
 // bends away, but the car continues in a straight line until contact.

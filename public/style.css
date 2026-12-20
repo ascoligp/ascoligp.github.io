@@ -577,6 +577,9 @@ progress::-webkit-progress-value {
   color: #e0e5ec;
   font-size: 14px;
 }
+#timing #fps {
+  display: block;
+}
 #notice {
   position: absolute;
   left: 50%;
@@ -873,6 +876,9 @@ progress::-webkit-progress-value {
 }
 #touch div:first-child button {
   font: 500 54px/1 Arial;
+}
+#touch.tilt div:first-child {
+  visibility: hidden;
 }
 #touch button[data-key="go"] {
   background: #e72520cf;

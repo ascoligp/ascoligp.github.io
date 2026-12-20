@@ -27,9 +27,11 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0 }, get("game", {})),
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false }, get("game", {})),
     records = get("times-piazza", []);
   cfg.laps = AP.raceLaps(cfg.laps);
+  const tiltable = !!window.DeviceOrientationEvent && matchMedia("(pointer:coarse)").matches,
+    fps = new URLSearchParams(window.location?.search).has("fps") && { n: 0, ms: 0 };
   const ghostKey = () => "ghost-piazza-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
   let language = get("language", "it") === "en" ? "en" : "it";
   const txt = (it, en) => language === "en" ? en : it;
@@ -118,6 +120,7 @@
     const toggle = (id, label, title) =>
       '<button data-act="' + id + '" title="' + title + '" aria-pressed="' + cfg[id] + '">' +
       label + '<i class="switch"></i></button>';
+    $("touch").classList.toggle("tilt", cfg.tilt && tiltable);
     $("setup").innerHTML =
       '<button data-act="car">' + livery(d) + d.team.name + ' · ' + d.number + icon("down") + '</button>' +
       (cfg.mode ? '<button data-act="laps">' + cfg.laps + (cfg.laps === 1 ? txt(" giro", " lap") : txt(" giri", " laps")) +
@@ -125,7 +128,8 @@
         toggle("qualifying", txt("Qualifiche", "Qualifying"), txt("Qualifiche senza degrado", "Qualifying without wear")) +
         toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("Durata di 5 giri", "Lasts 5 laps")) +
         '<button data-act="damage">' + txt("Danni: ", "Damage: ") + damageSetting()[2][cfg.damage][1].toLowerCase() +
-        icon("down") + '</button>' : "");
+        icon("down") + '</button>' : "") +
+      (tiltable ? toggle("tilt", txt("Accelerometro", "Tilt steering"), txt("Sterza inclinando il telefono", "Steer by tilting the phone")) : "");
   }
   function tools() {
     setup();
@@ -255,7 +259,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e i due pulsanti di sterzo. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and steering buttons. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e i due pulsanti di sterzo. Con l’accelerometro attivo nel menu, sterza inclinando il telefono. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and steering buttons. With tilt steering enabled on the menu, tilt the phone to steer. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -628,6 +632,15 @@
         setup();
         modal.close();
         break;
+      case "tilt":
+        // iOS asks for the sensor permission, and only inside a tap.
+        if (!cfg.tilt && typeof DeviceOrientationEvent.requestPermission === "function" &&
+          (await DeviceOrientationEvent.requestPermission().catch(() => "denied")) !== "granted") {
+          show(txt("Accelerometro", "Tilt steering"),
+            txt("<p>Il browser non consente l’accesso all’accelerometro.</p>", "<p>Your browser does not allow access to the motion sensor.</p>"));
+          break;
+        }
+      // falls through
       case "wear":
       case "qualifying":
         cfg[a] = !cfg[a];
@@ -767,6 +780,12 @@
   });
   addEventListener("keyup", (e) => {
     if (keys[e.code]) key[keys[e.code]] = false;
+  });
+  // Roll of the phone, positive to the right: 2° dead zone, full lock at 30°.
+  addEventListener("deviceorientation", (e) => {
+    const a = screen.orientation?.angle ?? window.orientation ?? 0,
+      roll = a === 90 ? e.beta : a === 270 || a === -90 ? -e.beta : e.gamma;
+    key.tilt = cfg.tilt && tiltable && roll != null ? Math.sign(roll) * clamp((Math.abs(roll) - 2) / 28, 0, 1) : 0;
   });
   addEventListener("blur", () => {
     release();
@@ -984,6 +1003,15 @@
   function frame(now) {
     if (state !== "drive" && state !== "tour") return;
     const dt = clamp((now - tick) / 1000, 0.0001, 0.15);
+    if (fps) {
+      fps.n++;
+      fps.ms += now - tick;
+      if (fps.ms >= 1000) {
+        $("fps").hidden = false;
+        $("fps").textContent = Math.round((fps.n * 1000) / fps.ms) + " FPS";
+        fps.n = fps.ms = 0;
+      }
+    }
     tick = now;
     dtAvg = lerp(dtAvg, dt, 0.045);
     if (now - actStart > 1800 && dtAvg > 0.041 && renderScale > 0.55) {

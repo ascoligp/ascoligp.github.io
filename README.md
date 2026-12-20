@@ -41,7 +41,7 @@ Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because th
 | Toggle sound | M |
 | Pause | Esc or P |
 
-Touch controls appear on small or touch screens. Settings and best times are stored per browser origin. The revised layout uses separate records. Previous records remain in browser storage.
+Touch controls appear on small or touch screens. On phones with a motion sensor, the **Accelerometro** switch on the home screen replaces the steering buttons with tilt steering: full lock at 30° of roll, no effect below 2°. Add `?fps` to the address to show the frame rate under the lap timer. Settings and best times are stored per browser origin. The revised layout uses separate records. Previous records remain in browser storage.
 
 ## Build and publish
 

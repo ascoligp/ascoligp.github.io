@@ -7,7 +7,7 @@
   // local axes so a bend changes relative yaw without steering the car.
   function manualStep(tr, p, q, dt, input, maxTurn) {
     if (p.steer * input <= 0) p.steer = 0;
-    p.steer = input * Math.min(1, Math.abs(p.steer) + dt * 5);
+    p.steer = Math.sign(input) * Math.min(Math.abs(input), Math.abs(p.steer) + dt * 5);
     const distance = p.v * dt;
     const turn = distance * p.steer * Math.min(0.145, maxTurn);
     const heading = Math.atan2(q.dz, q.dx) + p.yaw;
@@ -195,7 +195,7 @@
     driveRoad(p, dt, key) {
       const q = this.sample, assist = this.cfg.assist, grip = this.grip(p);
       const boost = (this.wet ? 0.72 : 1) * grip;
-      const gas = +!!key.go, brake = +!!key.stop, inp = +!!key.right - +!!key.left;
+      const gas = +!!key.go, brake = +!!key.stop, inp = clamp(+!!key.right - +!!key.left + (key.tilt || 0), -1, 1);
       const prev = p.s;
       const manual = assist === 2;
       const lim = this.speedLimit[q.i] * Math.sqrt(grip);
