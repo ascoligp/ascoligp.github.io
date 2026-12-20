@@ -7,7 +7,8 @@ This is a mixed collection. Keep the original credits with exported assets. No g
 - The original game is credited to [Fabio Mariani](https://fabiomariani.github.io/) in the README and game footer.
 - [Three.js r160](https://github.com/mrdoob/three.js/tree/r160) is vendored in public/vendor/three.min.js. MIT, © 2010–2023 Three.js authors. Keep [the license](../public/vendor/three.LICENSE.txt) with the library.
 - [Barlow and Barlow Condensed](https://github.com/jpt/barlow) are local TrueType fonts by the Barlow Project Authors, [SIL Open Font License 1.1](../public/assets/fonts/OFL.txt).
-- The original menu artwork in public/assets/grid.png is an AI-generated illustration. Cars, road furniture, materials, trees and sound are authored procedurally. Their editable source lives in src. No Blender, glTF, external sound bank, additional cover layers or photo textures are required.
+- The main menu displays [Ascoli Piceno piazza del Popolo.PNG](https://commons.wikimedia.org/wiki/File:Ascoli_Piceno_piazza_del_Popolo.PNG) by ITASVE, 31 January 2016, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The original file is stored unchanged at `public/assets/grid.png`. CSS crops and shades it on screen and overlays the separately generated transparent car in `public/assets/car-27.png`. The resulting cover composition is also available under CC BY-SA 4.0.
+- The in-game cars, road furniture, materials, trees and sound are authored procedurally. Their editable source lives in src.
 - [Italia.it](https://www.italia.it/es/marcas/ascoli-piceno/guia-historia-curiosidades) was used as a visual reference. The game contains no image file copied from that page.
 
 ## Map data
