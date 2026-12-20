@@ -48,6 +48,15 @@ HISTORIC = {'Largo del Cremore', 'Via Francesco Tamburini', 'Piazza Ventidio Bas
             "Piazza Cecco d'Ascoli", 'Piazza Santa Maria Intervineas', 'Piazza Arringo', 'Via Venti Settembre',
             'Piazza Roma'}
 SHUTTER = ['#3f5a3c', '#4d6a46', '#6b4a2e', '#5a3d27', '#7a6a55']
+# Ground floor and upper storey heights by period, for buildings whose storeys were counted
+# in the wall survey (modeling/survey.json, see docs/STREETVIEW.md)
+STOREY = {'medieval': (3.6, 3.3), 'renaissance_baroque': (4.4, 4.0), 'nineteenth': (4.2, 3.8), 'early_20c': (4.0, 3.6),
+          'postwar_modern': (3.4, 3.1), 'contemporary': (3.3, 3.0)}
+MODERN = ('postwar_modern', 'contemporary')
+
+
+def storey(obs):
+    return STOREY.get(obs.get('era'), (4.0, 3.6))
 
 
 def srgb(h):
@@ -540,12 +549,17 @@ def materials():
     M['bark'] = simple('bark', '#4a3b2e', 0.9, noise=0.35, scale=12)
     M['iron'] = simple('iron', '#2a2c2c', 0.45, 0.7)
     M['lamp'] = simple('lamp glass', '#f4efe4', 0.2)
+    M['brick'] = travertine('brick', block=(0.26, 0.075), hexcol='#a65f45', mortar=0.012)
+    M['flat'] = simple('flat roof', '#77736c', 0.9, noise=0.3, scale=3)
+    M['make_plaster'], M['make_simple'] = plaster, simple
     return M
 
 
 # ----------------------------------------------------------------------------- geometry
-def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False, historic=False):
-    """One wall with floors, bays and recessed openings. mats: dict of slot indices."""
+def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False, historic=False, obs=None):
+    """One wall with floors, bays and recessed openings. mats: dict of slot indices.
+    obs: the survey record of this wall (storeys, bays, ground floor, shutters...), which
+    replaces the random choices of `style`."""
     A3, B3 = np.array([A[0], A[1], 0.0]), np.array([B[0], B[1], 0.0])
     L = float(np.linalg.norm(B3 - A3))
     U = (B3 - A3) / L
@@ -575,12 +589,55 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
         near_course = False
     bay = style['bay']
     nb = max(1, int((L - 0.8) / bay))
+    feats = set((obs or {}).get('features') or ())
+    modern = bool(obs) and obs.get('era') in MODERN
+    plain = modern or (bool(obs) and obs.get('roof') == 'flat')
+    winw, ground_kind, balc = style['win'], {}, set()
+    if obs:
+        gf = 0.0 if upper_only else storey(obs)[0]
+        if obs.get('floors'):
+            nfl = max(0, int(obs['floors']) - 1)
+            if nfl and (H - gf - 0.9) / nfl >= 2.5:
+                fh = (H - gf - 0.9) / nfl
+            else:
+                fh = storey(obs)[1]
+                nfl = max(0, int((H - gf - 0.9) / fh))
+        if obs.get('bays') is not None:
+            nb = min(int(obs['bays']), int((L - 0.4) / 1.6))
+        bay = (L - 0.8) / max(nb, 1)
+        winw = min(winw, bay - 0.6)
+        g = obs.get('ground') or 'blank'
+        nshop = int(round((obs.get('shop_fraction') or 0) * nb)) if g in ('shops', 'mixed', 'garages') else 0
+        for k in range(nshop):  # spread along the wall
+            ground_kind[int((k + 0.5) * nb / nshop)] = 'garage' if g == 'garages' else 'shop'
+        if obs.get('portal') and nb:
+            ground_kind[nb // 2] = 'adoor'
+        for b in range(nb):
+            if b not in ground_kind:
+                ground_kind[b] = None if g == 'blank' else 'door' if g in ('doors', 'mixed') and b % 3 == (1 if nb > 2 else 0) else 'low'
+        cells = [(b, f) for f in range(nfl) for b in range(nb)]
+        balc = set(rng.sample(cells, min(int(obs.get('balconies') or 0), len(cells))))
     margin = (L - nb * bay) / 2
     openings = []  # (lu0, lu1, z0, z1, kind)
+    balcony_at = set()
     for b in range(nb):
         c = margin + (b + 0.5) * bay
         if upper_only:
             pass
+        elif obs:
+            k = ground_kind.get(b)
+            if k in ('shop', 'garage'):
+                w = min(bay - 0.5, 3.2 if k == 'shop' else 2.8)
+                openings.append((c - w / 2, c + w / 2, gb + 0.05, gb + min(3.0, gf - 0.6), k))
+            elif k == 'adoor':
+                w = min(bay - 0.4, 2.2)
+                openings.append((c - w / 2, c + w / 2, gb + 0.05, gb + min(3.9, gf - 0.3), 'adoor'))
+            elif k == 'door':
+                w = min(bay - 0.5, 1.5 if not modern else 1.2)
+                openings.append((c - w / 2, c + w / 2, gb + 0.05, gb + min(2.9, gf - 0.6), 'door'))
+            elif k == 'low':
+                w = min(1.0, bay - 0.6)
+                openings.append((c - w / 2, c + w / 2, gb + 1.2, gb + min(2.8, gf - 0.5), 'low'))
         elif near_course and style['shops'] and rng.random() < style['shopiness']:
             w = min(bay - 0.8, 2.6)
             openings.append((c - w / 2, c + w / 2, gb + 0.05, gb + 3.0, 'shop'))
@@ -595,7 +652,12 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
             if style['church']:
                 continue
             z0 = gb + gf + f * fh + 0.85
-            openings.append((c - style['win'] / 2, c + style['win'] / 2, z0, z0 + style['winh'], 'win'))
+            wh = min(style['winh'], fh - 1.3)
+            if (b, f) in balc:  # a door onto the balcony
+                z0, wh = z0 - 0.75, wh + 0.75
+                balcony_at.add((round(c - winw / 2, 3), round(z0, 3)))
+            arched = obs is not None and obs.get('window_shape') == 'arched'
+            openings.append((c - winw / 2, c + winw / 2, z0, z0 + wh, 'awin' if arched else 'win'))
     if style['church']:
         for b in range(0, nb, 2):
             c = margin + (b + 0.5) * bay
@@ -619,6 +681,12 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
             LM_.arched_opening(LM_.Frame(mesh, A, B), x0, x1, z0, z1, depth=0.45,
                                wall_m=ground_wall, side_m=mats['trim'], back_m=mats['door'])
             continue
+        if kind == 'awin':
+            import landmarks as LM_
+            LM_.arched_opening(LM_.Frame(mesh, A, B), x0, x1, z0, z1, depth=0.24,
+                               wall_m=wall, side_m=mats['trim'], back_m=mats['glass'])
+            box(x0 - 0.2, x1 + 0.2, 0, 0.14, z0 - 0.09, z0, mats['trim'])
+            continue
         d = 0.35 if kind == 'shop' else 0.24
         side = mats['trim'] if kind != 'shop' else mats['frame']
         # reveals and back
@@ -632,15 +700,19 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
             box(x1, x1 + 0.22, 0, 0.06, z0, z1, mats['trim'])
             box(x0 - 0.3, x1 + 0.3, 0, 0.1, z1, z1 + 0.3, mats['trim'])
             continue
-        if kind == 'shop':
-            shut = rng.random() < style['shut']
+        if kind in ('shop', 'garage'):
+            shut = kind == 'garage' or rng.random() < style['shut']
             rect(x0, x1, z0, z1, -d, mats['serranda'] if shut else mats['shop'])
             if not shut:  # door frame and transom inside the shop window
                 box((x0 + x1) / 2 - 0.04, (x0 + x1) / 2 + 0.04, -d, -d + 0.06, z0, z1, mats['frame'])
                 box(x0, x1, -d, -d + 0.06, z1 - 0.7, z1 - 0.62, mats['frame'])
-            box(x0 - 0.05, x1 + 0.05, 0, 0.06, z1, z1 + 0.5, mats['frame'])  # fascia for the sign
+            if kind == 'shop':
+                box(x0 - 0.05, x1 + 0.05, 0, 0.06, z1, z1 + 0.5, mats['frame'])  # fascia for the sign
+                if 'awnings' in feats:
+                    box(x0 - 0.1, x1 + 0.1, 0, 1.2, z1 + 0.02, z1 + 0.08, mats['lamp'])
             continue
-        closed = rng.random() < style['closed']
+        shutters = (obs or {}).get('shutters') or 'louvred'
+        closed = shutters != 'none' and rng.random() < style['closed']
         rect(x0, x1, z0, z1, -d, mats['shutter'] if closed else mats['glass'])
         if kind == 'low':  # iron grille on ground floor windows
             nbar = max(3, int((x1 - x0) / 0.13))
@@ -658,19 +730,30 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
                 box(mid - 0.03, mid + 0.03, -d, -d + 0.05, z0, z1, mats['frame'])
                 box(x0, x1, -d, -d + 0.05, z1 - 0.55, z1 - 0.49, mats['frame'])
             t = 0.14  # travertine surround, sill and cornice over the window
-            box(x0 - t, x0, 0, 0.04, z0, z1, mats['trim'])
-            box(x1, x1 + t, 0, 0.04, z0, z1, mats['trim'])
-            box(x0 - t, x1 + t, 0, 0.06, z1, z1 + t, mats['trim'])
-            box(x0 - 0.2, x1 + 0.2, 0, 0.14, z0 - 0.09, z0, mats['trim'])
-            if style['pediment']:
+            framed = obs is None or bool(obs.get('surrounds'))
+            if framed:
+                box(x0 - t, x0, 0, 0.04, z0, z1, mats['trim'])
+                box(x1, x1 + t, 0, 0.04, z0, z1, mats['trim'])
+                box(x0 - t, x1 + t, 0, 0.06, z1, z1 + t, mats['trim'])
+            if shutters == 'roller':  # the box of the tapparella under the lintel
+                box(x0, x1, -d, -d + 0.1, z1 - 0.22, z1, mats['shutter'])
+            box(x0 - 0.2, x1 + 0.2, 0, 0.14 if framed else 0.08, z0 - 0.09, z0, mats['trim'])
+            if style['pediment'] and framed and not plain:
                 box(x0 - 0.25, x1 + 0.25, 0, 0.18, z1 + 0.25, z1 + 0.37, mats['trim'])
-            if not closed and rng.random() < style['open']:
+            if not closed and shutters in ('louvred', 'mixed') and rng.random() < style['open']:
                 w = (x1 - x0) / 2
                 box(x0 - t - w, x0 - t, 0.04, 0.08, z0, z1, mats['shutter'])
                 box(x1 + t, x1 + t + w, 0.04, 0.08, z0, z1, mats['shutter'])
             first = abs(z0 - (gb + gf + 0.85)) < 0.05 and not upper_only
-            if first and rng.random() < style['balcony']:  # balcony on the piano nobile
-                bz = z0 - 0.1
+            onto = (round(x0, 3), round(z0, 3)) in balcony_at
+            if onto and (obs.get('balcony_type') == 'concrete' or modern):  # slab with a solid parapet
+                bz = z0
+                box(x0 - 0.7, x1 + 0.7, 0, 1.1, bz - 0.16, bz, mats['trim'])
+                box(x0 - 0.7, x1 + 0.7, 1.02, 1.1, bz, bz + 0.95, wall)
+                for xb in (x0 - 0.7, x1 + 0.62):
+                    box(xb, xb + 0.08, 0, 1.1, bz, bz + 0.95, wall)
+            elif onto or (obs is None and first and rng.random() < style['balcony']):  # iron balcony
+                bz = z0 - 0.1 if not onto else z0
                 box(x0 - 0.55, x1 + 0.55, 0, 0.85, bz - 0.2, bz, mats['trim'])
                 for k in range(int((x1 - x0 + 1.1) / 0.14) + 1):
                     xb = x0 - 0.5 + k * 0.14
@@ -678,25 +761,40 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
                 for xb in (x0 - 0.52, x1 + 0.52):
                     box(xb - 0.012, xb + 0.012, 0.0, 0.79, bz + 0.97, bz + 1.0, mats['iron'])
                 box(x0 - 0.55, x1 + 0.55, 0.75, 0.8, bz + 0.97, bz + 1.03, mats['iron'])
-    if near_course and L > 6:  # rainwater pipes down the wall ends
+    if (near_course if obs is None else 'drainpipes' in feats) and L > 6:  # rainwater pipes down the wall ends
         for lu in (0.25, L - 0.25):
             box(lu - 0.055, lu + 0.055, 0.06, 0.17, gb + 0.2, top - 0.3, mats['pipe'])
-    if historic and near_course and not upper_only:  # wall lanterns instead of lamp posts
+    if (historic and near_course if obs is None else 'wall_lanterns' in feats) and not upper_only:  # wall lanterns
         for lu in np.arange(rng.uniform(3, 9), L - 2, 22.0):
             box(lu - 0.03, lu + 0.03, 0, 0.75, gb + 5.25, gb + 5.31, mats['iron'])
             box(lu - 0.02, lu + 0.02, 0.6, 0.64, gb + 4.95, gb + 5.25, mats['iron'])
             box(lu - 0.17, lu + 0.17, 0.45, 0.79, gb + 4.45, gb + 4.95, mats['lamp'])
             box(lu - 0.2, lu + 0.2, 0.42, 0.82, gb + 4.95, gb + 5.02, mats['iron'])
     # string courses, plinth and stepped cornice
-    for f in range(nfl):
-        z = gb + gf + f * fh
-        box(0, L, 0, 0.07, z - 0.08, z + 0.08, mats['trim'])
-    if not upper_only:
+    if obs is None or 'string_courses' in feats:
+        for f in range(nfl):
+            z = gb + gf + f * fh
+            box(0, L, 0, 0.07, z - 0.08, z + 0.08, mats['trim'])
+    if 'pilasters' in feats and nb > 1:
+        for b in range(nb + 1):
+            lu = margin + b * bay
+            box(lu - 0.2, lu + 0.2, 0, 0.09, gb + gf, top - 0.45, mats['trim'])
+    if 'quoins' in feats:
+        for k in range(int((H - 0.6) / 0.5)):
+            w = 0.55 if k % 2 else 0.34
+            box(0, w, 0, 0.05, gb + k * 0.5, gb + k * 0.5 + 0.42, mats['trim'])
+            box(L - w, L, 0, 0.05, gb + k * 0.5, gb + k * 0.5 + 0.42, mats['trim'])
+    if not upper_only and not plain:
         box(0, L, 0, 0.05, gb - 0.5, gb + 0.6, mats['trim'])
-    box(0, L, 0, 0.18, top - 0.45, top - 0.25, mats['trim'])
-    box(0, L, 0, 0.42, top - 0.25, top - 0.1, mats['trim'])
-    box(0, L, 0, 0.62, top - 0.1, top, mats['trim'])
-    if near_course and not style.get('stone', False) and style.get('eave', False):  # timber eaves
+    if plain:  # a thin coping on the parapet
+        box(0, L, 0, 0.1, top - 0.12, top, mats['trim'])
+        return
+    eaves = obs is not None and obs.get('roof') == 'tile_eaves'
+    if not eaves or obs is None:
+        box(0, L, 0, 0.18, top - 0.45, top - 0.25, mats['trim'])
+        box(0, L, 0, 0.42, top - 0.25, top - 0.1, mats['trim'])
+        box(0, L, 0, 0.62, top - 0.1, top, mats['trim'])
+    if eaves or (near_course and not style.get('stone', False) and style.get('eave', False)):  # timber eaves
         box(-0.4, L + 0.4, 0, 0.95, top, top + 0.12, mats['door'])
         for lu in np.arange(0.3, L, 0.65):
             box(lu - 0.05, lu + 0.05, 0.55, 0.9, top - 0.14, top, mats['door'])
@@ -730,6 +828,8 @@ def main():
     ap.add_argument('--sun', default='225,42', help='sun azimuth,elevation in degrees')
     ap.add_argument('--name', default='stretch')
     ap.add_argument('--seed', type=int, default=7)
+    ap.add_argument('--survey', action='store_true',
+                    help='build each surveyed wall as recorded in modeling/survey.json instead of at random')
     ap.add_argument('--warehouse', action='store_true',
                     help='stand the 3D Warehouse models of tools/blender/warehouse.py in place of the generated landmarks')
     a = ap.parse_args()
@@ -850,6 +950,40 @@ def main():
         import warehouse as WH
         monuments = {k: WH.targets(m)[0] for k, m in WH.MODELS.items() if 'hold' not in m and os.path.exists(WH.path(k))}
     replaced = {i for idx in monuments.values() for i in idx}
+    # the wall survey: building index -> [(end, end, record)] in city coordinates
+    surveyed = {}
+    if a.survey:
+        widx = json.load(open(os.path.join(ROOT, 'modeling', 'walls', 'index.json')))
+        for rec in json.load(open(os.path.join(ROOT, 'modeling', 'survey.json'))):
+            if (rec.get('visible') in ('yes', 'partial') and rec['id'] in widx and (rec.get('confidence') or 0) >= 0.35
+                    and not {'garden_wall', 'retaining_wall'} & set(rec.get('features') or ())):
+                (ax, az), (bx, bz) = widx[rec['id']]['endpoints_xz']
+                surveyed.setdefault(widx[rec['id']]['building'], []).append((np.array([ax, -az]), np.array([bx, -bz]), rec))
+    tint = {}
+
+    def tinted(kind, hexcol):
+        """A wall or shutter material in an observed colour, shared between close colours."""
+        q = '#' + ''.join(f'{min(255, round(int(hexcol[i:i + 2], 16) / 12) * 12):02x}' for i in (1, 3, 5))
+        if (kind, q) not in tint:
+            tint[kind, q] = (M['make_plaster'](f'plaster {q}', q) if kind == 'plaster' else
+                             M['make_simple'](f'{kind} {q}', q, 0.75 if kind == 'render' else 0.55, noise=0.12, scale=20))
+        return tint[kind, q]
+
+    def wall_material(rec):
+        mat, col = rec.get('material'), rec.get('color') or '#d9c9a8'
+        return (M['stone'] if mat == 'travertine_ashlar' else M['rough'] if mat == 'rubble_stone' else M['brick'] if mat == 'brick'
+                else tinted('render', col) if mat in ('concrete_modern', 'glass_modern') else tinted('plaster', col))
+
+    def wall_record(recs, A_, B_):
+        """The survey record of the wall A-B: same line, nearest midpoint."""
+        u_ = (B_ - A_) / max(np.linalg.norm(B_ - A_), 1e-6)
+        best_, bd_ = None, 3.0
+        for a_, b_, rec in recs:
+            v_ = (b_ - a_) / max(np.linalg.norm(b_ - a_), 1e-6)
+            d_ = float(np.linalg.norm((a_ + b_) / 2 - (A_ + B_) / 2))
+            if abs(float(u_ @ v_)) > 0.9 and d_ < bd_:
+                best_, bd_ = rec, d_
+        return best_
     for bi, (height, kind, poly, nm) in enumerate(osm['buildings']):
         if bi in replaced:
             continue
@@ -886,6 +1020,18 @@ def main():
         if historic:
             style['shopiness'] = hist_shops
         role, facing = LANDMARKS.get(nm, (None, None))
+        recs = surveyed.get(bi, []) if not church and kind not in ('tower', 'gate') and nm not in LANDMARKS else []
+        lead = max(recs, key=lambda q: (q[2].get('confidence') or 0) * min(float(np.linalg.norm(q[1] - q[0])), 20.0))[2] if recs else None
+        if lead:  # the widest confident wall speaks for the walls nobody photographed
+            if lead.get('floors'):
+                gf_, fh_ = storey(lead)
+                seen = float(np.mean(g)) + gf_ + (min(int(lead['floors']), 9) - 1) * fh_ + 0.9
+                if abs(seen - top) < 12:
+                    top = seen
+            wallmat = wall_material(lead)
+            stone = lead.get('material') in ('travertine_ashlar', 'rubble_stone')
+            style.update(stone=stone, stone_base=stone or lead.get('material') == 'stone_ground_plaster_above'
+                         or 'rustication' in (lead.get('features') or ()))
         if role is None and kind == 'church':
             role = 'romanesque'
         elif role is None and kind == 'tower':
@@ -901,6 +1047,10 @@ def main():
                         shop=slot(M['shop']), frame=slot(M['frame']), shutter=slot(r.choice(M['shutter'])),
                         door=slot(M['wood']), serranda=slot(M['serranda']), iron=slot(M['iron']), lamp=slot(M['lamp']), pipe=slot(M['pipe']),
                         stone=slot(M['stone']), roof_slot=slot(M['roof']), water=slot(M['water']))
+            if lead:
+                if lead.get('shutter_color'):
+                    mats['shutter'] = slot(tinted('shutter', lead['shutter_color']))
+                mats['base'] = slot(M['stone'] if style['stone_base'] else wallmat)
             if role == 'baptistery':
                 LM.baptistery(near, P, gb, max(height, 12.0), mats)
                 nb_full += 1
@@ -944,9 +1094,30 @@ def main():
                     LM.arcade_ground_floor(LM.Frame(near, A, B), gl, 7.6, mats, bay=6.2, depth=4.5)
                     facade(near, mats, A, B, gl + 7.6, top, r, style, False, upper_only=True)
                     continue
-                facade(near, mats, A, B, ground(*mid) - 0.6 if nc else gb, top, r, style, nc, historic=historic)
+                obs = None
+                if lead:
+                    own = wall_record(recs, A, B)
+                    # walls nobody photographed follow the lead wall, without its particulars
+                    obs = own or dict(lead, bays=None, portal=False, balconies=0,
+                                      shop_fraction=lead.get('shop_fraction') if nc else 0)
+                    if own and own.get('ground') == 'arcade' and np.linalg.norm(B - A) > 8:
+                        gl = ground(*mid) - 0.3
+                        LM.arcade_ground_floor(LM.Frame(near, A, B), gl, storey(own)[0], mats, bay=4.2, depth=3.5)
+                        facade(near, dict(mats, wall=slot(wall_material(own))), A, B, gl + storey(own)[0], top, r, style, False,
+                               upper_only=True, obs=own)
+                        continue
+                    if own:
+                        mats_w = dict(mats, wall=slot(wall_material(own)))
+                        if own.get('shutter_color'):
+                            mats_w['shutter'] = slot(tinted('shutter', own['shutter_color']))
+                        facade(near, mats_w, A, B, ground(*mid) - 0.6 if nc else gb, top, r, style, nc, historic=historic, obs=own)
+                        continue
+                facade(near, mats, A, B, ground(*mid) - 0.6 if nc else gb, top, r, style, nc, historic=historic, obs=obs)
             nb_full += 1
-            hip_roof(add_roof, P, top, rise=1.8 if not church else 3.0)
+            if lead and lead.get('roof') == 'flat':
+                near.quad([(x, y, top - 0.15) for x, y in P], slot(M['flat']))
+            else:
+                hip_roof(add_roof, P, top, rise=1.8 if not church else 3.0)
             continue
         else:
             m = slot(wallmat)
