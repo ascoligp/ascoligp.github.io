@@ -65,8 +65,8 @@
       blot(128, 426, 108, 49, 0.55);
     });
   }
-  function wingArt() {
-    return texture("wing", 1024, 176, (g, w, h) => {
+  function wingArt(name, paint, accent) {
+    return texture("wing" + name, 1024, 176, (g, w, h) => {
       g.fillStyle = "#101217";
       g.fillRect(0, 0, w, h);
       g.strokeStyle = "#191c21";
@@ -77,15 +77,15 @@
         g.lineTo(j + h, h);
         g.stroke();
       }
-      g.fillStyle = "#fc2b26";
+      g.fillStyle = paint;
       g.fillRect(0, 0, w, 8);
       g.save();
       g.transform(1, 0, -0.17, 1, 16, 0);
       g.font = "italic 1000 138px Arial, sans-serif";
       g.textAlign = "center";
       g.fillStyle = "#fffaf1";
-      [..."ASCOLI"].forEach((a, i) => g.fillText(a, 220 + i * 119, 138));
-      ["#08b271", "#fff", "#ff3330"].forEach((c, i) => {
+      g.fillText(name.toUpperCase(), 510, 138, 725);
+      [accent, paint, accent].forEach((c, i) => {
         g.fillStyle = c;
         g.fillRect(56 + i * 22, 49, 18, 80);
         g.fillRect(w - 117 + i * 22, 49, 18, 80);
@@ -93,19 +93,22 @@
       g.restore();
     });
   }
-  function badge() {
-    return texture("badge", 256, 224, (g, w, h) => {
+  function badge(number) {
+    return texture("badge" + number, 256, 224, (g, w, h) => {
       g.fillStyle = "#fff";
       g.textAlign = "center";
       g.font = "italic 900 196px Arial,sans-serif";
-      g.fillText("27", 120, 177, 228);
+      g.strokeStyle = "#15191d";
+      g.lineWidth = 12;
+      g.strokeText(String(number), 120, 177, 228);
+      g.fillText(String(number), 120, 177, 228);
     });
   }
-  function make(paint, lite, number = 27) {
+  function make(paint, lite, number = 27, second = "#101116", name = "Ascoli") {
     const body = new T.Group();
-    body.name = lite ? "CT27 • avversario" : "CT27 • Ascoli";
+    body.name = "CT27 • " + name + " " + number;
     const C = new T.Color(paint);
-    const accent = C.clone().multiplyScalar(0.47);
+    const accent = new T.Color(second);
     const batches = new Map(),
       tmp = new T.Color();
     const hd = !lite,
@@ -351,7 +354,7 @@
           false,
         );
       }
-      decal(0.224, 0.244, 0, 0.526, -1.58, -P / 2 - 0.2, badge(), true);
+      decal(0.224, 0.244, 0, 0.526, -1.58, -P / 2 - 0.2, badge(number), true);
     }
     // Driver seat, visor, roll protection, mirrors.
     oval(0, 0.631, -0.086, 0.283, 0.097, 0.491, ebony);
@@ -609,7 +612,7 @@
             [x, b + 0.047, d + 0.129],
           ];
         });
-        skin(rows, k === 3 ? C : carbon, true, body, bodyMat, s < 0);
+        skin(rows, k === (hd ? 3 : 1) ? accent : carbon, true, body, bodyMat, s < 0);
       }
       box(s * 0.98, 0.176, -2.36, 0.027, 0.207, 0.506, carbon, -0.14, 0, 0.017 * s);
       box(s * 0.989, 0.29, -2.362, 0.03, 0.021, 0.5, C, -0.14);
@@ -634,7 +637,7 @@
           [s * (x + 0.014), y, z + 0.416],
           [s * (x - 0.014), y, z + 0.416],
         ]),
-        C,
+        accent,
         true,
         body,
         bodyMat,
@@ -667,7 +670,7 @@
     );
     box(0, 0.937, 2.315, 1.17, 0.239, 0.04, carbon, -0.655);
     box(0, 1.04, 2.253, 1.175, 0.027, 0.047, C, -0.26);
-    if (hd) decal(1.151, 0.225, 0, 0.952, 2.335, -0.655, wingArt());
+    if (hd) decal(1.151, 0.225, 0, 0.952, 2.335, -0.655, wingArt(name, paint, second));
     else
       decal(
         1.151,
@@ -681,6 +684,7 @@
           ctx.fillRect(0, 0, w, h);
           ctx.fillStyle = paint;
           ctx.fillRect(0, 0, 126, h);
+          ctx.fillStyle = second;
           ctx.fillRect(w - 126, 0, 126, h);
           ctx.fillStyle = "white";
           ctx.textAlign = "center";
@@ -712,6 +716,6 @@
     };
     return body;
   }
-  window.makeCar = (paint = "#eb1815") => make(paint, false);
-  window.makeRival = (paint = "#2166de", number) => make(paint, true, number);
+  window.makeCar = (d = AP.grid[0]) => make(d.team.color, false, d.number, d.team.accent, d.team.name);
+  window.makeRival = (d) => make(d.team.color, true, d.number, d.team.accent, d.team.name);
 })();

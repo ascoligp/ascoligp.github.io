@@ -20,7 +20,7 @@
           t = q.s;
         let aw = p.w,
           bw = q.w;
-        const shade = pit ? 0.9 : s > 1250 && s < 2300 ? 0.86 : 0.99;
+        const shade = pit ? 0.9 : s > 1077 && s < 1093 ? 0.49 : s > 1250 && s < 2300 ? 0.86 : 0.99;
         const h = pit ? -0.035 : 0;
         stripe(p, q, -aw, aw, -bw, bw, h, 0xffffff, "tarmac", 1, path.ds / 13, s / 13, shade);
         for (let side of [-1, 1]) {
@@ -30,6 +30,9 @@
             ? s < 48 || s > path.L - 55
             : side === 1 &&
               ((s > tr.entry - 4 && s < tr.entry + 48) || (s > tr.exit - 60 && s < tr.exit + 6));
+          const runA = pit ? 0 : AP.runoff(s, side), runB = pit ? 0 : AP.runoff(t, side);
+          if (runA || runB)
+            stripe(p, q, a, a + side * runA, b, b + side * runB, h, 0xbeb9a3, "stone");
           const curbing = Math.abs(p.k) > 0.012;
           const curb = curbing && Math.sign(p.k) === side && !pit;
           let color = Math.floor(i / 2) % 2 ? 0xe52b29 : 0xe9e9df;
@@ -162,8 +165,29 @@
         q = tr.pit.at(144 + i * 10);
       box(adj(p, 8.4, -2, 5), 8, 7.15, 10.2, 0x434956);
       quad("garage", at(p, 4.34, -0.1), at(q, 4.34, -0.1), at(q, 4.34, 3.2), at(p, 4.34, 3.2));
-      quad("boxAd", at(p, 4.31, 3.2), at(q, 4.31, 3.2), at(q, 4.31, 5.1), at(p, 4.31, 5.1));
+      // Viewed from the lane, the far end of each right-hand bay is on the left.
+      quad("boxAd", at(q, 4.31, 3.2), at(p, 4.31, 3.2), at(p, 4.31, 5.1), at(q, 4.31, 5.1));
     }
+    const { stop, release, offset } = AP.pitRules;
+    const mark = (s, t, l, r, color, h = 0.01) =>
+      stripe(tr.pit.at(s), tr.pit.at(t), l, r, l, r, h, color);
+    const yellow = 0xffdf31;
+    mark(133, 255, 0.42, 0.55, 0xf4f3ea);
+    mark(stop - 4.6, stop + 4.6, offset - 1.65, offset + 1.65, 0x156c84, -0.01);
+    for (const sign of [-1, 1]) {
+      const edge = offset + sign * 1.55, end = stop + sign * 4.4;
+      mark(stop - 4.6, stop + 4.6, edge - 0.09, edge + 0.09, yellow);
+      mark(end - 0.12, end + 0.12, offset - 1.55, offset + 1.55, yellow);
+      for (let j = 0; j < 3; j++) {
+        const s = stop - 8 - j * 2;
+        stripe(tr.pit.at(s), tr.pit.at(s + 1), offset + sign, offset + sign + 0.28,
+          offset, offset + 0.28, 0.015, yellow);
+      }
+    }
+    mark(release - 0.22, release + 0.22, -3.8, 3.8, 0x76ed94);
+    const sign = tr.pit.at(release);
+    box(adj(sign, 3.97), 0.12, 2.8, 0.12, 0x23252a);
+    quad("pitEnd", at(sign, 3.17, 1.55), at(sign, 4.77, 1.55), at(sign, 4.77, 2.64), at(sign, 3.17, 2.64));
     function flag(s, side) {
       const p = tr.at(s),
         r = side * (p.w + 0.8);

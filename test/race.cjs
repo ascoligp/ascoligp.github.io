@@ -46,13 +46,18 @@ for (const weather of [0, 1, 2])
     run.pitRequest = !!mode;
     let n = 0,
       stopped = 0;
-    while (!run.finished && n++ < 100000) {
+    while (!run.finished && run.lapTimes.length < 3 && n++ < 100000) {
       run.step(1 / 90, { go: true });
       if (run.pitTime > 0 && run.player.v === 0) stopped++;
       assert(Number.isFinite(run.sample.x + run.sample.z + run.time + run.player.v));
     }
-    assert(run.finished);
-    assert.equal(run.lapTimes.length, mode ? 3 : 1);
+    assert.equal(run.finished, !!mode);
+    assert.equal(run.lapTimes.length, 3);
+    if (!mode) {
+      assert(run.replay.frames.length > 200 && run.ghost);
+      assert.equal(run.replay.time, Math.min(...run.lapTimes));
+      assert.equal(run.lap, 4);
+    }
     assert.equal(run.pitVisits, mode ? 1 : 0);
     if (mode) assert(stopped >= 260);
     console.log(
@@ -111,3 +116,37 @@ console.log(
   osm.walls.length,
   "walls",
 );
+
+
+// The widened apex and the paved inside edge share a single cut event per corner.
+for (const [s, side, width] of [[293, -1, 6], [1175, -1, 5], [1850, 1, 6], [2339, -1, 5.2]]) {
+  const q = tr.at(s);
+  assert(q.w >= width && !AP.hasBarrier(s, side) && AP.hasBarrier(s, -side));
+  assert(AP.runoff(s, side) > 1.3);
+}
+const cut = new AP.Session(tr, { mode: 0, assist: 0 });
+Object.assign(cut.player, { s: 292, lat: -6.65, v: 10 });
+for (let i = 0; i < 10; i++) cut.step(1 / 90, {});
+assert.equal(cut.penalty, 3);
+assert.equal(cut.hit, 0);
+cut.player.s = tr.L;
+cut.step(1 / 90, {});
+assert(!cut.lastValid && !cut.replay);
+assert(Math.abs(tr.at(293).k) < 0.11);
+const end = tr.pit.at(tr.pit.L), join = tr.at(tr.exit);
+assert(end.dx * join.dx + end.dz * join.dz > 0.999);
+for (let i = 0; i < 12; i++) {
+  const session = new AP.Session(tr, { mode: 1, car: i, laps: 1, assist: 0 });
+  assert.equal(session.player.id, i);
+  assert.equal(new Set(session.cars.map((r) => r.number)).size, 12);
+  assert.equal(new Set(session.cars.map((r) => r.s)).size, 12);
+  assert.equal(session.laps, 1);
+}
+const dry = new AP.Session(tr, { mode: 0, assist: 2, weather: 0 });
+const rain = new AP.Session(tr, { mode: 0, assist: 2, weather: 2 });
+for (const session of [dry, rain]) {
+  session.player.v = 40;
+  for (let i = 0; i < 35; i++) session.step(1 / 90, { right: true, stop: true });
+  assert(session.player.spin > 0 && Math.abs(session.player.sideSpeed) > 0.01);
+}
+assert(dry.player.v < rain.player.v);

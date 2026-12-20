@@ -2,7 +2,7 @@
 
 A browser racing game by [Fabio Mariani](https://fabiomariani.github.io/) set in Ascoli Piceno, Italy. Use **EN** or **IT** on the main menu to switch between English and Italian. Italian is the default. The game saves the selection in the browser.
 
-Drive a 3,486.29 m fictional circuit. From Corso Vittorio Emanuele the route runs past Porta Tufilla and Lungotronto, crosses the historic centre, turns at Porta Romana and returns via Via Dino Angelini, Piazza Roma, Via XX Settembre and Piazza Arringo. Access the Jolly pit lane from Via Dante Alighieri onto Viale Alcide De Gasperi. This is a closed-course game with adapted geometry. Never use it as a driving route.
+Drive a 3,486.29 m fictional circuit. From Corso Vittorio Emanuele the route runs past Porta Tufilla and Lungotronto, crosses the historic centre, turns at Porta Romana and returns via Via Dino Angelini, Piazza Roma, Via XX Settembre and Piazza Arringo. Access the Gioli pit lane from Via Dante Alighieri onto Viale Alcide De Gasperi. This is a closed-course game with adapted geometry. Never use it as a driving route.
 
 ## Start here
 
@@ -20,8 +20,10 @@ Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because th
 
 ## Play
 
-- Click **Modalità → Gara** for a three-lap race. The player starts tenth as Ascoli #27, with #28 as teammate. Ascoli, Tronto, Sibilla, Castellano and Vettore each field two fictional cars. Open the classification at the finish to see the order at that instant.
-- **Prova a tempo** is a solo lap. The default **Assistita** mode lets you hold the accelerator as a starting point. Sport reduces assistance. Esperta gives you manual steering and braking.
+- Choose **Modalità → Gara** and set 1–99 laps, a car and optional qualifying and tyre wear on the home screen. Two cars represent each of the six Quintana sestieri. Without qualifying you start 12th. The ten-minute qualifying session uses fresh tyres and ranks the fastest valid laps.
+- With tyre wear enabled, plan a stop every five laps. Cars lose grip sharply beyond five laps. Request a stop before the pit entry, follow the automatic three-second service and rejoin after the 60 km/h zone ends at Parcheggio Ex Seminario. The AI follows the same route. Cars can pass through each other during qualifying, pit stops and the initial merge.
+- **Prova a tempo** runs continuously. The quickest valid lap plays back as a translucent ghost. Clear weather and sunset share records, rain has its own. Cutting a marked inside edge costs three seconds. Cuts and resets invalidate solo and qualifying laps.
+- **Assistita** handles steering and braking while you control the throttle. Sport reduces assistance. Esperta models axle slip, combined braking and cornering grip, load transfer and aerodynamic downforce with manual steering and braking.
 - Choose **Sereno**, **Tramonto** or **Pioggia**. The rain setting changes grip and braking. Click **Esplora in 3D** to scrub along the track, drag the view or start a flyover.
 
 | Action | Key |
@@ -30,12 +32,12 @@ Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because th
 | Brake | S, ↓ or Space |
 | Steer | A/D or ←/→ |
 | Change view | C |
-| Request/cancel automatic pit stop before the entry on laps 1–2 | B |
+| Request/cancel automatic pit stop on any lap except the last | B |
 | Reset to the centre line with a two-second time penalty | R |
 | Toggle sound | M |
 | Pause | Esc or P |
 
-Touch controls appear on small or touch screens. Settings and best times are stored per browser origin. Ten-car race records use a separate key. Existing solo records from the Arringo layout are imported on first use.
+Touch controls appear on small or touch screens. Settings and best times are stored per browser origin. The revised layout uses separate records. Previous records remain in browser storage.
 
 ## Build and publish
 
@@ -49,7 +51,7 @@ The source lives on **main**. Publish the contents of **dist** at the root of **
 | npm test | Exercise simulation, traffic, scene construction, controls and local assets. |
 | npm run verify | Build, run the suite, launch an ephemeral HTTP server, GET every build file, compare bytes and shut down. |
 
-For a quick manual check, start a race, confirm 10/10 on the grid, follow another car through the first turns, change camera, pause, resume and request a stop. Inspect the Arringo return in the flyover. Repeat on a touch device before releasing a change to the layout or rendering.
+For a quick manual check, start a race, confirm 12/12 without qualifying on the grid, follow another car through the first turns, change camera, pause, resume and request a stop. Inspect the Arringo return in the flyover. Repeat on a touch device before releasing a change to the layout or rendering.
 
 ## Where to edit
 
@@ -70,6 +72,6 @@ Read [architecture](docs/ARCHITECTURE.md), [geodata and editing](docs/GEOGRAPHY.
 
 The track centreline, street network and many footprints derive from OpenStreetMap. The skyline, heights, road widths, track furniture, vegetation and building finishes include estimates. Most buildings have simplified façades. The current model is stylised. Satellite and elevation pixels cannot resolve shop fronts or kerbs.
 
-The driving model uses track-relative motion and approximate contact resolution. AI cars use the main route and have no tyre, fuel or team strategy. Race position is on-track order. Reset penalties affect the timer. The CPU fallback simplifies buildings, lighting and aerial views. The bundled Three.js r160 classic build emits a deprecation warning.
+The driving model uses track-relative motion and approximate contact resolution. The AI follows a fixed tyre strategy. There is no fuel model. The CPU fallback simplifies buildings, lighting and aerial views. The bundled Three.js r160 classic build emits a deprecation warning.
 
-Next priorities are manual reference checks at road level, surveyed landmark heights, a detailed cathedral façade, more detailed elevation and road cross-sections, AI pit strategy and real-device visual regression tests.
+Next priorities are manual reference checks at road level, surveyed landmark heights, a detailed cathedral façade, more detailed elevation and road cross-sections, adaptive AI pit strategy and real-device visual regression tests.

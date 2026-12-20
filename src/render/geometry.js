@@ -168,7 +168,8 @@
     mk("wallAd", banner("CENTO TORRI", "#131c2a", "#fbfbf7", 3.3));
     mk("redAd", banner("ASCOLI GP", "#e82622", "#ffffff", 3.7));
     mk("gantry", banner("ASCOLI GP", "#111722", "#ffffff", 4.5));
-    mk("boxAd", banner("JOLLY   /   BOX", "#161b28", "#fff"));
+    mk("pitEnd", banner("END 60", "#06834c", "#fff", 1.8));
+    mk("boxAd", banner("GIOLI   /   BOX", "#161b28", "#fff"));
     mk(
       "chev",
       tex(256, 256, (c) => {

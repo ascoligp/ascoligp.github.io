@@ -7,9 +7,17 @@
   function landBuilder(map, osm, sat, sc, tr) {
     let X = map.x,
       Z = map.z,
-      H = map.h,
+      H = map.h.slice(),
       n = X.length,
       k = Z.length;
+    // The coarse DEM includes the decks. Lower the two river channels beneath them.
+    for (let j = 0; j < k; j++) for (let i = 0; i < n; i++) {
+      const x = X[i], z = Z[j], index = j * n + i;
+      const tronto = AP.smooth((46 - Math.abs(z + 390)) / 30) * AP.smooth((132 - Math.abs(x + 160)) / 56);
+      const castellano = AP.smooth((51 - Math.abs(x - 347 - 0.18 * (z + 20))) / 34) *
+        AP.smooth((125 - Math.abs(z + 20)) / 70);
+      H[index] -= 16 * tronto + 23 * castellano;
+    }
     const nearby = new Map();
     for (let p of tr.nodes.concat(tr.pit.nodes)) {
       const key = Math.floor(p.x / 25) * 65536 + Math.floor(p.z / 25);
@@ -139,6 +147,12 @@
       const p = vertices.map(([x, z]) => [x, land.streetLevel(x, z), z]);
       for (let i = 0; i < indices.length; i += 3) {
         const pts = [p[indices[i]], p[indices[i + 1]], p[indices[i + 2]]];
+        // Exclude the flat road polygons now carried on the three bridge decks.
+        const x = (pts[0][0] + pts[1][0] + pts[2][0]) / 3;
+        const z = (pts[0][2] + pts[1][2] + pts[2][2]) / 3;
+        if (z < -352 && z > -436 && (Math.abs(x + 191 + (z + 347) * 0.045) < 10 ||
+          Math.abs(x + 134 + (z + 351) * 0.2) < 6)) continue;
+        if (x > 300 && x < 396 && Math.abs(z + 18 + (x - 300) * 0.052) < 10) continue;
         B.push(
           mat,
           pts,
@@ -304,6 +318,7 @@
         );
       }
     AP.landmarks.gate(B, tr);
+    AP.landmarks.bridges(B, tr, land);
     const sand = 0xe6d6b7;
     // Monument in the Giardini
     const stat = { x: 105, z: 31, y: high(105, 31), dx: 1, dz: 0 };

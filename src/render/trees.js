@@ -112,6 +112,9 @@
     function tree(x, z, type, scale = 1) {
       const { d, p } = land.nearest(x, z);
       const h = (8 + 5.2 * rand()) * scale, width = widths[type] * h;
+      if (p && p.s > 870 && p.s < 1170 && d < 19 && z > p.z) return;
+      if (z < -339 && z > -440 && (Math.abs(x + 189) < 13 || Math.abs(x + 134 + 0.2 * (z + 351)) < 9)) return;
+      if (x > 297 && x < 397 && Math.abs(z + 20) < 13) return;
       if (p && d < p.w + width * 0.47 + 0.9) return;
       if (cell(x, z).buildings.some(poly => inside(poly, x, z))) return;
       if (osm.water.some(poly => inside(poly, x, z))) return;

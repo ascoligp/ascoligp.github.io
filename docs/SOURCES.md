@@ -28,3 +28,9 @@ Produced using Copernicus data and information funded by the European Union - EU
 Contains modified Copernicus Sentinel data 2025.
 
 [Sentinel-2 L2A COGs](https://registry.opendata.aws/sentinel-2-l2a-cogs/) via Element 84, [scene record](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33TUH_20250809_0_L2A) and [Copernicus Sentinel terms](https://cds.climate.copernicus.eu/licences/ec-sentinel). Acquired 9 August 2025, tile 33TUH, RGB 10 m. The data directory contains the first 32 KiB of the [TCI TIFF](https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/T/UH/2025/8/S2A_33TUH_20250809_0_L2A/TCI.tif) in sent.bin and its compressed tile columns 7–8 in row_4.bin and row_5.bin. These are source imagery ranges. The game uses the cropped, reprojected JPEG. The [in-game notice](../public/geo/credits.txt) gives the geographic extent.
+
+## Quintana and bridges
+
+The [Federazione Italiana Giochi Storici](https://www.feditgiochistorici.it/ascolipiceno/ita_def.asp) lists the colours of the six sestieri. The liveries and car numbers are original to the game.
+
+The bridge locations use the bundled OpenStreetMap ways. The models interpret the [river spans and road arch of Ponte Nuovo](https://www.habitualtourist.com/ascoli-piceno/ascoli-piceno-citta/campo-parignano/ponte-nuovo), [Ponte Tufillo](https://it.wikipedia.org/wiki/Ponte_Tufillo) and [Ponte Maggiore](https://www.habitualtourist.com/ascoli-piceno/ascoli-piceno-citta/porta-maggiore/ponte-maggiore). Dimensions are approximate.

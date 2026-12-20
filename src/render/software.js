@@ -38,6 +38,12 @@
     for (let [w, t, p] of osm.roads) paint(map, p, "#9b9686", true, w);
     for (let p of osm.plazas) paint(map, p, "#e4d7c2");
     for (let [h, t, p] of osm.buildings) paint(map, p, t === "church" ? "#deb689" : "#b17653b0");
+    for (const [a, b, depth] of [
+      [[-134, -350], [-118, -429], 5], [[-191, -332], [-187, -436], 13], [[300, -18], [396, -23], 14],
+    ]) {
+      paint(map, [a, b], "#e9dcbe", true, depth + 2);
+      paint(map, [a, b], "#565558", true, depth - 1);
+    }
     for (let path of [tr, tr.pit])
       paint(
         map,
@@ -69,8 +75,10 @@
       c.fill();
       c.restore();
     }
-    function car(x, y, w, color, brake, rot) {
+    function car(x, y, w, driver, rot) {
+      const { team: { color, accent }, brakes: brake } = driver;
       c.save();
+      if (driver.ghost) c.globalAlpha = 0.4;
       c.translate(x, y);
       c.scale(w / 2, w / 2);
       c.rotate(rot);
@@ -105,7 +113,7 @@
         color,
       );
       box(-0.12, -1.25, 0.24, 0.89, "#191a1c");
-      box(-0.07, -1.18, 0.14, 0.67, color);
+      box(-0.07, -1.18, 0.14, 0.67, accent);
       for (let i of [-1, 1]) {
         let x = i * 0.806;
         const g = c.createLinearGradient(x - 0.21, 0, x + 0.21, 0);
@@ -123,12 +131,12 @@
       box(-0.56, -0.27, 1.12, 0.24, "#15141c");
       box(-0.83, -0.876, 1.66, 0.301, "#11151b");
       box(-0.85, -0.91, 1.7, 0.063, color);
-      for (let i of [-1, 1]) box(i * 0.81 - 0.031, -0.918, 0.065, 0.388, color);
+      for (let i of [-1, 1]) box(i * 0.81 - 0.031, -0.918, 0.065, 0.388, accent);
       box(-0.085, -0.36, 0.17, 0.13, brake ? "#ff4a38" : "#a50b0b");
       c.font = "italic 900 .235px Race, sans-serif";
       c.fillStyle = "white";
       c.textAlign = "center";
-      c.fillText("ASCOLI", 0, -0.637, 1.11);
+      c.fillText(String(driver.number), 0, -0.637, 1.11);
       c.restore();
     }
     const cityIndex = tr.nodes.map((p, i) => {
@@ -245,12 +253,30 @@
               c.drawImage(trees[p.i % 3], x - 4.5 * m, y - 10 * m, 9 * m, 10 * m);
             }
           }
-          if (path !== tr || AP.hasBarrier(p.s, side))
+          const roadS = mod(p.s, tr.L);
+          if (path === tr && side < 0 && roadS >= 870 && roadS < 1170) {
+            const rise = 12.5 * AP.smooth((roadS - 870) / 195) * AP.smooth((1171 - roadS) / 80);
+            polygon([project(p, w - 2), project(q, b - 2), project(q, b - 2, rise), project(p, w - 2, rise)], "#b9a284");
+          }
+          if (path === tr ? AP.hasBarrier(roadS, side) : side < 0 || p.s < 132 || p.s > 257)
             polygon([u, v, project(q, b, 1.1), project(p, w, 1.1)], turn ? "#dd3425" : "#e9ebea");
           polygon(
             [project(p, w * 0.89), project(p, w * 0.94), project(q, b * 0.94), project(q, b * 0.89)],
             "#fffefa",
           );
+        }
+        if (path === tr && mod(p.s, tr.L) < 1084.5 && mod(q.s, tr.L) >= 1084.5) {
+          const g = tr.at(1084.5);
+          for (let j = -16; j < 16; j++) {
+            const x = j * 0.8, y = x + 0.8;
+            const bottom = (d) => Math.abs(d) > 6.4 ? 0 : 4.6 + Math.sqrt(Math.max(0, 6.4 ** 2 - d ** 2));
+            polygon([project(g, x, bottom(x)), project(g, y, bottom(y)), project(g, y, 13), project(g, x, 13)],
+              j % 2 ? "#cdbb9e" : "#c4b397");
+          }
+        }
+        if (path !== tr && Math.abs(p.s - AP.pitRules.stop) < 4.5) {
+          polygon([project(p, 0.8), project(p, 3.8), project(q, 3.8), project(q, 0.8)], "#147891");
+          polygon([project(p, 0.8), project(p, 1), project(q, 1), project(q, 0.8)], "#ffe038");
         }
         if (path === tr && p.s < 17 && q.s >= 17) {
           let u = project(q, -q.w, 6),
@@ -263,20 +289,20 @@
           c.fillText("ASCOLI GP", W / 2, u[1] - k[2] * 0.49);
         }
       }
-      for (let b of r.rivals
+      const replay = r.ghost;
+      for (let b of (replay ? [replay] : r.rivals)
         .filter((b) => !b.finish)
         .sort((x, y) => AP.gap(a, y, tr.L) - AP.gap(a, x, tr.L)))
-        if (a.pit < 0 && AP.gap(a, b, tr.L) > 0 && AP.gap(a, b, tr.L) < 140) {
-          let [x, y, k, d] = project(tr.at(b.s), b.lat);
-          if (d > 4) car(x, y, k * 2, b.team.color, b.brakes, -b.steer * 0.05);
+        if ((a.pit < 0) === (b.pit < 0) && AP.gap(a, b, tr.L) > 0 && AP.gap(a, b, tr.L) < 140) {
+          let [x, y, k, d] = project(r.sampleFor(b), b.lat);
+          if (d > 4 && (r.solid(b) || d > tail + 3)) car(x, y, k * 2, b, -b.steer * 0.05);
         }
       if (!seat)
         car(
           W / 2,
           hor + (height * F) / tail,
           Math.min(W * 0.53, (2.12 * F) / tail),
-          "#ef291f",
-          a.brakes,
+          a,
           -a.steer * 0.06,
         );
       else {
@@ -287,7 +313,7 @@
             [W * 0.545, H * 0.74],
             [W * 0.77, H],
           ],
-          "#e52b26",
+          a.team.color,
         );
         for (let s of [-1, 1]) {
           box(W / 2 + W * 0.28 * s - W * 0.06, H * 0.74, W * 0.12, H * 0.22, "#17171d");

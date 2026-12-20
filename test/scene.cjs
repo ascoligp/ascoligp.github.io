@@ -56,7 +56,7 @@ global.THREE.WebGLRenderer = class {
       assert(treeCount > 300 && Number.isInteger(treeCount));
       console.log("Crossed plane trees", treeCount);
       assert(faces > 5000);
-      assert.equal(s.children.filter((m) => m.name.startsWith("CT27") && m.visible).length, 10);
+      assert.equal(s.children.filter((m) => m.name.startsWith("CT27") && m.visible).length, 12);
       console.log({ draw, faces, nan, err, objects: s.children.length });
     }
   }
