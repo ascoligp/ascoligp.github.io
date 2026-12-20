@@ -96,7 +96,8 @@
     return hit;
   }
 
-  function landscape(B, land, osm, tr) {
+  // extra: trees the modelled city adds, as [x, z, height of the ground they stand on].
+  function landscape(B, land, osm, tr, extra = []) {
     const cells = new Map();
     function cell(x, z) {
       const k = Math.floor(x / 12) * 65536 + Math.floor(z / 12);
@@ -109,7 +110,7 @@
         for (let z = Math.min(...zs); z < Math.max(...zs) + 12; z += 12)
           cell(x, z).buildings.push(poly);
     }
-    function tree(x, z, type, scale = 1) {
+    function tree(x, z, type, scale = 1, ground = null) {
       const { d, p } = land.nearest(x, z);
       const h = (8 + 5.2 * rand()) * scale, width = widths[type] * h;
       if (p && p.s > 870 && p.s < 1170 && d < 19 && z > p.z) return;
@@ -124,7 +125,7 @@
         for (let dz = -12; dz <= 12; dz += 12)
           if (cell(x + dx, z + dz).trees.some(([u, v]) => (x-u)**2 + (z-v)**2 < 16)) return;
       cell(x, z).trees.push([x, z]);
-      const y = land.high(x, z) - 0.25;
+      const y = ground === null ? land.high(x, z) - 0.25 : ground;
       const rotation = rand() * Math.PI;
       const shade = 0.84 + rand() * 0.24;
       // Two perpendicular, double-sided cutouts share the same root and pivot.
@@ -135,6 +136,7 @@
       }
     }
     for (const [x, z] of osm.trees) tree(x, z, 0);
+    for (const [x, z, y] of extra) tree(x, z, Math.floor(rand() * 2), 0.8, y - 0.15);
     // Giardini Pubblici, the descent to the Tronto and the riverside promenade.
     for (const [start, end, side, spacing, species] of [
       [16, 215, 1, 13, 2], [310, 408, -1, 11, 3], [492, 1030, 1, 9, 0],

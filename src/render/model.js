@@ -1,0 +1,159 @@
+(function () {
+  "use strict";
+  const T = THREE;
+  // The modelled city of geo/city.bin, written by tools/blender/export.py: the walls of the
+  // lap as surveyed, in place of the extruded OSM outlines. Each face is a corner and two
+  // edges in centimetres. Shading and texture coordinates are worked out here, except on
+  // the monuments from 3D Warehouse, which bring their own photos and coordinates.
+
+  // Metres covered by one repeat of each texture.
+  const spans = { stone: 6, rubble: 3.2, intonaco: 4, brick: 1.6, tile: 4, serranda: 1.6, grille: 1 };
+
+  async function inflate(buffer) {
+    const bytes = new Uint8Array(buffer);
+    // A server may already have unpacked the gzip stream on the way.
+    if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return buffer;
+    const stream = new Blob([buffer]).stream().pipeThrough(new DecompressionStream("gzip"));
+    return new Response(stream).arrayBuffer();
+  }
+
+  function parse(buffer) {
+    const view = new DataView(buffer);
+    if (view.getUint32(0, true) !== 0x43504741 || view.getUint32(4, true) !== 1)
+      throw Error("Unknown city file");
+    const length = view.getUint32(8, true);
+    const city = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 12, length)));
+    let offset = 12 + length;
+    const take = (bytes) => buffer.slice(offset, (offset += bytes));
+    city.data = new Int16Array(take(city.faces * 18));
+    city.mapping = new Int16Array(take(city.mapped * 12));
+    city.images = city.images.map((bytes) => take(bytes));
+    return city;
+  }
+
+  // The game runs without the file: an old browser or a missing download leaves the
+  // procedural city in place.
+  async function load(url) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) return null;
+      return parse(await inflate(await response.arrayBuffer()));
+    } catch (error) {
+      return null;
+    }
+  }
+
+  // A monument wears its photo as soon as the browser has decoded it, and its shading
+  // alone until then.
+  function photo(bytes) {
+    const material = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true });
+    if (typeof Image === "undefined") return material;
+    const image = new Image(), url = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
+    image.onload = () => {
+      const texture = new T.Texture(image);
+      texture.colorSpace = T.SRGBColorSpace;
+      texture.wrapS = texture.wrapT = T.RepeatWrapping;
+      texture.anisotropy = 4;
+      texture.needsUpdate = true;
+      material.map = texture;
+      material.needsUpdate = true;
+      URL.revokeObjectURL(url);
+    };
+    image.src = url;
+    return material;
+  }
+
+  function build(city, materials, scene) {
+    const { data, faces, step, cell, height, mapping, mapped } = city;
+    const column = (i) => data.subarray(i * faces, (i + 1) * faces);
+    const [cx, cy, cz, ux, uy, uz, wx, wy, wz] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(column);
+    city.images.forEach((bytes, i) => {
+      materials["@" + i] = photo(bytes);
+    });
+    // One mesh for each texture in each cell, as the batches of geometry.js.
+    const parts = new Map();
+    let row = 0, mappedRow = 0;
+    for (const [material, i, j, quads, triangles] of city.groups) {
+      const name = city.materials[material][0], key = name + "_" + i + "_" + j;
+      if (!parts.has(key)) parts.set(key, { name, vertices: 0, indices: 0, groups: [] });
+      const part = parts.get(key);
+      part.vertices += quads * 4 + triangles * 3;
+      part.indices += quads * 6 + triangles * 3;
+      part.groups.push([city.materials[material][1], i, j, quads, triangles, row, mappedRow]);
+      row += quads + triangles;
+      if (name[0] === "@") mappedRow += quads + triangles;
+    }
+    const color = new T.Color(), meshes = [];
+    for (const part of parts.values()) {
+      const position = new Float32Array(part.vertices * 3), uv = new Float32Array(part.vertices * 2),
+        tint = new Float32Array(part.vertices * 3),
+        index = new (part.vertices > 65535 ? Uint32Array : Uint16Array)(part.indices);
+      const span = spans[part.name] || 1, own = part.name[0] === "@";
+      let v = 0, k = 0;
+      for (const [hex, i, j, quads, triangles, start, first] of part.groups) {
+        color.set(hex);
+        const x0 = (i + 0.5) * cell, z0 = (j + 0.5) * cell;
+        let px = 0, py = 0, pz = 0;
+        for (let r = start; r < start + quads + triangles; r++) {
+          // Corners follow one another; the sums wrap as 16-bit numbers.
+          px = (px + cx[r]) << 16 >> 16;
+          py = (py + cy[r]) << 16 >> 16;
+          pz = (pz + cz[r]) << 16 >> 16;
+          const ax = x0 + px * step, ay = height + py * step, az = z0 + pz * step;
+          const ex = ux[r] * step, ey = uy[r] * step, ez = uz[r] * step,
+            fx = wx[r] * step, fy = wy[r] * step, fz = wz[r] * step;
+          let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
+          const length = Math.hypot(nx, ny, nz) || 1;
+          nx /= length; ny /= length; nz /= length;
+          // Sun from the south-east, as the sky draws it: lit walls, shaded walls, dark soffits.
+          const wall = 0.75 + 0.2 * (0.94 * nx - 0.34 * nz), level = ny > 0 ? 1 : 0.62;
+          const shade = wall + (level - wall) * ny * ny;
+          // Texture axes: along the face horizontally, and up it.
+          let tx = 1, tz = 0, bx = 0, by = 0, bz = 1;
+          const flat = Math.hypot(nx, nz);
+          if (flat > 0.2) {
+            tx = -nz / flat; tz = nx / flat;
+            bx = -tz * ny; by = tz * nx - tx * nz; bz = tx * ny;
+          }
+          const quad = r < start + quads, corners = quad ? 4 : 3;
+          for (let c = 0; c < corners; c++) {
+            const s = c === 1 || (quad && c === 2) ? 1 : 0, t = c === corners - 1 || (quad && c === 2) ? 1 : 0;
+            const x = ax + s * ex + t * fx, y = ay + s * ey + t * fy, z = az + s * ez + t * fz;
+            position[v * 3] = x; position[v * 3 + 1] = y; position[v * 3 + 2] = z;
+            if (own) {
+              // Three corners carry coordinates; a fourth follows from them.
+              const m = first + r - start, at = (c, axis) => mapping[(2 * c + axis) * mapped + m] / 512;
+              for (const axis of [0, 1])
+                uv[v * 2 + axis] = quad && c >= 2
+                  ? at(2, axis) + (c === 2 ? at(1, axis) - at(0, axis) : 0)
+                  : at(c, axis);
+            } else {
+              uv[v * 2] = (x * tx + z * tz) / span;
+              uv[v * 2 + 1] = (x * bx + y * by + z * bz) / span;
+            }
+            tint[v * 3] = color.r * shade; tint[v * 3 + 1] = color.g * shade; tint[v * 3 + 2] = color.b * shade;
+            v++;
+          }
+          index[k++] = v - corners; index[k++] = v - corners + 1; index[k++] = v - corners + 2;
+          if (quad) {
+            index[k++] = v - 4; index[k++] = v - 2; index[k++] = v - 1;
+          }
+        }
+      }
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute("position", new T.BufferAttribute(position, 3));
+      geometry.setAttribute("uv", new T.BufferAttribute(uv, 2));
+      geometry.setAttribute("color", new T.BufferAttribute(tint, 3));
+      geometry.setIndex(new T.BufferAttribute(index, 1));
+      geometry.computeBoundingSphere();
+      const mesh = new T.Mesh(geometry, materials[part.name] || materials.plain);
+      mesh.userData.chunk = true;
+      mesh.name = "city-" + part.name;
+      scene.add(mesh);
+      meshes.push(mesh);
+    }
+    return meshes;
+  }
+
+  AP.model = { load, parse, inflate, build };
+})();

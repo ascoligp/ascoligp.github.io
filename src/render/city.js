@@ -215,7 +215,10 @@
       rim(0.19, 2.36, 0.1, 3.2, 0x677a6c);
     }
   }
-  function city(B, land, osm, tr) {
+  // model: the city of geo/city.bin, when it was loaded. Its buildings stand in place of
+  // the extruded outlines, and its landmarks in place of the ones it lists under omit.
+  function city(B, land, osm, tr, model) {
+    const modelled = new Set(model ? model.buildings : []);
     const { high, nearest } = land,
       { quad, box, push } = B;
     function tower(p, s, h, plain = false) {
@@ -231,8 +234,8 @@
       box(adj(p, 0, h - s * 0.79), s * 1.07, 0.42, s * 1.07, col);
       box(adj(p, 0, h - 0.05), s * 1.12, 0.51, s * 1.12, col);
     }
-    for (let [height, kind, poly, name] of osm.buildings) {
-      if (poly.length < 3 || name === "Porta Tufilla") continue;
+    for (const [index, [height, kind, poly, name]] of osm.buildings.entries()) {
+      if (poly.length < 3 || name === "Porta Tufilla" || modelled.has(index)) continue;
       const x = poly.reduce((s, p) => s + p[0], 0) / poly.length,
         z = poly.reduce((s, p) => s + p[1], 0) / poly.length,
         y = high(x, z),
@@ -339,7 +342,7 @@
         );
       }
     AP.landmarks.gate(B, tr);
-    AP.landmarks.bridges(B, tr, land);
+    AP.landmarks.bridges(B, tr, land, model ? model.omit : []);
     const sand = 0xe6d6b7;
     // Monument in the Giardini
     const stat = { x: 105, z: 31, y: high(105, 31), dx: 1, dz: 0 };

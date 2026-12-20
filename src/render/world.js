@@ -30,7 +30,7 @@
     line.renderOrder = 10;
     return line;
   }
-  async function createWorld(canvas, tr, building, dem, img, loading) {
+  async function createWorld(canvas, tr, building, dem, img, loading, model = null) {
     const renderer = new T.WebGLRenderer({
       canvas,
       antialias: true,
@@ -78,9 +78,10 @@
     const m = materials(),
       B = batches(m);
     neighbourhood(B, land, building);
-    city(B, land, building, tr);
+    city(B, land, building, tr, model);
+    if (model) AP.model.build(model, m, scene);
     await loading(72, "Mura e giardini", "Walls and gardens");
-    landscape(B, land, building, tr);
+    landscape(B, land, building, tr, model ? model.trees : []);
     await loading(85, "Asfalto e corsia box", "Asphalt and pit lane");
     const lamps = roads(B, tr, scene);
     B.flush(scene);
