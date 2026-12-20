@@ -55,6 +55,8 @@ MODELS = {
                            # the roadway only between the abutments and at deck height (it also holds the
                            # approach roads and a river bed); no palms: the city plants its own trees
                            trim=(('sfondo', (-45.0, -30.0, 8.0, 46.0, 40.0, 99.0)), ('queen', None)), deck=8.95,
+                           # in the game: without its railing bar by bar, in place of the game's own bridge
+                           game_drop=('[Metal_Seamed]',), game_omit='maggiore',
                            dx=-1.5, dy=2.0, rot=2.0),
     'palazzo_capitani': dict(id='58e5adc77bd3da122035e4a992adc6c9', title='Ascoli Piceno - Palazzo dei Capitani',
                              author='Marco Scoccia', lat=42.85441416115584, lon=13.57565569612606,
@@ -371,8 +373,51 @@ def geojson(keys):
         print(sum(1 for f in fc['features'] if f['properties']['monument']), 'walls in facades.geojson belong to a monument')
 
 
+def credit(key):
+    m = MODELS[key]
+    return f"{m['title']} · {m['author']} · {PAGE}{m['id']}"
+
+
 def credits():
-    return [f"{m['title']} · {m['author']} · {PAGE}{m['id']}" for m in MODELS.values()]
+    return [credit(k) for k in MODELS]
+
+
+def for_game(key, bpy, stone, slots, foot, coll, Mesh, budget=9000):
+    """Lighten a placed model for the game: drop the materials named in `game_drop`, collapse
+    it to about `budget` triangles, and stand a building on a plinth that reaches the game's
+    lower terrain. Returns the objects to export."""
+    m = MODELS[key]
+    ob = bpy.data.objects['wh_' + key]
+    me = ob.data
+    drop = {i for i, mt in enumerate(me.materials) if mt and any(mt.name.startswith(p) for p in m.get('game_drop', ()))}
+    if drop:
+        import bmesh
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in drop], context='FACES')
+        bm.to_mesh(me)
+        bm.free()
+    me.calc_loop_triangles()
+    n = len(me.loop_triangles)
+    if n > budget:
+        mod = ob.modifiers.new('light', 'DECIMATE')
+        mod.ratio = budget / n
+        lighter = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        ob.modifiers.clear()
+        ob.data = me = lighter
+    out = [ob]
+    if 'deck' not in m:
+        V = np.empty(len(me.vertices) * 3)
+        me.vertices.foreach_get('co', V)
+        V = V.reshape(-1, 3)
+        z0 = float(V[:, 2].min())
+        H = hull(V[V[:, 2] < z0 + 1.5][:, :2])
+        if len(H) >= 3:
+            pl = Mesh()
+            for A, B in zip(H, np.roll(H, -1, axis=0)):
+                pl.quad([(A[0], A[1], z0 - foot), (B[0], B[1], z0 - foot), (B[0], B[1], z0 + 0.25), (A[0], A[1], z0 + 0.25)], stone)
+            out.append(pl.build('wh_' + key + '_plinth', slots, coll))
+    return out
 
 
 if __name__ == '__main__':

@@ -84,7 +84,7 @@
   function materials() {
     let m = {};
     const mk = (key, map = null, opts = {}) =>
-      (m[key] = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true, map, ...opts }));
+      (m[key] = new T.MeshBasicMaterial({ name: key, side: T.DoubleSide, vertexColors: true, map, ...opts }));
     mk("plain");
     AP.trees.materials(mk);
     mk(
@@ -164,6 +164,61 @@
         }
         grit(c, w, h, 43);
       }),
+    );
+    // The modelled city (model.js) tints these near-white surfaces with the surveyed colours.
+    mk(
+      "intonaco",
+      tex(256, 256, (c, w, h) => {
+        c.fillStyle = "#f4f0e9";
+        c.fillRect(0, 0, w, h);
+        for (let i = 0; i < 46; i++) {
+          c.fillStyle = rand() < 0.5 ? "rgba(96,84,70," + rand() * 0.07 + ")" : "rgba(255,255,255," + rand() * 0.2 + ")";
+          c.fillRect(rand() * w - 40, rand() * h - 30, 30 + rand() * 90, 20 + rand() * 70);
+        }
+        grit(c, w, h, 15);
+      }),
+    );
+    mk(
+      "rubble",
+      tex(512, 512, (c, w, h) => {
+        stone(c, w, h, "#f3efe6", 16);
+        grit(c, w, h, 34);
+      }),
+    );
+    mk(
+      "brick",
+      tex(256, 256, (c, w, h) => {
+        c.fillStyle = "#f7efe6";
+        c.fillRect(0, 0, w, h);
+        for (let y = 0; y < h; y += 12)
+          for (let x = -((y / 12) % 2) * 20; x < w; x += 40) {
+            c.fillStyle = "rgba(" + (rand() < 0.5 ? "70,30,16," : "255,236,214,") + rand() * 0.3 + ")";
+            c.fillRect(x + 1.5, y + 1.5, 37, 9);
+          }
+        grit(c, w, h, 22);
+      }),
+    );
+    mk(
+      "serranda",
+      tex(64, 256, (c, w, h) => {
+        c.fillStyle = "#f2f2f0";
+        c.fillRect(0, 0, w, h);
+        for (let y = 0; y < h; y += 16) {
+          c.fillStyle = "#00000052";
+          c.fillRect(0, y, w, 3);
+          c.fillStyle = "#ffffff80";
+          c.fillRect(0, y + 3, w, 2);
+        }
+      }),
+    );
+    // Railings and window grilles: upright bars on a see-through quad.
+    mk(
+      "grille",
+      tex(64, 64, (c) => {
+        c.fillStyle = "#ffffff";
+        for (let x = 2; x < 64; x += 8) c.fillRect(x, 0, 3, 64);
+      }),
+      { alphaTest: 0.4 },
     );
     mk("wallAd", banner("CENTO TORRI", "#131c2a", "#fbfbf7", 3.3));
     mk("redAd", banner("ASCOLI GP", "#e82622", "#ffffff", 3.7));

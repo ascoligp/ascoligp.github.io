@@ -7,6 +7,8 @@ Everything is emitted as quads or n-gons into a city.Mesh with material slot ind
 import math
 import numpy as np
 
+GAME = False  # set by city.py --game: mouldings lose their hidden faces, columns their roundness
+
 
 class Frame:
     def __init__(self, mesh, A, B):
@@ -30,12 +32,16 @@ class Frame:
         P = self.P
         q = self.mesh.quad
         self.rect(lu0, lu1, z0, z1, ln1, m)
+        if GAME and 0 <= ln0 and ln1 - ln0 <= 0.15:
+            return
         q([P(lu0, ln0, z1), P(lu1, ln0, z1), P(lu1, ln1, z1), P(lu0, ln1, z1)], m)
         q([P(lu0, ln1, z0), P(lu1, ln1, z0), P(lu1, ln0, z0), P(lu0, ln0, z0)], m)
         q([P(lu0, ln0, z0), P(lu0, ln1, z0), P(lu0, ln1, z1), P(lu0, ln0, z1)], m)
         q([P(lu1, ln1, z0), P(lu1, ln0, z0), P(lu1, ln0, z1), P(lu1, ln1, z1)], m)
 
     def column(self, lu, ln, r, z0, z1, m, seg=12):
+        if GAME:
+            seg = 4 if r < 0.12 else 6 if r < 0.4 else 8
         for s in range(seg):
             a0, a1 = 2 * math.pi * s / seg, 2 * math.pi * (s + 1) / seg
             p = lambda a, z: self.P(lu + r * math.cos(a), ln + r * math.sin(a), z)
@@ -105,7 +111,7 @@ def wall_with_holes(F, x_lo, x_hi, z_lo, z_hi, holes, m, ln=0.0):
 
 def balustrade(F, x0, x1, z, m, ln=0.3):
     F.box(x0, x1, ln - 0.3, ln + 0.3, z, z + 0.18, m)
-    n = max(2, int((x1 - x0) / 0.32))
+    n = max(2, int((x1 - x0) / (0.64 if GAME else 0.32)))
     for k in range(n):
         u = x0 + (k + 0.5) * (x1 - x0) / n
         F.column(u, ln, 0.08, z + 0.18, z + 0.85, m, seg=6)

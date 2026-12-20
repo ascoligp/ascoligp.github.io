@@ -26,6 +26,7 @@ global.THREE.WebGLRenderer = class {
   getPixelRatio() {}
   setSize() {}
   render(s, c) {
+    global.drawn = s;
     if (!this.called) {
       this.called = true;
       let draw = 0,
@@ -70,6 +71,7 @@ for (const m of [
   "render/landmarks",
   "render/trees",
   "render/city",
+  "render/model",
   "render/circuit",
   "render/world",
 ])
@@ -100,4 +102,22 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
     }
     w.render({ type: "tour", pos: 56, overview: true, radius: 180, azimuth: 0, elev: 0.72 }, cfg);
   }
+  // The modelled city of geo/city.bin replaces the outlines it stands for.
+  const osm = file("geo/osm.json"), land = file("geo/land.json");
+  const packed = require("fs").readFileSync(path.resolve(__dirname, "../public/geo/city.bin"));
+  const city = AP.model.parse(await AP.model.inflate(packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.length)));
+  assert(city.faces > 50000 && city.data.length === city.faces * 9 && city.mapping.length === city.mapped * 6);
+  assert(city.buildings.length > 300 && city.buildings.every((i) => i < osm.buildings.length));
+  assert(city.groups.reduce((n, g) => n + g[3] + g[4], 0) === city.faces);
+  const count = (scene, test) => scene.children.filter(test).reduce((n, o) => n + o.geometry.index.count / 3, 0);
+  const walls = (o) => /^wall\d$/.test(o.material?.name || "");
+  (await makeWorld({}, tr, osm, land, {}, () => {})).render({ run, count: 2 }, { weather: 0, camera: 0 });
+  const before = count(drawn, walls);
+  (await makeWorld({}, tr, osm, land, {}, () => {}, city)).render({ run, count: 2 }, { weather: 0, camera: 0 });
+  const modelled = drawn.children.filter((o) => o.name.startsWith("city-"));
+  assert(modelled.length > 20 && modelled.every((o) => o.userData.chunk && o.material));
+  const faces = count(drawn, (o) => o.name.startsWith("city-"));
+  assert(faces > 100000 && faces < 450000, "Modelled city has " + faces + " triangles");
+  assert(count(drawn, walls) < before * 0.8, "Modelled buildings still drawn as outlines");
+  console.log("Modelled city", { meshes: modelled.length, faces, outlines: [before, count(drawn, walls)] });
 })();

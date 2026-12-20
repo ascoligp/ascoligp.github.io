@@ -57,6 +57,12 @@ MODERN = ('postwar_modern', 'contemporary')
 GREEN = re.compile(r'\b(trees?|vegetation|wooded|ivy|shrubs?|hedge|wisteria|climbers?|brambles|overgrown|foliage|palms?)\b', re.I)
 
 
+# True when the scene is built for the game (--game): the same walls, without the parts
+# that are too small to see from a racing car and would cost millions of triangles
+GAME = False
+FOOT = 8.0  # how far the game's walls go on below their ground line
+
+
 def storey(obs):
     return STOREY.get(obs.get('era'), (4.0, 3.6))
 
@@ -550,6 +556,7 @@ def materials():
     M['wood'] = simple('wood', '#5b3b24', 0.6, noise=0.25, scale=18)
     M['bark'] = simple('bark', '#4a3b2e', 0.9, noise=0.35, scale=12)
     M['iron'] = simple('iron', '#2a2c2c', 0.45, 0.7)
+    M['grille'] = simple('grille', '#2a2c2c', 0.45, 0.7)  # railings and window grilles drawn as one quad in the game
     M['lamp'] = simple('lamp glass', '#f4efe4', 0.2)
     M['brick'] = travertine('brick', block=(0.26, 0.075), hexcol='#a65f45', mortar=0.012)
     M['flat'] = simple('flat roof', '#77736c', 0.9, noise=0.3, scale=3)
@@ -558,10 +565,11 @@ def materials():
 
 
 # ----------------------------------------------------------------------------- geometry
-def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False, historic=False, obs=None):
+def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False, historic=False, obs=None, lite=False):
     """One wall with floors, bays and recessed openings. mats: dict of slot indices.
     obs: the survey record of this wall (storeys, bays, ground floor, shutters...), which
-    replaces the random choices of `style`."""
+    replaces the random choices of `style`. lite (walls the game shows from across a square):
+    the openings are drawn on the wall instead of cut into it."""
     A3, B3 = np.array([A[0], A[1], 0.0]), np.array([B[0], B[1], 0.0])
     L = float(np.linalg.norm(B3 - A3))
     U = (B3 - A3) / L
@@ -574,6 +582,8 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
 
     def box(lu0, lu1, ln0, ln1, z0, z1, m):
         rect(lu0, lu1, z0, z1, ln1, m)
+        if GAME and ln1 - ln0 <= 0.2:  # a moulding this shallow is its face
+            return
         mesh.quad([P(lu0, ln0, z1), P(lu1, ln0, z1), P(lu1, ln1, z1), P(lu0, ln1, z1)], m)
         mesh.quad([P(lu0, ln1, z0), P(lu1, ln1, z0), P(lu1, ln0, z0), P(lu0, ln0, z0)], m)
         mesh.quad([P(lu0, ln0, z0), P(lu0, ln1, z0), P(lu0, ln1, z1), P(lu0, ln0, z1)], m)
@@ -581,6 +591,8 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
 
     wall = mats['wall']
     H = top - gb
+    if GAME and not upper_only:  # the game's terrain lies below its road: carry the wall down to it
+        rect(0, L, gb - FOOT, gb, 0, mats['base'] if style.get('stone_base') else wall)
     if L < 2.6 or H < 3.5 or style['kind'] == 'blank':
         rect(0, L, gb, top, 0, wall)
         return
@@ -664,19 +676,45 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
         for b in range(0, nb, 2):
             c = margin + (b + 0.5) * bay
             openings.append((c - 0.6, c + 0.6, gb + H * 0.45, gb + H * 0.45 + min(4.5, H * 0.35), 'win'))
+    ground_wall = mats['base'] if style['stone_base'] else wall
+    if lite:
+        if gf > 0.5:
+            rect(0, L, gb, gb + gf, 0, ground_wall)
+        rect(0, L, gb + gf, top, 0, wall)
+        for (x0, x1, z0, z1, kind) in openings:
+            shutters = (obs or {}).get('shutters') or 'louvred'
+            m_ = (mats['door'] if kind in ('door', 'adoor') else mats['serranda'] if kind == 'garage' else mats['shop'] if kind == 'shop'
+                  else mats['shutter'] if shutters != 'none' and rng.random() < style['closed'] else mats['glass'])
+            rect(x0, x1, z0, z1, 0.03, m_)
+            if (round(x0, 3), round(z0, 3)) in balcony_at:
+                box(x0 - 0.55, x1 + 0.55, 0, 0.85, z0 - 0.2, z0, mats['trim'])
+                rect(x0 - 0.55, x1 + 0.55, z0, z0 + 1.0, 0.78, mats['grille'])
+        if not plain:
+            rect(0, L, top - 0.45, top, 0.3, mats['trim'])
+            mesh.quad([P(0, 0.3, top - 0.45), P(L, 0.3, top - 0.45), P(L, 0, top - 0.45), P(0, 0, top - 0.45)], mats['trim'])
+        return
     # wall surface: grid cells around the openings
     xs = sorted({0.0, L, *[o[0] for o in openings], *[o[1] for o in openings]})
     zs = sorted({gb, top, *[o[2] for o in openings], *[o[3] for o in openings]})
-    ground_wall = mats['base'] if style['stone_base'] else wall
-    for i in range(len(xs) - 1):
-        for j in range(len(zs) - 1):
-            x0, x1, z0, z1 = xs[i], xs[i + 1], zs[j], zs[j + 1]
-            if x1 - x0 < 1e-4 or z1 - z0 < 1e-4:
+    for j in range(len(zs) - 1):
+        z0, z1 = zs[j], zs[j + 1]
+        if z1 - z0 < 1e-4:
+            continue
+        cz = (z0 + z1) / 2
+        run = None  # neighbouring cells of a row join into one quad
+        for i in range(len(xs) - 1):
+            x0, x1 = xs[i], xs[i + 1]
+            cx = (x0 + x1) / 2
+            if x1 - x0 < 1e-4:
                 continue
-            cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
             if any(o[0] <= cx <= o[1] and o[2] <= cz <= o[3] for o in openings):
-                continue
-            rect(x0, x1, z0, z1, 0, ground_wall if cz < gb + gf else wall)
+                if run:
+                    rect(run[0], run[1], z0, z1, 0, ground_wall if cz < gb + gf else wall)
+                run = None
+            else:
+                run = (run[0] if run else x0, x1)
+        if run:
+            rect(run[0], run[1], z0, z1, 0, ground_wall if cz < gb + gf else wall)
     for (x0, x1, z0, z1, kind) in openings:
         if kind == 'adoor':
             import landmarks as LM_
@@ -692,7 +730,8 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
         d = 0.35 if kind == 'shop' else 0.24
         side = mats['trim'] if kind != 'shop' else mats['frame']
         # reveals and back
-        mesh.quad([P(x0, -d, z0), P(x1, -d, z0), P(x1, 0, z0), P(x0, 0, z0)], side)
+        if not GAME:  # nobody in a car looks down on a sill
+            mesh.quad([P(x0, -d, z0), P(x1, -d, z0), P(x1, 0, z0), P(x0, 0, z0)], side)
         mesh.quad([P(x0, 0, z1), P(x1, 0, z1), P(x1, -d, z1), P(x0, -d, z1)], side)
         mesh.quad([P(x0, -d, z0), P(x0, 0, z0), P(x0, 0, z1), P(x0, -d, z1)], side)
         mesh.quad([P(x1, 0, z0), P(x1, -d, z0), P(x1, -d, z1), P(x1, 0, z1)], side)
@@ -718,19 +757,23 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
         rect(x0, x1, z0, z1, -d, mats['shutter'] if closed else mats['glass'])
         if kind == 'low':  # iron grille on ground floor windows
             nbar = max(3, int((x1 - x0) / 0.13))
+            if GAME:  # one see-through quad carries the bars
+                rect(x0, x1, z0, z1, 0.03, mats['grille'])
+                nbar = 0
             for b in range(1, nbar):
                 xb = x0 + b * (x1 - x0) / nbar
                 box(xb - 0.012, xb + 0.012, 0.02, 0.045, z0, z1, mats['iron'])
-            for zb in (z0 + 0.25, z1 - 0.25):
+            for zb in (z0 + 0.25, z1 - 0.25) if nbar else ():
                 box(x0, x1, 0.02, 0.05, zb - 0.015, zb + 0.015, mats['iron'])
             box(x0 - 0.14, x0, 0, 0.04, z0, z1, mats['trim'])
             box(x1, x1 + 0.14, 0, 0.04, z0, z1, mats['trim'])
             box(x0 - 0.2, x1 + 0.2, 0, 0.12, z0 - 0.08, z0, mats['trim'])
         if kind == 'win':
-            if not closed:  # mullion and transom
+            if not closed and not (GAME and z0 > gb + 9):  # mullion and transom
                 mid = (x0 + x1) / 2
                 box(mid - 0.03, mid + 0.03, -d, -d + 0.05, z0, z1, mats['frame'])
-                box(x0, x1, -d, -d + 0.05, z1 - 0.55, z1 - 0.49, mats['frame'])
+                if not GAME:
+                    box(x0, x1, -d, -d + 0.05, z1 - 0.55, z1 - 0.49, mats['frame'])
             t = 0.14  # travertine surround, sill and cornice over the window
             framed = obs is None or bool(obs.get('surrounds'))
             if framed:
@@ -757,6 +800,12 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
             elif onto or (obs is None and first and rng.random() < style['balcony']):  # iron balcony
                 bz = z0 - 0.1 if not onto else z0
                 box(x0 - 0.55, x1 + 0.55, 0, 0.85, bz - 0.2, bz, mats['trim'])
+                if GAME:  # the railing as three see-through quads under a handrail
+                    rect(x0 - 0.55, x1 + 0.55, bz + 0.96, bz + 1.02, 0.79, mats['iron'])
+                    rect(x0 - 0.55, x1 + 0.55, bz, bz + 1.0, 0.78, mats['grille'])
+                    for xb in (x0 - 0.53, x1 + 0.53):
+                        mesh.quad([P(xb, 0, bz), P(xb, 0.78, bz), P(xb, 0.78, bz + 1.0), P(xb, 0, bz + 1.0)], mats['grille'])
+                    continue
                 for k in range(int((x1 - x0 + 1.1) / 0.14) + 1):
                     xb = x0 - 0.5 + k * 0.14
                     box(xb - 0.012, xb + 0.012, 0.76, 0.79, bz, bz + 1.0, mats['iron'])
@@ -792,13 +841,17 @@ def facade(mesh, mats, A, B, gb, top, rng, style, near_course, upper_only=False,
         box(0, L, 0, 0.1, top - 0.12, top, mats['trim'])
         return
     eaves = obs is not None and obs.get('roof') == 'tile_eaves'
-    if not eaves or obs is None:
+    if GAME and (not eaves or obs is None):  # two steps, without the faces only a bird sees
+        for ln, za, zb in ((0.3, top - 0.45, top - 0.18), (0.62, top - 0.18, top)):
+            rect(0, L, za, zb, ln, mats['trim'])
+            mesh.quad([P(0, ln, za), P(L, ln, za), P(L, 0, za), P(0, 0, za)], mats['trim'])
+    elif not eaves or obs is None:
         box(0, L, 0, 0.18, top - 0.45, top - 0.25, mats['trim'])
         box(0, L, 0, 0.42, top - 0.25, top - 0.1, mats['trim'])
         box(0, L, 0, 0.62, top - 0.1, top, mats['trim'])
     if eaves or (near_course and not style.get('stone', False) and style.get('eave', False)):  # timber eaves
         box(-0.4, L + 0.4, 0, 0.95, top, top + 0.12, mats['door'])
-        for lu in np.arange(0.3, L, 0.65):
+        for lu in np.arange(0.3, L, 0.65) if not GAME else ():  # rafter ends
             box(lu - 0.05, lu + 0.05, 0.55, 0.9, top - 0.14, top, mats['door'])
 
 
@@ -834,7 +887,12 @@ def main():
                     help='build each surveyed wall as recorded in modeling/survey.json instead of at random')
     ap.add_argument('--warehouse', action='store_true',
                     help='stand the 3D Warehouse models of tools/blender/warehouse.py in place of the generated landmarks')
+    ap.add_argument('--game', action='store_true',
+                    help='build the city the game loads: light facades, no ground, lanes, gate or bridges of its own')
+    ap.add_argument('--export', default='', help='with --game: write the city to this file (see export.py) instead of rendering')
     a = ap.parse_args()
+    global GAME
+    GAME = LM.GAME = a.game
     out = os.path.join(OUT, a.name)
     os.makedirs(os.path.join(out, 'render'), exist_ok=True)
     t0 = time.time()
@@ -893,6 +951,14 @@ def main():
         road = float((NY[i] * w).sum() / w.sum())
         t = min(max((float(d[i].min()) - 20.0) / 40.0, 0.0), 1.0)
         return road if t == 0 else road * (1 - t) + dem(x, y) * t
+
+    # what the game adds to its road (src/simulation/track.js): paved run-off inside four corners
+    # (from, to, side, metres) and the pit lane; --game keeps walls and lamp posts off them
+    RUNOFF = [(272, 307, -1, 2.4), (1166, 1184, -1, 2.0), (1835, 1869, 1, 3.2), (2332, 2350, -1, 1.4)]
+    PIT = np.array([[x, -z] for x, z, _ in json.load(open(os.path.join(ROOT, 'public', 'geo', 'track.json')))['pit']])
+
+    def runoff(s_, side):
+        return next((e_ for a_, b_, d_, e_ in RUNOFF if GAME and d_ == side and a_ - 8 < s_ < b_ + 8), 0.0)
 
     def course_dist(x, y):
         d = np.hypot(NX[:, 0] - x, NX[:, 1] - y)
@@ -995,6 +1061,15 @@ def main():
             if abs(float(u_ @ v_)) > 0.9 and d_ < bd_:
                 best_, bd_ = rec, d_
         return best_
+    def in_sight(A_, B_, reach=70.0):
+        """Whether the front of the wall A-B can be seen from the course."""
+        mid_ = (A_ + B_) / 2
+        u_ = (B_ - A_) / max(float(np.linalg.norm(B_ - A_)), 1e-6)
+        d_ = NX - mid_
+        ok = np.hypot(d_[:, 0], d_[:, 1]) < reach
+        return bool(np.any(d_[ok] @ np.array([u_[1], -u_[0]]) > 1.0))
+
+    exported = []  # the OSM buildings this scene stands for, which the game then leaves out
     for bi, (height, kind, poly, nm) in enumerate(osm['buildings']):
         if bi in replaced:
             continue
@@ -1007,8 +1082,9 @@ def main():
         if dmin > a.context:
             continue
         area = 0.5 * np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1])
-        if abs(area) < 6:
+        if abs(area) < 6 or (GAME and nm == 'Torre campanaria'):  # the game has its own campanile of Sant'Agostino
             continue
+        exported.append(bi)
         if area < 0:
             P = P[::-1]
         g = [ground(x, y) for x, y in P]
@@ -1057,11 +1133,16 @@ def main():
             mats = dict(wall=slot(wallmat), base=slot(M['rough'] if historic and not church else M['stone']), trim=slot(M['trim']), glass=slot(M['glass']),
                         shop=slot(M['shop']), frame=slot(M['frame']), shutter=slot(r.choice(M['shutter'])),
                         door=slot(M['wood']), serranda=slot(M['serranda']), iron=slot(M['iron']), lamp=slot(M['lamp']), pipe=slot(M['pipe']),
+                        grille=slot(M['grille']),
                         stone=slot(M['stone']), roof_slot=slot(M['roof']), water=slot(M['water']))
             if lead:
                 if lead.get('shutter_color'):
                     mats['shutter'] = slot(tinted('shutter', lead['shutter_color']))
                 mats['base'] = slot(plinth(lead) if style['stone_base'] else wallmat)
+            if GAME and role in ('baptistery', 'tower', 'belfry'):
+                for e in range(len(P)):
+                    A, B = P[e], P[(e + 1) % len(P)]
+                    near.quad([(A[0], A[1], gb - FOOT), (B[0], B[1], gb - FOOT), (B[0], B[1], gb), (A[0], A[1], gb)], mats['base'])
             if role == 'baptistery':
                 LM.baptistery(near, P, gb, max(height, 12.0), mats)
                 nb_full += 1
@@ -1090,6 +1171,15 @@ def main():
                 A, B = P[e], P[(e + 1) % len(P)]
                 mid = (A + B) / 2
                 nc = course_dist(*mid) < 9 and np.linalg.norm(B - A) > 4
+                lite = GAME and min(course_dist(*A), course_dist(*B), course_dist(*mid)) > 22
+                if GAME:
+                    def footing(z_):  # under the pieces that do not go through facade()
+                        near.quad([(A[0], A[1], gb - FOOT), (B[0], B[1], gb - FOOT), (B[0], B[1], z_), (A[0], A[1], z_)], mats['base'])
+                    if e == front:
+                        footing(ground(*mid) - 0.3)
+                    elif not in_sight(A, B):  # nobody sees this wall from a car
+                        facade(near, mats, A, B, gb, top, r, dict(style, kind='blank'), False)
+                        continue
                 if e == front and role in ('romanesque', 'gate'):
                     LM.romanesque_front(near, A, B, ground(*mid) - 0.3, top, mats)
                     continue
@@ -1102,6 +1192,8 @@ def main():
                     continue
                 if role == 'arcade' and course_dist(*mid) < 25 and np.linalg.norm(B - A) > 8:
                     gl = ground(*mid) - 0.3
+                    if GAME:
+                        footing(gl)
                     LM.arcade_ground_floor(LM.Frame(near, A, B), gl, 7.6, mats, bay=6.2, depth=4.5)
                     facade(near, mats, A, B, gl + 7.6, top, r, style, False, upper_only=True)
                     continue
@@ -1113,6 +1205,8 @@ def main():
                                       shop_fraction=lead.get('shop_fraction') if nc else 0)
                     if own and own.get('ground') == 'arcade' and np.linalg.norm(B - A) > 8:
                         gl = ground(*mid) - 0.3
+                        if GAME:
+                            footing(gl)
                         LM.arcade_ground_floor(LM.Frame(near, A, B), gl, storey(own)[0], mats, bay=4.2, depth=3.5)
                         facade(near, dict(mats, wall=slot(wall_material(own))), A, B, gl + storey(own)[0], top, r, style, False,
                                upper_only=True, obs=own)
@@ -1124,9 +1218,9 @@ def main():
                         if own.get('shutter_color'):
                             mats_w['shutter'] = slot(tinted('shutter', own['shutter_color']))
                         style_w = dict(style, stone_base=dressed, stone=own.get('material') in ('travertine_ashlar', 'rubble_stone'))
-                        facade(near, mats_w, A, B, ground(*mid) - 0.6 if nc else gb, top, r, style_w, nc, historic=historic, obs=own)
+                        facade(near, mats_w, A, B, ground(*mid) - 0.6 if nc else gb, top, r, style_w, nc, historic=historic, obs=own, lite=lite)
                         continue
-                facade(near, mats, A, B, ground(*mid) - 0.6 if nc else gb, top, r, style, nc, historic=historic, obs=obs)
+                facade(near, mats, A, B, ground(*mid) - 0.6 if nc else gb, top, r, style, nc, historic=historic, obs=obs, lite=lite)
             nb_full += 1
             if lead and lead.get('roof') == 'flat':
                 near.quad([(x, y, top - 0.15) for x, y in P], slot(M['flat']))
@@ -1137,7 +1231,8 @@ def main():
             m = slot(wallmat)
             for e in range(len(P)):
                 A, B = P[e], P[(e + 1) % len(P)]
-                far.quad([(A[0], A[1], gb), (B[0], B[1], gb), (B[0], B[1], top), (A[0], A[1], top)], m)
+                foot = FOOT if GAME else 0.0
+                far.quad([(A[0], A[1], gb - foot), (B[0], B[1], gb - foot), (B[0], B[1], top), (A[0], A[1], top)], m)
             nb_simple += 1
         hip_roof(add_roof, P, top, rise=1.8 if not church else 3.0)
     # fountains: amenity=fountain outlines from the bundled OSM extract
@@ -1161,13 +1256,13 @@ def main():
         nfount += 1
     print(f'{nfount} fountains')
     k_ = int(np.argmin(np.abs(NS - 1147.4)))  # Porta Tufilla, where src/render/landmarks.js puts it
-    if cam_dist(*NX[k_]) < a.context:
+    if cam_dist(*NX[k_]) < a.context and not GAME:  # the game keeps its own gate and bridges, fitted to its road
         j_ = min(k_ + 2, len(NX) - 1)
         LM.porta_tufilla(near, NX[k_], NX[j_] - NX[k_ - 2], float(NY[k_]) - 0.1, fmats | dict(trim=slot(M['trim']), roof_slot=slot(M['roof'])))
     nbr = 0
     for w_ in oroot.iter('way'):
         tags = {t.get('k'): t.get('v') for t in w_.findall('tag')}
-        if tags.get('man_made') != 'bridge' or tags.get('name') in modelled_bridges:
+        if tags.get('man_made') != 'bridge' or tags.get('name') in modelled_bridges or GAME:
             continue
         Q = np.array([((onodes[nd.get('ref')][1] - 13.581379) * 81680, -(42.853849 - onodes[nd.get('ref')][0]) * 111100)
                       for nd in w_.findall('nd') if nd.get('ref') in onodes])
@@ -1399,9 +1494,12 @@ def main():
         nx, ny = dy / l, -dx / l  # to the right of the direction of travel
         for side in (-1, 1):
             obs = seen(float(NS[i]), side)
-            off = n['w'] + 0.6 + (1.4 if obs and obs.get('pavement') else 0.0)
+            off = n['w'] + 0.6 + (1.4 if obs and obs.get('pavement') else 0.0) + runoff(float(NS[i]), side)
             ex, ey = NX[i, 0] + nx * off * side, NX[i, 1] + ny * off * side
             clear = float(np.min(np.hypot(bpts[:, 0] - ex, bpts[:, 1] - ey)))
+            if GAME and side == -1 and 860 < NS[i] < 1180:  # the game's own raised riverside street
+                runs[side].append((ex, ey, float(NY[i]), None, 0.0, 0, nx * side, ny * side))
+                continue
             mi = 0
             if obs is None:
                 dh = dem(ex + nx * 6 * side, ey + ny * 6 * side) - float(NY[i])
@@ -1440,6 +1538,7 @@ def main():
         """How far the held-up ground may reach back from (x, y) without covering another stretch of the course."""
         return next((d_ for d_ in (12.0, 8.0, 4.0) if course_dist(x + ux * d_, y + uy * d_) > 7.0), 0.0)
 
+    foot = 3.0 if GAME else 0.3
     for side, run in runs.items():
         for (x0, y0, z0, k0, h0, m0, ax, ay), (x1, y1, z1, k1, h1, m1, bx, by) in zip(run, run[1:]):
             if k0 is None or k0 != k1 or math.hypot(x1 - x0, y1 - y0) > 8:
@@ -1447,7 +1546,7 @@ def main():
             if k0 == 'bank':  # an earth slope up to the higher ground, and that ground behind it
                 w0, w1 = max(1.5, h0 * 0.9), max(1.5, h1 * 0.9)
                 p0, p1 = (x0 + ax * w0, y0 + ay * w0, z0 + h0), (x1 + bx * w1, y1 + by * w1, z1 + h1)
-                wallm.quad([(x0, y0, z0 - 0.3), (x1, y1, z1 - 0.3), p1, p0], 3)
+                wallm.quad([(x0, y0, z0 - foot), (x1, y1, z1 - foot), p1, p0], 3)
                 d0, d1 = behind(p0[0], p0[1], ax, ay), behind(p1[0], p1[1], bx, by)
                 if d0 and d1:
                     wallm.quad([p0, p1, (p1[0] + bx * d1, p1[1] + by * d1, p1[2]), (p0[0] + ax * d0, p0[1] + ay * d0, p0[2])], 3)
@@ -1461,7 +1560,7 @@ def main():
                             (x0 + ux / ul * 0.07, y0 + uy / ul * 0.07, z0 + 1.05), (x0, y0, z0 + 1.05)], 4)
                 continue
             ta, tb = (z0 + h0, z1 + h1) if k0 == "wall" else (z0 + 1.0, z1 + 1.0)
-            wallm.quad([(x0, y0, z0 - 0.3), (x1, y1, z1 - 0.3), (x1, y1, tb), (x0, y0, ta)], m0)
+            wallm.quad([(x0, y0, z0 - foot), (x1, y1, z1 - foot), (x1, y1, tb), (x0, y0, ta)], m0)
             wallm.quad([(x0, y0, ta), (x1, y1, tb), (x1 + bx * 0.45, y1 + by * 0.45, tb), (x0 + ax * 0.45, y0 + ay * 0.45, ta)], m0)
             d0, d1 = behind(x0, y0, ax, ay), behind(x1, y1, bx, by)
             if k0 == 'wall' and roadside and d0 and d1:  # the ground it holds up, behind the coping
@@ -1491,8 +1590,10 @@ def main():
         l = math.hypot(dx, dy) or 1
         nx, ny = dy / l, -dx / l
         for side in (-1, 1):
-            off = nodes[i]['w'] + 1.4
+            off = nodes[i]['w'] + 1.4 + runoff(float(NS[i]), side)
             c = (NX[i, 0] + nx * off * side, NX[i, 1] + ny * off * side)
+            if GAME and (course_dist(*c) < 1.0 or np.hypot(PIT[:, 0] - c[0], PIT[:, 1] - c[1]).min() < 6.5):
+                continue  # it would stand on another stretch of the course or on the pit lane
             z = ground(*c)
             cyl(lm, c, 0.07, z, z + 6.2, 0)
             hx, hy = c[0] - nx * side * 1.1, c[1] - ny * side * 1.1
@@ -1529,6 +1630,7 @@ def main():
                 continue
             placed.append(q)
         tree_pts += placed
+    n_osm = len(tree_pts)  # the game plants these itself; what follows comes from the surveys
     # surveyed walls hidden by greenery: a row of trees between the wall and where it was photographed from
     boxes = [(np.array([[x, -z] for x, z in b[2]]),) for b in osm['buildings']]
     for A_, B_, E_, hidden in green:
@@ -1551,6 +1653,7 @@ def main():
     # along the road edges the roadside survey found planted
     tree_pts += [q for q in edge_trees if not any(P_[:, 0].min() < q[0] < P_[:, 0].max() and P_[:, 1].min() < q[1] < P_[:, 1].max()
                                                   and inside(q, P_.tolist()) for P_, in boxes)]
+    surveyed_trees = set(tree_pts[n_osm:])
     tree_pts = [t for t in tree_pts if cam_dist(*t) < a.context and course_dist(*t) > 1.5]
     variants = []
     for vi in range(8):
@@ -1588,6 +1691,24 @@ def main():
         ob.scale = (s_, s_, s_ * rng.uniform(0.9, 1.15))
         tcoll.objects.link(ob)
     print(f'{len(tree_pts)} trees; scene built in {time.time() - t0:.0f}s')
+
+    if a.export:
+        import export as EX
+        keep = [o for o in coll.all_objects if o.type == 'MESH' and o.name in ('buildings', 'context', 'roofs', 'retaining walls', 'lamps')]
+        placed = [k for k in monuments if bpy.data.objects.get('wh_' + k)]
+        for k in placed:
+            keep += WH.for_game(k, bpy, slots.index(M['stone']) if M['stone'] in slots else 0, slots, FOOT, coll, Mesh)
+        palette = {f'plaster{i}': c for i, c in enumerate(PLASTER)} | {f'shutter{i}': c for i, c in enumerate(SHUTTER)}
+        info = EX.write(os.path.join(ROOT, a.export), keep, palette, buildings=sorted(set(exported) | replaced),
+                        trees=[(x, -y, ground(x, y) - 0.1 + tree_lift.get((x, y), 0.0)) for x, y in tree_pts if (x, y) in surveyed_trees],
+                        omit=[WH.MODELS[k]['game_omit'] for k in placed if 'game_omit' in WH.MODELS[k]],
+                        credits=[WH.credit(k) for k in placed])
+        print(f"{a.export}: {info['bytes'] / 1e6:.2f} MB, {info['triangles']} triangles ({info['parallelograms']} parallelograms), "
+              f"{info['groups']} groups, {info['materials']} materials, {info['images']} photos ({info['image_bytes'] / 1e3:.0f} kB), "
+              f"{len(exported)} buildings, {len(surveyed_trees)} trees")
+        for name, c in info['objects'].items():
+            print(f"  {name}: {sum(c.values())} triangles", dict(sorted(c.items(), key=lambda kv: -kv[1])))
+        return
 
     # light: physical sky plus a sun lamp
     az, el = (float(v) for v in a.sun.split(','))

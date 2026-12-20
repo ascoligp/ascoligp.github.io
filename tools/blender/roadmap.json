@@ -51,19 +51,23 @@
   ],
   "export": [
     {
-      "title": "Decidere cosa può entrare nel gioco (licenza Street View)",
-      "done": false
+      "title": "Deciso: nel gioco entra anche la geometria del rilievo, mai le foto",
+      "done": true
     },
     {
       "title": "Esportare gli edifici in un formato per Three.js",
-      "done": false
+      "done": true
     },
     {
       "title": "Caricare i modelli nel gioco al posto di quelli procedurali",
-      "done": false
+      "done": true
     },
     {
       "title": "Crediti dei modelli 3D Warehouse nel gioco",
+      "done": true
+    },
+    {
+      "title": "Prova su telefono: fluidità con la città modellata",
       "done": false
     }
   ]

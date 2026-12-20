@@ -7,7 +7,7 @@ await mkdir("dist");
 // Only ship runtime resources. Research exports must stay outside the web root.
 for (const path of [
   "index.html", "style.css", "assets/grid.png", "assets/fonts", "vendor",
-  "geo/credits.txt", "geo/land.json", "geo/osm.json", "geo/track.json", "geo/satellite.jpg",
+  "geo/credits.txt", "geo/city.bin", "geo/land.json", "geo/osm.json", "geo/track.json", "geo/satellite.jpg",
 ]) {
   await cp("public/" + path, "dist/" + path, { recursive: true });
 }

@@ -1,14 +1,23 @@
 # Street View references and facade projection
 
-Local modeling tools. Nothing they produce is part of the game build.
+Local modeling tools. Of what they produce, only `public/geo/city.bin` is part of the
+game build (see [The city in the game](#the-city-in-the-game)).
 
 ## Licence boundary
 
 Google Maps Platform terms do not allow redistributing Street View images or shipping
-content derived from them. Both tools therefore read and write only under the ignored
-`modeling/` folder. Never copy their output into `public/` or `dist/`. Textures for the
-published game need imagery we may redistribute, such as our own photos or video of the
-circuit, or openly licensed street-level imagery with its attribution.
+content derived from them. The tools therefore read and write only under the ignored
+`modeling/` folder. Never copy the photos, crops of them or textures made from them into
+`public/` or `dist/`. Textures for the published game need imagery we may redistribute,
+such as our own photos or video of the circuit, or openly licensed street-level imagery
+with its attribution.
+
+The owner of the project has decided to ship one thing that derives from the survey:
+the geometry of `public/geo/city.bin`, where each wall has the storeys, openings,
+materials and colours somebody read off its photo. That is a decision about the terms
+above taken with the risk in view, not a reading of them that makes it safe. The file
+holds no pixel of a Street View image; `public/geo/credits.txt` says how the walls
+were surveyed.
 
 ## Fetching references
 
@@ -232,6 +241,49 @@ as they are, so those switchbacks are flatter than the real ones.
 .venv/bin/python tools/blender/city.py --samples 20 --name survey --warehouse --survey   # the whole lap, 21 minutes
 ```
 
+## The city in the game
+
+`city.py --game --export` builds the same lap for the browser and writes it with
+`tools/blender/export.py` as `public/geo/city.bin`, which `src/render/model.js` loads in
+place of the extruded OSM outlines:
+
+```sh
+.venv/bin/python tools/blender/city.py --game --survey --warehouse --name game --export public/geo/city.bin   # 90 s
+npm test
+```
+
+The Blender scene of the renders has 3.3 million triangles in its buildings; the game
+gets about 350,000 in a 1.2 MB file. `--game` therefore:
+
+- details only the walls whose front can be seen from the course within 70 m, and
+  leaves the others blank;
+- cuts openings into the walls within 22 m of the course and paints them on the walls
+  further away;
+- draws mouldings up to 20 cm deep as their front face, railings and window grilles as
+  one see-through quad, and leaves out sill faces, transoms and rafter ends;
+- carries every wall 8 m below its ground line, because the game's terrain lies about a
+  metre under its road, and stands the 3D Warehouse buildings on a plinth;
+- collapses each 3D Warehouse model to 9,000 triangles (Ponte Maggiore loses its
+  railing, 143,000 triangles of bars) and keeps the eight photos that cover most of it,
+  at 128 or 256 pixels; the other materials become their mean colour;
+- builds no ground, lane, river, gate or generated bridge: the game keeps its own
+  terrain, road, Porta Tufilla, Ponte Nuovo, the old bridge, the raised Lungotronto
+  and the campanile of Sant'Agostino, all fitted to its road. Only Ponte Maggiore is
+  replaced by its model;
+- keeps road-edge walls and lamp posts off the game's run-off areas and pit lane.
+
+The file lists the rows of `public/geo/osm.json` it stands for (the game skips those
+outlines and still extrudes the rest of the town), the trees the surveys add, and the
+credits of the models, which `test/assets.mjs` checks against
+`public/geo/credits.txt`. The header of `export.py` describes the format: faces as a
+corner and two edges in centimetres, in gzipped columns. Each Blender material maps to
+one of the game's textures and a tint (`TABLE` in `export.py`); the game shades each
+face from its normal, since its materials are unlit.
+
+Still to do in the game: no collision with the modelled walls beyond the game's own
+barriers, no night or wet variants of the photos, and the Canvas fallback of
+`src/render/software.js` still draws the outlines.
+
 `tools/blender/progress.py` counts photos, records, placed landmarks and rendered views
 against the plan, adds the checklist in `tools/blender/roadmap.json` and prints how far
 the model is; it also writes `modeling/progress.json`.
@@ -285,4 +337,4 @@ on an 8 m grid, without painted markings.
 Remaining gaps: slopes and retaining walls along the climbing streets (the DEM grid is
 62.5 m), the sea horses on the fountains, flags and the rustication and window
 rhythm of the Arengo; the Duomo's side elevations and dome; trees are blobs; there are
-no parked cars, awnings, signs or people. Nothing is exported to the game yet.
+no parked cars, awnings, signs or people.

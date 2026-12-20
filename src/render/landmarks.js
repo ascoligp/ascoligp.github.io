@@ -121,7 +121,8 @@
     }
   }
 
-  function bridges(B, tr, land) {
+  // omit: bridges the modelled city brings itself (model.js).
+  function bridges(B, tr, land, omit = []) {
     // Ponte Nuovo has a fourth, smaller opening over Via Porta Tufilla.
     const { deck, radius, spring, bankRise } = tr.tufilla;
     const crossing = tr.at(tr.tufilla.crossing);
@@ -135,13 +136,16 @@
     bridge(B, old, 0, 82, 5.3, 0.2,
       [[14, 10, -11.6], [41, 13.5, -14.9], [68, 10, -11.6]]);
     const maggiore = { x: 300, z: -18, y: 141, dx: -0.052, dz: -0.999 };
-    bridge(B, maggiore, 0, 96, 14, 0.3,
-      [[16, 12, -14], [48, 14, -16], [80, 12, -14]]);
+    const ownMaggiore = !omit.includes("maggiore");
+    if (ownMaggiore)
+      bridge(B, maggiore, 0, 96, 14, 0.3,
+        [[16, 12, -14], [48, 14, -16], [80, 12, -14]]);
 
     // Tie the far abutments into the streets on the opposite banks.
     for (const [p, end, width, height, distance] of [
       [modern, 90, 13, deckHeight, 42], [old, 82, 5.3, 0.57, 8], [maggiore, 96, 14, 0.67, 16],
     ]) {
+      if (p === maggiore && !ownMaggiore) continue;
       const a = adj(p, end, height), b = adj(a, distance);
       b.y = land.streetLevel(b.x, b.z);
       const edge = width / 2;

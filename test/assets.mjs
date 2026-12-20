@@ -21,6 +21,20 @@ assert(city.buildings.length > 1000);
 assert(!city.buildings.some(([, kind]) => kind === "grandstand"));
 const land = json(geo + "land.json");
 assert(land.x.length * land.z.length === land.h.length && land.h.every(Number.isFinite));
+// The modelled city: a gzip file whose header names what it replaces and whom to credit.
+const { gunzipSync } = await import("node:zlib");
+const packed = gunzipSync(read(geo + "city.bin"));
+assert.equal(packed.toString("latin1", 0, 4), "AGPC");
+const modelled = JSON.parse(packed.toString("utf8", 12, 12 + packed.readUInt32LE(8)));
+assert(modelled.faces > 50000 && new Set(modelled.buildings).size === modelled.buildings.length);
+assert.equal(packed.length, 12 + packed.readUInt32LE(8) + modelled.faces * 18 + modelled.mapped * 12 +
+  modelled.images.reduce((a, b) => a + b, 0));
+assert(read(geo + "city.bin").length < 2e6, "City file too large for the page");
+const credits = read(geo + "credits.txt", "utf8");
+for (const line of modelled.credits) {
+  const [title, author, link] = line.split(" · ");
+  assert(credits.includes(title + " · " + author) && credits.includes(link), "Missing credit: " + line);
+}
 const page = read("public/index.html", "utf8");
 const info = read("src/ui/game.js", "utf8");
 assert(info.includes("ITASVE") && info.includes("https://creativecommons.org/licenses/by-sa/4.0/"));

@@ -41,3 +41,38 @@ Circa 8,2 km di lato. Coordinate WGS84.
 Da 13,526° E a 13,626° E e da 42,817° N a 42,891° N.
 About 8.2 km per side in WGS84. From 13.526° E to 13.626° E and
 42.817° N to 42.891° N.
+
+CITTÀ MODELLATA  /  MODELLED CITY
+File geo/city.bin. Gli edifici lungo il percorso partono dalle sagome di
+OpenStreetMap. Piani, aperture, materiali e colori di ogni muro vengono da
+un rilievo a vista delle vie su immagini a livello strada; nessuna
+fotografia delle vie è inclusa nel gioco. Bordi strada, muri di sostegno e
+scarpate vengono dallo stesso rilievo.
+
+File geo/city.bin. Buildings along the lap start from OpenStreetMap
+outlines. Storeys, openings, materials and colours of each wall come from
+a visual survey of the streets on street-level imagery; no photograph of
+the streets is included in the game. Road edges, retaining walls and banks
+come from the same survey.
+
+MONUMENTI  /  LANDMARKS
+Modelli di SketchUp 3D Warehouse, ridotti, ritagliati e adattati al
+circuito, con le loro texture a bassa risoluzione. General Model License.
+SketchUp 3D Warehouse models, reduced, trimmed and fitted to the circuit,
+with their textures at low resolution. General Model License.
+https://3dwarehouse.sketchup.com/tos/
+
+Cattedrale di Sant'Emidio · Giorgio S.
+https://3dwarehouse.sketchup.com/model/3b466578a50fc23272e0b7454ab6c5cd
+Battistero di San Giovanni · Giorgio S.
+https://3dwarehouse.sketchup.com/model/1a6197d3dc8eaba3352d2d38ef4cd1f0
+Chiesa San Vincenzo Anastasio · Giorgio S.
+https://3dwarehouse.sketchup.com/model/uda36d717-b004-44da-9234-a1b2dffdfc55
+Tribunale Ascoli Piceno · guido C.
+https://3dwarehouse.sketchup.com/model/ea9a08828c7421a11fbc774c7df5eb65
+Ascoli Piceno - Ponte Maggiore · Marco Scoccia
+https://3dwarehouse.sketchup.com/model/c8a9c87343b43370bccbcd66aa7a991
+Ascoli Piceno - Palazzo dei Capitani · Marco Scoccia
+https://3dwarehouse.sketchup.com/model/58e5adc77bd3da122035e4a992adc6c9
+Ascoli Piceno - Caffè storico Meletti · Marco Scoccia
+https://3dwarehouse.sketchup.com/model/6ab30f7999920b62035e4a992adc6c9
