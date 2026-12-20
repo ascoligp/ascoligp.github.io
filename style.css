@@ -101,8 +101,19 @@ button:active {
   overflow: hidden;
 }
 #menu {
-  background: #10141a url(assets/grid.png) 55% center/cover no-repeat;
+  background: #10141a url(assets/grid.png) center 22% / max(102%, 140vh) auto no-repeat;
   isolation: isolate;
+}
+#menu::after {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  right: 1.5%;
+  bottom: max(14.5%, calc(112px - 2vh));
+  width: min(60vw, 95vh);
+  aspect-ratio: 2;
+  background: url(assets/car-27.png) center / contain no-repeat;
+  filter: drop-shadow(0 8px 7px #08080c73);
 }
 #menu:before {
   content: "";
@@ -804,8 +815,8 @@ progress::-webkit-progress-value {
   #trace {
     width: 74px;
   }
-  #menu {
-    background-position: 58% center;
+  #menu::after {
+    right: 0;
   }
   .subtitle {
     font-size: 20px;
@@ -869,15 +880,21 @@ progress::-webkit-progress-value {
     --edge: 5.7vw;
   }
   #menu {
-    background-size: auto 78%;
-    background-position: 72% 34%;
+    background-size: auto 67%;
+    background-position: 46% 32%;
     background-color: #080c12;
+  }
+  #menu::after {
+    width: min(99vw, 55vh);
+    right: 50%;
+    transform: translateX(50%);
+    bottom: 42%;
   }
   #menu:before {
     background: linear-gradient(
       180deg,
       #070b12 0%,
-      #080d15cb 13%,
+      #080c12 10.6%,
       #0a0d1666 32%,
       #0a0d1400 45%,
       transparent 54%,
@@ -1227,6 +1244,7 @@ progress::-webkit-progress-value {
   #notice { top: 110px; }
 }
 @media (max-height: 570px) and (orientation: landscape) {
+  #menu::after { bottom: 18%; }
   #setup { margin-top: 2vh; font-size: 13px; }
   #setup button { min-height: 34px; padding: 0 7px; gap: 5px; }
   #hero .primary { margin-top: 2vh; }
