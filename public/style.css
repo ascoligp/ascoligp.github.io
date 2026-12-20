@@ -1379,8 +1379,9 @@ progress::-webkit-progress-value {
 .team-row strong { margin-right: auto; }
 .team-row button { min-width: 46px; }
 #hero .primary { margin-top: clamp(12px, 2vh, 25px); }
-#tyres { font: 700 1.1em/1 Race; letter-spacing: 0.08em; text-transform: uppercase; color: #82edc5; }
-#tyres.worn { color: #ffba44; }
+#tyres, #damage { font: 700 1.1em/1 Race; letter-spacing: 0.08em; text-transform: uppercase; color: #82edc5; }
+#tyres.worn, #damage.worn { color: #ffba44; }
+#damage { white-space: nowrap; }
 .pit-call {
   background: #101725ec;
   border: 2px solid #fff9;

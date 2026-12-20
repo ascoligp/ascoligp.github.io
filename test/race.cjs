@@ -218,3 +218,40 @@ assert.equal(behind(2460, 60, 3, 135).player.v, alone);
 const grip = (s, lat) => { const session = behind(s, 40, lat, 1); return session.grip(session.player); };
 assert(grip(818, 0) < grip(818) && grip(818, 0) > 0.9 * grip(818));
 assert.equal(grip(2600, 0), grip(2600));
+// Damage: a wall leaves none when off or outside a race, and more at each level.
+const crash = (cfg) => {
+  const session = new AP.Session(tr, { assist: 2, laps: 3, ...cfg });
+  for (const r of session.rivals) r.s = 1200;
+  Object.assign(session.player, { s: 281, v: 42, lat: 0 });
+  for (let i = 0; i < 300 && !session.hit; i++) session.step(1 / 90, { go: true });
+  assert(session.hit);
+  return session.player.damage;
+};
+assert.equal(crash({ mode: 0, damage: 3 }), 0);
+const hurt = [0, 1, 2, 3].map((damage) => crash({ mode: 1, damage }));
+assert(hurt[0] === 0 && hurt[1] > 0 && hurt[1] < hurt[2] && hurt[2] < hurt[3]);
+// A damaged car loses more speed coasting (drag) and less under braking (grip).
+const straight = (damage, key) => {
+  const session = new AP.Session(tr, { mode: 1, assist: 2, laps: 3, damage: 3 });
+  for (const r of session.rivals) r.s = 1200;
+  Object.assign(session.player, { s: 2470, v: 60, lat: 0, damage });
+  for (let i = 0; i < 90; i++) session.step(1 / 90, key);
+  return session.player.v;
+};
+assert(straight(0.6, {}) < straight(0, {}) - 1);
+assert(straight(0.6, { stop: true }) > straight(0, { stop: true }) + 1);
+// The pit stop repairs the car and takes longer than for an intact one.
+const service = (damage) => {
+  const session = new AP.Session(tr, { mode: 1, assist: 0, laps: 3, damage: 3 });
+  for (const r of session.rivals) r.s = 1200;
+  Object.assign(session.player, { s: tr.entry - 30, v: 20, lat: 0, damage });
+  session.pitRequest = true;
+  let stopped = 0;
+  for (let i = 0; i < 9000 && !session.player.served; i++) {
+    session.step(1 / 90, { go: true });
+    if (session.pitTime > 0) stopped++;
+  }
+  assert(session.player.served && session.player.damage === 0);
+  return stopped;
+};
+assert(service(0.5) > service(0) + 90);

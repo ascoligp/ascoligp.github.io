@@ -27,7 +27,7 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false }, get("game", {})),
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0 }, get("game", {})),
     records = get("times-piazza", []);
   cfg.laps = AP.raceLaps(cfg.laps);
   const ghostKey = () => "ghost-piazza-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
@@ -79,6 +79,16 @@
       ],
     ],
   ];
+  const damageSetting = () => [
+    "damage",
+    txt("Danni", "Damage"),
+    [
+      ["pit", txt("Assenti", "Off"), txt("I contatti rallentano l’auto ma non la danneggiano.", "Contacts slow the car but do not damage it.")],
+      ["pit", txt("Lievi", "Light"), txt("Un urto forte toglie un terzo delle prestazioni.", "A hard hit costs a third of the performance.")],
+      ["pit", txt("Moderati", "Moderate"), txt("Un urto forte toglie due terzi delle prestazioni.", "A hard hit costs two thirds of the performance.")],
+      ["pit", txt("Reali", "Realistic"), txt("Un urto forte distrugge l’auto. Solo i box la riparano.", "A hard hit wrecks the car. Only the pits repair it.")],
+    ],
+  ];
   let settings = sessionSettings();
   let state = "menu",
     world = null,
@@ -113,7 +123,9 @@
       (cfg.mode ? '<button data-act="laps">' + cfg.laps + (cfg.laps === 1 ? txt(" giro", " lap") : txt(" giri", " laps")) +
         icon("down") + '</button>' +
         toggle("qualifying", txt("Qualifiche", "Qualifying"), txt("Qualifiche senza degrado", "Qualifying without wear")) +
-        toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("Durata di 5 giri", "Lasts 5 laps")) : "");
+        toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("Durata di 5 giri", "Lasts 5 laps")) +
+        '<button data-act="damage">' + txt("Danni: ", "Damage: ") + damageSetting()[2][cfg.damage][1].toLowerCase() +
+        icon("down") + '</button>' : "");
   }
   function tools() {
     setup();
@@ -181,8 +193,7 @@
       "</ol></details>"
     );
   }
-  function options(id) {
-    let [k, title, choices] = settings.find((a) => a[0] === id);
+  function options(id, [k, title, choices] = settings.find((a) => a[0] === id)) {
     show(
       title,
       choices
@@ -244,7 +255,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e i due pulsanti di sterzo. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and steering buttons. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e i due pulsanti di sterzo. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and steering buttons. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -601,6 +612,9 @@
       case "car":
         carPicker();
         break;
+      case "damage":
+        options(a, damageSetting());
+        break;
       case "laps":
         show(txt("Giri di gara", "Race laps"),
           '<div class="statline"><label for="lapsInput">' + txt("Giri (1–12)", "Laps (1–12)") +
@@ -880,6 +894,9 @@
     $("tyres").classList.toggle("worn", life <= 20);
     $("wear").hidden = !run.wear;
     $("tyreBar").firstElementChild.style.width = life + "%";
+    $("damage").hidden = !run.damage;
+    $("damage").textContent = txt("Danni ", "Damage ") + Math.round(p.damage * 100) + "%";
+    $("damage").classList.toggle("worn", p.damage > 0.5);
     $("street").textContent =
       p.pit >= 0 ? (p.pit < 96 ? "Via Dante Alighieri" : "Viale De Gasperi") : tr.street(p.s);
     $("sector").textContent =
