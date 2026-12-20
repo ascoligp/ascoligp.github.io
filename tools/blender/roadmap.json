@@ -17,20 +17,32 @@
       "done": true
     },
     {
-      "title": "Scarpate e sponde del fiume dal terreno",
-      "done": false
+      "title": "Bordi strada rilevati dalle foto: scarpate, muri di sostegno, parapetti",
+      "done": true
     },
     {
       "title": "Alberi davanti ai muri che il rilievo segnala nascosti",
       "done": true
     },
     {
-      "title": "Muri di cinta e ringhiere dei giardini",
-      "done": false
+      "title": "Muri di cinta dei giardini lungo la pista",
+      "done": true
     },
     {
       "title": "Render dell'intero circuito con il rilievo",
       "done": true
+    },
+    {
+      "title": "Tornanti sotto Porta Tufilla: quote della pista da rivedere",
+      "done": false
+    },
+    {
+      "title": "Controllo vista per vista del giro e correzioni",
+      "done": false
+    },
+    {
+      "title": "Arredo: auto in sosta, tende, insegne",
+      "done": false
     }
   ],
   "export": [

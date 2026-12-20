@@ -70,8 +70,10 @@ def report():
               f'{len(seen) - len(usable)} foto non leggibili (ponteggi, alberi, edifici davanti)'),
         phase('buildings', 'Edifici costruiti dal rilievo', len({building[k] for k in usable}), len(set(building.values())),
               'edifici', 10),
+        phase('roadside', 'Bordi strada letti dalle foto', sum(1 for r in load('roadside.json', default=[]) if r.get('usable')),
+              len((load('streetview', 'samples.json', default={}) or {}).get('points', [])), 'posizioni', 5),
         phase('review', 'Viste renderizzate accanto alle foto', len(checked), len(lap), 'viste', 10),
-        checklist('finishing', 'Rifiniture della città', 20),
+        checklist('finishing', 'Rifiniture della città', 15),
         checklist('export', 'Città nel gioco', 15),
     ]
     total = sum(p['weight'] for p in phases)

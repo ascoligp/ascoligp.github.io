@@ -1320,33 +1320,116 @@ def main():
         poly.material_index = int(PAVE[k_])
     coll.objects.link(bpy.data.objects.new('race lane', lane))
 
-    # retaining walls and parapets where the terrain beside the course rises or falls
+    # road edges: what the roadside survey saw every 50 m (modeling/roadside.json), and
+    # elsewhere retaining walls and parapets where the terrain beside the course rises or falls
     bpts = np.array([v for b_ in osm['buildings'] for v in b_[2]]) * np.array([1, -1])
     wallm = Mesh()
-    wslot = [M['rubble']]
+    wslot = [M['rubble'], M['stone'], M['brick'], M['grass'], M['iron'], M['trim'], M['rough']]
+    WALL_MAT = dict(rubble_stone=6, travertine_ashlar=1, brick=2, concrete=5, rock=6, earth=3)
+    roadside = []
+    rpath = os.path.join(ROOT, 'modeling', 'roadside.json')
+    if a.survey and os.path.exists(rpath):
+        roadside = [r_ for r_ in json.load(open(rpath)) if r_.get('usable')]
+    lap_len = float(NS[-1] + np.hypot(*(NX[0] - NX[-1])))
+    edge_trees, tree_lift = [], {}
+
+    def seen(s_, side):
+        """The surveyed edge on that side at lap distance s_, when a position is within 30 m."""
+        if not roadside:
+            return None
+        gap = lambda r_: min(abs(r_['lap_m'] - s_), lap_len - abs(r_['lap_m'] - s_))
+        r_ = min(roadside, key=gap)
+        return r_['left' if side == -1 else 'right'] if gap(r_) <= 30 else None
+
+    def other_leg(i, x, y, ux, uy):
+        """Road height of another stretch of the course within 24 m behind the edge (x, y), relative
+        to node i: between the legs of a hairpin the course itself says how high the ground stands."""
+        for d_ in np.arange(2.0, 24.1, 2.0):
+            dd = np.hypot(NX[:, 0] - (x + ux * d_), NX[:, 1] - (y + uy * d_))
+            k_ = int(np.argmin(dd))
+            apart = abs(float(NS[k_] - NS[i]))
+            if dd[k_] < NW[k_] + 1.0 and min(apart, lap_len - apart) > 40:
+                return float(NY[k_] - NY[i])
+        return None
+
     runs = {-1: [], 1: []}
+    since = {-1: 0.0, 1: 0.0}
     for i in idx[::2]:
         n = nodes[i]
         j = (i + 1) % len(nodes)
         dx, dy = NX[j] - NX[i - 1]
         l = math.hypot(dx, dy) or 1
-        nx, ny = dy / l, -dx / l
+        nx, ny = dy / l, -dx / l  # to the right of the direction of travel
         for side in (-1, 1):
-            ex, ey = NX[i, 0] + nx * (n['w'] + 0.6) * side, NX[i, 1] + ny * (n['w'] + 0.6) * side
-            dh = dem(ex + nx * 6 * side, ey + ny * 6 * side) - float(NY[i])
-            free = np.min(np.hypot(bpts[:, 0] - ex, bpts[:, 1] - ey)) > 8
-            kind = 'wall' if dh > 1.5 and free else 'parapet' if dh < -2.0 and free else None
-            runs[side].append((ex, ey, float(NY[i]), kind, min(dh, 7.0)))
+            obs = seen(float(NS[i]), side)
+            off = n['w'] + 0.6 + (1.4 if obs and obs.get('pavement') else 0.0)
+            ex, ey = NX[i, 0] + nx * off * side, NX[i, 1] + ny * off * side
+            clear = float(np.min(np.hypot(bpts[:, 0] - ex, bpts[:, 1] - ey)))
+            mi = 0
+            if obs is None:
+                dh = dem(ex + nx * 6 * side, ey + ny * 6 * side) - float(NY[i])
+                kind = 'wall' if dh > 1.5 and clear > 8 else 'parapet' if dh < -2.0 and clear > 8 else None
+                h = min(dh, 7.0)
+            else:
+                edge, h = obs['edge'], obs.get('height_m')
+                mi = WALL_MAT.get(obs.get('material'), 0)
+                if edge == 'retaining_wall' and clear > 6:
+                    kind, h = 'wall', min(max(h or 3.0, 1.0), 9.0)
+                elif edge == 'bank' and clear > 6:
+                    kind, h = 'bank', min(max(h or 4.0, 1.5), 10.0)
+                elif edge == 'garden_wall' and clear > 3:
+                    kind, h = 'wall', min(max(h or 1.8, 0.8), 3.5)
+                elif edge == 'drop' and clear > 4 and obs.get('barrier') != 'none':
+                    kind, h = ('parapet', 1.0) if obs.get('barrier') == 'stone_parapet' else ('rail', 1.05)
+                    mi = 1 if kind == 'parapet' and obs.get('material') in (None, 'travertine_ashlar') else mi
+                else:
+                    kind = None
+                rise = other_leg(i, ex, ey, nx * side, ny * side)
+                if rise is not None and kind in ('wall', 'bank') and edge != 'garden_wall':
+                    h = min(h, rise)  # no higher than the stretch of course it holds up
+                    kind = kind if h >= 0.8 else None
+                # trees and shrubs at or behind that edge: every 5 m where dense, every 14 m where sparse
+                since[side] += l  # every second node: this step is as long as the chord across it
+                every = {'dense': 5.0, 'sparse': 14.0}.get(obs.get('vegetation'))
+                if every and edge != 'buildings' and clear > 6 and since[side] >= every and rise is None:
+                    since[side] = 0.0
+                    back = rng.uniform(2.0, 7.0) + (0.6 if kind in ('wall', 'bank') else 0.0)
+                    q = (float(ex + nx * back * side), float(ey + ny * back * side))
+                    edge_trees.append(q)
+                    if kind in ('wall', 'bank'):  # they stand on the ground the wall or bank holds up
+                        tree_lift[q] = h * (1.0 if kind == 'wall' else min(1.0, back / max(1.5, h * 0.9)))
+            runs[side].append((ex, ey, float(NY[i]), kind, h, mi, nx * side, ny * side))
+    def behind(x, y, ux, uy):
+        """How far the held-up ground may reach back from (x, y) without covering another stretch of the course."""
+        return next((d_ for d_ in (12.0, 8.0, 4.0) if course_dist(x + ux * d_, y + uy * d_) > 7.0), 0.0)
+
     for side, run in runs.items():
-        for (x0, y0, z0, k0, h0), (x1, y1, z1, k1, h1) in zip(run, run[1:]):
+        for (x0, y0, z0, k0, h0, m0, ax, ay), (x1, y1, z1, k1, h1, m1, bx, by) in zip(run, run[1:]):
             if k0 is None or k0 != k1 or math.hypot(x1 - x0, y1 - y0) > 8:
                 continue
+            if k0 == 'bank':  # an earth slope up to the higher ground, and that ground behind it
+                w0, w1 = max(1.5, h0 * 0.9), max(1.5, h1 * 0.9)
+                p0, p1 = (x0 + ax * w0, y0 + ay * w0, z0 + h0), (x1 + bx * w1, y1 + by * w1, z1 + h1)
+                wallm.quad([(x0, y0, z0 - 0.3), (x1, y1, z1 - 0.3), p1, p0], 3)
+                d0, d1 = behind(p0[0], p0[1], ax, ay), behind(p1[0], p1[1], bx, by)
+                if d0 and d1:
+                    wallm.quad([p0, p1, (p1[0] + bx * d1, p1[1] + by * d1, p1[2]), (p0[0] + ax * d0, p0[1] + ay * d0, p0[2])], 3)
+                continue
+            if k0 == 'rail':  # two iron rails on posts
+                for za, zb in ((0.5, 0.56), (0.98, 1.05)):
+                    wallm.quad([(x0, y0, z0 + za), (x1, y1, z1 + za), (x1, y1, z1 + zb), (x0, y0, z0 + zb)], 4)
+                ux, uy = (x1 - x0), (y1 - y0)
+                ul = math.hypot(ux, uy) or 1
+                wallm.quad([(x0, y0, z0 - 0.1), (x0 + ux / ul * 0.07, y0 + uy / ul * 0.07, z0 - 0.1),
+                            (x0 + ux / ul * 0.07, y0 + uy / ul * 0.07, z0 + 1.05), (x0, y0, z0 + 1.05)], 4)
+                continue
             ta, tb = (z0 + h0, z1 + h1) if k0 == "wall" else (z0 + 1.0, z1 + 1.0)
-            wallm.quad([(x0, y0, z0 - 0.3), (x1, y1, z1 - 0.3), (x1, y1, tb), (x0, y0, ta)], 0)
-            ox, oy = (y1 - y0), -(x1 - x0)
-            ol = math.hypot(ox, oy) or 1
-            ox, oy = ox / ol * 0.45 * side, oy / ol * 0.45 * side
-            wallm.quad([(x0, y0, ta), (x1, y1, tb), (x1 + ox, y1 + oy, tb), (x0 + ox, y0 + oy, ta)], 0)
+            wallm.quad([(x0, y0, z0 - 0.3), (x1, y1, z1 - 0.3), (x1, y1, tb), (x0, y0, ta)], m0)
+            wallm.quad([(x0, y0, ta), (x1, y1, tb), (x1 + bx * 0.45, y1 + by * 0.45, tb), (x0 + ax * 0.45, y0 + ay * 0.45, ta)], m0)
+            d0, d1 = behind(x0, y0, ax, ay), behind(x1, y1, bx, by)
+            if k0 == 'wall' and roadside and d0 and d1:  # the ground it holds up, behind the coping
+                wallm.quad([(x0 + ax * 0.45, y0 + ay * 0.45, ta), (x1 + bx * 0.45, y1 + by * 0.45, tb),
+                            (x1 + bx * d1, y1 + by * d1, tb), (x0 + ax * d0, y0 + ay * d0, ta)], 3)
     if wallm.f:
         wallm.build('retaining walls', wslot, coll)
     print(f'{len(wallm.f) // 2} wall segments')
@@ -1428,6 +1511,9 @@ def main():
                    for P_, in boxes):
                 continue
             tree_pts.append((float(q[0]), float(q[1])))
+    # along the road edges the roadside survey found planted
+    tree_pts += [q for q in edge_trees if not any(P_[:, 0].min() < q[0] < P_[:, 0].max() and P_[:, 1].min() < q[1] < P_[:, 1].max()
+                                                  and inside(q, P_.tolist()) for P_, in boxes)]
     tree_pts = [t for t in tree_pts if cam_dist(*t) < a.context and course_dist(*t) > 1.5]
     variants = []
     for vi in range(8):
@@ -1459,7 +1545,7 @@ def main():
     coll.children.link(tcoll)
     for k, (x, y) in enumerate(tree_pts):
         ob = bpy.data.objects.new(f'tree.{k}', variants[k % len(variants)])
-        ob.location = (x, y, ground(x, y) - 0.1)
+        ob.location = (x, y, ground(x, y) - 0.1 + tree_lift.get((x, y), 0.0))
         ob.rotation_euler = (0, 0, rng.uniform(0, 2 * math.pi))
         s_ = rng.uniform(0.7, 1.4)
         ob.scale = (s_, s_, s_ * rng.uniform(0.9, 1.15))

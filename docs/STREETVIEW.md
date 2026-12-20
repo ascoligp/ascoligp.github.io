@@ -175,6 +175,24 @@ Landmarks come from `tools/blender/landmarks.py`, chosen by OSM name in `LANDMAR
 | Porta Tufilla | Over the course at 1147.4 m, with the dimensions used by `src/render/landmarks.js`: 13.4 m block, 4.36 m arch, three-arch loggia, gable roof. |
 | Bridges | OSM `man_made=bridge` outlines: deck at road height, parapets and one great arch down to the river. |
 
+## Reading the road edges
+
+`fetch.py --views f,l,r` takes a forward, a left and a right photo at each of the 70 lap
+positions. `tools/streetview/ROADSIDE.md` is the brief for reading them: for each side,
+whether building fronts, a retaining wall, a bank, a drop behind a parapet, a garden wall
+or open ground stands at the edge, with its height, material, barrier, vegetation,
+pavement and parked cars. `roadside.py` works like `survey.py`:
+
+```sh
+python3 tools/streetview/fetch.py --views f,l,r
+python3 tools/streetview/roadside.py chunks --size 35   # positions -> modeling/roadside/chunk-N.json
+python3 tools/streetview/roadside.py merge              # modeling/roadside/out-*.json -> modeling/roadside.json
+```
+
+69 of the 70 positions are usable (one is an indoor photosphere). Of their 138 sides,
+69 are building fronts, 21 open ground, 17 a drop, 11 a retaining wall, 9 a garden wall,
+7 a bank and 4 mixed.
+
 ### Surveyed walls
 
 `city.py --survey` builds each wall that has a usable record (visible or partly visible,
@@ -196,6 +214,18 @@ says trees, a hedge or creepers stand in front of a wall, trees are planted betw
 wall and the place it was photographed from: a row when the wall is hidden altogether,
 one or two otherwise. Landmarks, churches, towers and the walls under a 3D Warehouse
 model keep their own generators.
+
+With `modeling/roadside.json` present, `--survey` also builds the road edges within 30 m
+of each surveyed position instead of guessing them from the 62.5 m terrain grid: a
+retaining or garden wall of the recorded height and material with the ground it holds up
+behind it, an earth bank sloping up to that height, a stone parapet or an iron railing
+along a drop, and trees every 5 m where the vegetation is dense or every 14 m where it
+is sparse, standing on the held-up ground. Edges lie 1.4 m further out where the record
+shows a pavement, and nothing is built within a few metres of a building. Between the
+legs of a hairpin a wall or bank is no higher than the next leg of the course, and no
+trees are planted: the lap climbs about 1.3 m from leg to leg below Porta Tufilla where
+the photos show walls of 7 to 8 m, so those switchbacks stay flatter than the real ones
+until the course heights in `public/geo/track.json` are revised.
 
 ```sh
 .venv/bin/python tools/blender/city.py --region cams --cams 5-f,20-f,40-f,55-f --name survey-test --warehouse --survey
