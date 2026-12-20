@@ -44,6 +44,7 @@
       bound = q.w - 1.2;
     let lane = session.line[q.i],
       target = speedLimit[q.i] * r.pace * Math.sqrt(session.grip(r));
+    session.updateDrs(r);
     // Limit turn-in speed in advance even when crossing the start line.
     const sight = clamp(r.v * 0.85, 14, 55);
     const approach = [0, 0.35, 0.7, 1].some((v) => Math.abs(tr.at(r.s + v * sight).k) > 0.032);
@@ -107,7 +108,7 @@
     }
     lane = clamp(left <= right ? clamp(lane, left, right) : r.lat, -bound, bound);
     const rate = clamp((lane - r.lat) * 3.15, -4.6, 4.6) * Math.min(1, Math.max(escape ? 2.5 : 0, r.v) / 6);
-    const engine = (11.2 - 0.064 * r.v - 0.00075 * r.v * r.v) * session.grip(r) * r.power * (wet ? 0.75 : 1) - q.grade * 9;
+    const engine = (11.2 - 0.064 * r.v - 0.00075 * session.drag(r) * r.v * r.v) * session.grip(r) * r.power * (wet ? 0.75 : 1) - q.grade * 9;
     const dv = clamp(target - r.v, -dt * (wet ? 17 : 24), dt * Math.max(0, engine));
     r.stepping = dt * rate;
     r.nextV = t < r.reaction ? 0 : clamp(r.v + dv, 0, 86);

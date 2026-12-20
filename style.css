@@ -639,48 +639,213 @@ progress::-webkit-progress-value {
 .local svg {
   width: 20px;
 }
+/* Telemetry panel. Sizes are in em so one font-size scales it for small screens. */
 #speedo {
   position: absolute;
   bottom: 5%;
   right: 3%;
-  min-width: 204px;
-  text-align: right;
+  width: 34em;
+  padding: 1.2em 1.4em 1em;
+  font-size: 10px;
+  --green: #3ee08f;
+  --dim: #9aa3b2;
+}
+.revs,
+.gauges,
+.gforce,
+.telemetry {
+  display: flex;
+  align-items: center;
+}
+.revs {
+  gap: 0.8em;
 }
 #rev {
-  height: 5px;
-  background: #ffffff36;
+  flex: 1;
+  height: 0.7em;
+  background: #ffffff30;
   transform: skew(-12deg);
+  --light: repeating-linear-gradient(90deg, #000 0 calc(100% / 15 - 0.4em), #0000 0 calc(100% / 15));
+  -webkit-mask: var(--light);
+  mask: var(--light);
 }
 #rev div {
   height: 100%;
-  background: #ff362a;
+  background: linear-gradient(90deg, var(--green) 33.4%, var(--red) 0 66.7%, #8f7bff 0);
+  clip-path: inset(0 100% 0 0);
 }
-.velocity {
-  display: flex;
-  align-items: center;
+.revs b,
+.gforce dl,
+#gapBox b {
+  font: 700 1.5em/1 Race;
+  font-variant-numeric: tabular-nums;
+}
+.revs b {
+  min-width: 5.4em;
+  text-align: right;
+}
+.revs small {
+  margin-left: 0.4em;
+  font-size: 0.65em;
+  color: var(--dim);
+}
+.gauges {
   justify-content: space-between;
-  gap: 10px;
-  font: italic 800 19px/1 Race;
-  padding: 6px 0;
+  margin-top: 0.8em;
 }
-.velocity strong {
-  font-size: 34px;
+.gforce {
+  gap: 1em;
+}
+.gring {
+  position: relative;
+  width: 9.2em;
+  aspect-ratio: 1;
+  border: 1px solid #ffffff40;
+  border-radius: 50%;
+  background:
+    linear-gradient(#ffffff26, #ffffff26) center / 100% 1px no-repeat,
+    linear-gradient(#ffffff26, #ffffff26) center / 1px 100% no-repeat,
+    radial-gradient(closest-side, #0000 calc(33.3% - 1px), #ffffff26 0 33.3%, #0000 0 calc(66.6% - 1px), #ffffff26 0 66.6%, #0000 0),
+    #ffffff0d;
+}
+#gdot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1.2em;
+  aspect-ratio: 1;
+  margin: -0.6em;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
   background: var(--red);
-  padding: 3px 11px;
-  transform: skew(-5deg);
-  border-radius: 3px;
 }
-.velocity b {
-  font: italic 900 68px/0.97 Race;
+.gforce dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.4em 0.7em;
+  margin: 0;
+  font-size: 1.7em;
+}
+.gforce dt,
+.dial span,
+.dial small,
+#gapBox span {
+  font: 700 0.9em/1 Race;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+}
+.gforce dt {
+  align-self: center;
+  font-size: 0.55em;
+}
+.gforce dd {
+  min-width: 2.1em;
+  margin: 0;
+  text-align: right;
+}
+.dial {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 15em;
+  height: 14em;
+}
+.dial svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke: #ffffff26;
+  stroke-width: 7;
+  stroke-linecap: butt;
+}
+#gas,
+#brake {
+  stroke: var(--green);
+  stroke-dasharray: 0 100;
+  transition: stroke-dasharray 0.12s linear;
+}
+#brake {
+  stroke: var(--red);
+}
+.dial strong {
+  font: italic 900 5.8em/0.95 Race;
+}
+.dial b {
+  font: italic 800 3em/1 Race;
+  font-variant-numeric: tabular-nums;
+}
+.dial small {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+}
+.dial small:last-child {
+  left: auto;
+  right: 0;
+}
+.telemetry {
+  gap: 1.2em;
+  margin-top: 0.6em;
+  padding-top: 0.9em;
+  border-top: 1px solid var(--line);
+}
+#drs {
+  padding: 0.35em 0.7em 0.3em;
+  border: 2px solid #ffffff3d;
+  border-radius: 6px;
+  color: #fff6;
+  font: italic 900 1.7em/1 Race;
+  letter-spacing: 0.04em;
+}
+#drs.ready {
+  border-color: var(--green);
+  color: var(--green);
+  animation: drs 0.9s infinite;
+}
+#drs.open {
+  border-color: var(--green);
+  background: var(--green);
+  color: #07130c;
+  text-shadow: none;
+}
+@keyframes drs {
+  50% {
+    opacity: 0.55;
+  }
+}
+#wear {
   flex: 1;
 }
-.velocity span {
-  align-self: flex-end;
-  margin-bottom: 5px;
-  color: #f0f3f6;
+#tyreBar {
+  height: 0.5em;
+  margin-top: 0.4em;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #ffffff26;
+}
+#tyreBar div {
+  height: 100%;
+  background: #82edc5;
+}
+#tyres.worn + #tyreBar div {
+  background: #ffba44;
+}
+#gapBox {
+  margin-left: auto;
+  text-align: right;
+}
+#gapBox span {
+  display: block;
+  margin-bottom: 0.4em;
 }
 #sector {
-  font-size: 13px;
+  display: block;
+  margin-top: 0.7em;
+  font-size: 1.1em;
+  text-align: right;
   color: #e0e5ee;
 }
 #touch {
@@ -829,18 +994,13 @@ progress::-webkit-progress-value {
     bottom: 100px;
   }
   #speedo {
-    min-width: 150px;
-    padding: 8px 12px;
+    font-size: 7.4px;
   }
-  .velocity b {
-    font-size: 45px;
-  }
-  .velocity strong {
-    font-size: 24px;
-  }
-  .velocity span,
   #sector {
-    font-size: 12px;
+    font-size: 1.5em;
+  }
+  #drs {
+    padding: 0.75em 1em 0.7em;
   }
   #inTools .round {
     height: 35px;
@@ -1037,6 +1197,21 @@ progress::-webkit-progress-value {
   #hero .primary {
     min-height: 44px;
   }
+  #speedo {
+    width: auto;
+  }
+  .revs b,
+  .gforce {
+    display: none;
+  }
+  .telemetry {
+    flex-wrap: wrap;
+    gap: 0.8em;
+  }
+  #wear {
+    order: 1;
+    flex-basis: 100%;
+  }
 }
 @media (max-height: 570px) and (orientation: landscape) {
   :root {
@@ -1094,9 +1269,6 @@ progress::-webkit-progress-value {
   #timing small,
   #sector {
     display: none;
-  }
-  .velocity b {
-    font-size: 38px;
   }
   #liveMap {
     width: 107px;
@@ -1205,7 +1377,7 @@ progress::-webkit-progress-value {
 .team-row strong { margin-right: auto; }
 .team-row button { min-width: 46px; }
 #hero .primary { margin-top: clamp(12px, 2vh, 25px); }
-#tyres { font-weight: 700; font-size: 13px; color: #82edc5; }
+#tyres { font: 700 1.1em/1 Race; letter-spacing: 0.08em; text-transform: uppercase; color: #82edc5; }
 #tyres.worn { color: #ffba44; }
 .pit-call {
   background: #101725ec;
