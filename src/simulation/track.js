@@ -2,8 +2,65 @@
   const clamp = (v, l, h) => Math.max(l, Math.min(h, v)),
     lerp = (a, b, t) => a + (b - a) * t,
     mod = (a, n) => ((a % n) + n) % n;
+  function smooth(x) {
+    x = clamp(x, 0, 1);
+    return x * x * (3 - 2 * x);
+  }
+  // Distance, inside edge, extra paved runoff. Keep the old town walls intact.
+  const openings = [
+    [272, 307, -1, 2.4],
+    [1166, 1184, -1, 2],
+    [1835, 1869, 1, 3.2],
+    [2332, 2350, -1, 1.4],
+  ];
+  function runoff(s, side) {
+    for (const [a, b, dir, extra] of openings)
+      if (side === dir && s > a && s < b) return extra * smooth(Math.min(s - a, b - s) / 7);
+    return 0;
+  }
+  const pitRules = { stop: 159, offset: 2.35, release: 310, limit: 60 / 3.6 };
   function trackFrom(data) {
+    // Smooth only the affected stretches, keeping the surveyed joins and timing distances.
+    function reshape(points, length, loop) {
+      const ds = length / (points.length - (loop ? 0 : 1));
+      return points.map(([x, z, y], i) => {
+        const s = i * ds;
+        if (loop && s > 246 && s < 305) {
+          // A ten metre radius sweeps through 120 degrees in Piazza Matteotti.
+          if (s < 282) {
+            const t = smooth((s - 246) / 36);
+            x += 0.35 * t;
+            z = lerp(z, -15, t);
+          } else {
+            const a = (s - 282) / 10;
+            const t = smooth((s - 301) / 4);
+            x = lerp(282 + 10 * Math.sin(a), x, t);
+            z = lerp(-25 + 10 * Math.cos(a), z, t);
+          }
+        }
+        // Tuck the right-hander into Piazza Sant’Agostino before the original
+        // corner of the building at the entrance to Corso Mazzini.
+        if (loop && s > 1822 && s < 1886) {
+          x -= 2.2 * smooth((s - 1822) / 21) * smooth((1886 - s) / 29);
+          x -= 0.35 * Math.exp(-(((s - 1850) / 6) ** 2));
+          z -= 2.9 * smooth((s - 1822) / 23) * smooth((1874 - s) / 13);
+        }
+        if (!loop && s > 480) {
+          // Cubic Hermite exit with a tangent parallel to Corso Vittorio Emanuele.
+          const t = (s - 480) / (length - 480), u = 1 - t;
+          const end = points.at(-1);
+          const bezier = (a, b, c, d) => u ** 3 * a + 3 * t * u * u * b + 3 * t * t * u * c + t ** 3 * d;
+          x = bezier(170.15, 194, 215, end[0]);
+          z = bezier(41.04, 13.2, -14.91, end[1]);
+          // Match the racing surface before the two strips overlap.
+          const main = path.at(data.exit + x - end[0]);
+          y = lerp(y, main.y, smooth((s - 511) / 30));
+        }
+        return [x, z, y];
+      });
+    }
     function makePath(points, L, loop) {
+      points = reshape(points, L, loop);
       const n = points.length,
         ds = L / (n - (loop ? 0 : 1)),
         idx = (i) => (loop ? mod(i, n) : clamp(i, 0, n - 1)),
@@ -20,25 +77,35 @@
           let widths = [
             [0, 6.6],
             [215, 6.6],
-            [270, 5.6],
-            [286, 4.62],
-            [291, 3.8],
-            [296, 3.8],
-            [304, 4.48],
+            [270, 6.4],
+            [295, 6.25],
+            [308, 4.48],
             [385, 4.4],
             [510, 4.4],
             [620, 5.15],
             [1080, 5.15],
             [1138, 4.05],
+            [1157, 4.15],
+            [1175, 5.2],
+            [1186, 4.2],
             [1210, 4.2],
             [1320, 4.6],
             [1380, 4.15],
             [1500, 4.4],
             [1560, 4.05],
             [1800, 4.1],
+            [1826, 4.2],
+            [1842, 6.35],
+            [1851, 6.35],
+            [1862, 4.15],
+            [1869, 3.9],
+            [1876, 4.4],
             [1900, 4.45],
             [2250, 4.6],
             [2300, 5.15],
+            [2329, 5.15],
+            [2336, 5.8],
+            [2341, 5.1],
             [2450, 4.9],
             [2630, 4.7],
             [2900, 4.5],
@@ -121,8 +188,9 @@
   }
   // The gate piers and the two church walls take the place of race barriers.
   function hasBarrier(s, side) {
+    if (runoff(s, side)) return false;
     if (s >= 1142 && s <= 1152) return false;
     return side < 0 ? s < 3237 || s > 3263 : s < 3228 || s > 3295;
   }
-  global.AP = { trackFrom, limits, mod, clamp, lerp, hasBarrier };
+  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, pitRules, hasBarrier };
 })(globalThis);

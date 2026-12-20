@@ -1,50 +1,30 @@
-// Fictional teams. Both renderers, the grid and standings share these entries.
+// Two cars per sestiere. A car keeps its identity when qualifying changes its grid slot.
 (function ({ mod, clamp }) {
   const teams = [
-    ["Ascoli", "#eb1815", [27, 28]],
-    ["Tronto", "#2777ff", [11, 12]],
-    ["Sibilla", "#ffbc16", [31, 32]],
-    ["Castellano", "#03c6a9", [41, 42]],
-    ["Vettore", "#bc74ff", [51, 52]],
-  ].map(([name, color, numbers]) => ({ name, color, numbers }));
-  const profiles = [
-    // team, seat, curve pace, acceleration, preferred overtaking side
-    [1, 0, 0.974, 1.01, 1],
-    [2, 0, 0.988, 1.02, -1],
-    [4, 1, 0.936, 1.01, 1],
-    [0, 1, 0.965, 1.05, -1],
-    [3, 0, 0.982, 1, 1],
-    [2, 1, 0.927, 0.98, -1],
-    [4, 0, 0.958, 1.04, -1],
-    [3, 1, 0.942, 1, 1],
-    [1, 1, 0.956, 0.99, -1],
-    [0, 0, 1, 1, 1],
-  ];
-  const grid = profiles.map(([t, seat, pace, power, preference], i) => ({
-    team: teams[t],
-    number: teams[t].numbers[seat],
-    pace,
-    power,
-    preference,
-    s: -4 - i * 9,
-    lat: i % 2 ? 1.75 : -1.75,
+    ["Porta Tufilla", "#e32232", "#101116", 27],
+    ["Borgo Solestà", "#ffcb16", "#134cba", 11],
+    ["Porta Maggiore", "#12934f", "#101116", 31],
+    ["Piazzarola", "#f7f5ea", "#d81930", 41],
+    ["Porta Romana", "#154cbd", "#eb1c30", 51],
+    ["Sant’Emidio", "#d91930", "#15a14d", 61],
+  ].map(([name, color, accent, n]) => ({ name, color, accent, numbers: [n, n + 1] }));
+  const grid = teams.flatMap((team, t) => team.numbers.map((number, seat) => {
+    const id = t * 2 + seat;
+    return {
+      id, team, number,
+      pace: 1.034 + ((id * 7) % 12) * 0.0065,
+      power: 1.055 + ((id * 5) % 11) * 0.007,
+      preference: seat ? -1 : 1,
+      s: -4 - id * 9,
+      lat: seat ? 1.75 : -1.75,
+    };
   }));
-  function opponents() {
-    return grid
-      .slice(0, -1)
+  function opponents(playerId = 0) {
+    return grid.filter((d) => d.id !== playerId)
       .map((driver, i) => ({
-        ...driver,
-        v: 0,
-        travel: 0,
-        finish: null,
-        brakes: false,
-        steer: 0,
-        yaw: 0,
-        reaction: 0.08 + ((i * 7) % 5) * 0.045,
-        commit: 0,
-        lane: 0,
-        passing: false,
-        stepping: 0,
+        ...driver, v: 0, travel: 0, finish: null, brakes: false, steer: 0, yaw: 0,
+        reaction: 0.055 + ((i * 7) % 5) * 0.026,
+        commit: 0, lane: 0, passing: false, stepping: 0,
       }));
   }
   // Signed distance to a neighbouring car, including a car across the lap line.
@@ -63,7 +43,7 @@
     const q = tr.at(r.s),
       bound = q.w - 1.2;
     let lane = session.line[q.i],
-      target = speedLimit[q.i] * r.pace;
+      target = speedLimit[q.i] * r.pace * Math.sqrt(session.grip(r));
     // Limit turn-in speed in advance even when crossing the start line.
     const sight = clamp(r.v * 0.85, 14, 55);
     const approach = [0, 0.35, 0.7, 1].some((v) => Math.abs(tr.at(r.s + v * sight).k) > 0.032);
@@ -80,13 +60,13 @@
     if (
       lead &&
       t > 1 &&
-      lead.d < Math.max(14, 0.79 * r.v) &&
+      lead.d < Math.max(14, 1.05 * r.v) &&
       (!approach || lead.other.v < 4) &&
       (r.v > lead.other.v + 0.5 || target > lead.other.v + 1) &&
       !r.commit
     ) {
       // Commit to one side to avoid repeatedly swapping lanes behind traffic.
-      const options = [r.preference, -r.preference].map((side) => side * Math.min(2.42, bound - 0.16));
+      const options = [r.preference, -r.preference].map((side) => side * Math.min(2.72, bound - 0.16));
       const choice = options.find(
         (x) =>
           Math.abs(x - lead.other.lat) > 2.38 &&
@@ -94,7 +74,7 @@
       );
       if (choice !== undefined) {
         r.lane = choice;
-        r.commit = 1.6;
+        r.commit = 1.35;
       }
     }
     r.passing = r.commit > 0;
@@ -120,15 +100,15 @@
       }
       if (d <= 0 || Math.abs(lateral) > (escape ? 2.16 : 2.25)) continue;
       // Brake to the leader's speed within the available distance.
-      const margin = 6.1 + r.v * (wet ? 0.19 : 0.12);
+      const margin = 6.1 + r.v * (wet ? 0.14 : 0.08);
       const safe = Math.sqrt(other.v ** 2 + 2 * (wet ? 11 : 16) * Math.max(0, d - margin));
       target = Math.min(target, safe, d < margin ? Math.max(0, other.v + (d - margin) * 1.6) : Infinity);
       if (d > 10 && d < 32 && !approach) target = Math.min(safe, target * 1.012);
     }
     lane = clamp(left <= right ? clamp(lane, left, right) : r.lat, -bound, bound);
-    const rate = clamp((lane - r.lat) * 2.65, -3.9, 3.9) * Math.min(1, Math.max(escape ? 2.5 : 0, r.v) / 6);
-    const engine = (11.2 - 0.064 * r.v - 0.00075 * r.v * r.v) * r.power * (wet ? 0.75 : 1) - q.grade * 9;
-    const dv = clamp(target - r.v, -dt * (wet ? 16 : 22), dt * Math.max(0, engine));
+    const rate = clamp((lane - r.lat) * 3.15, -4.6, 4.6) * Math.min(1, Math.max(escape ? 2.5 : 0, r.v) / 6);
+    const engine = (11.2 - 0.064 * r.v - 0.00075 * r.v * r.v) * session.grip(r) * r.power * (wet ? 0.75 : 1) - q.grade * 9;
+    const dv = clamp(target - r.v, -dt * (wet ? 17 : 24), dt * Math.max(0, engine));
     r.stepping = dt * rate;
     r.nextV = t < r.reaction ? 0 : clamp(r.v + dv, 0, 86);
     r.brakes = dv < -0.03;
@@ -139,28 +119,38 @@
     const { tr, player: p, rivals } = session;
     const active = rivals.filter((r) => !r.finish);
     if (!active.length) return;
-    const cars = p.pit < 0 ? [...active, p] : active;
+    const running = active.filter((r) => r.pit < 0);
+    const cars = [...running, p].filter((r) => session.solid(r));
     // Plan against the same snapshot, then integrate and resolve contacts.
-    for (const r of active) plan(r, session, dt, cars);
+    for (const r of running) plan(r, session, dt, session.solid(r) ? cars : []);
     for (const r of active) {
+      if (r.pit >= 0) {
+        session.drivePit(r, dt);
+        continue;
+      }
+      const prev = r.s;
       r.v = r.nextV;
       r.s += dt * r.v;
       r.travel += dt * r.v;
       const edge = tr.at(r.s).w - 1.16;
       r.lat = clamp(r.lat + r.stepping, -edge, edge);
+      if (session.wear && session.tyreAge(r) >= 4.9) session.enterPit(r, prev);
+      session.checkMerge(r);
     }
-    for (let pass = 0; pass < 3; pass++) {
+    // When three cars squeeze into a two-car gap, moving the middle car
+    // sideways can recreate the previous contact. Settle the queue nose-to-tail.
+    for (let pass = 0; pass < 3 + cars.length; pass++) {
       let changed = false;
       for (let i = 0; i < cars.length; i++)
         for (let j = i + 1; j < cars.length; j++) {
           const a = cars[i],
             b = cars[j],
             d = gap(a, b, tr.L);
-          if (Math.abs(d) >= 5.35 || Math.abs(a.lat - b.lat) >= 2.08) continue;
+          if (a.pit >= 0 || b.pit >= 0 || Math.abs(d) >= 5.35 || Math.abs(a.lat - b.lat) >= 2.08) continue;
           changed = true;
           const front = d >= 0 ? b : a,
             back = front === a ? b : a;
-          if (Math.abs(front.lat - back.lat) > 1.3 && Math.abs(d) < 5.05) {
+          if (pass < 3 && Math.abs(front.lat - back.lat) > 1.3 && Math.abs(d) < 5.05) {
             const sign = Math.sign(front.lat - back.lat);
             const edge = tr.at(front.s).w - 1.16;
             front.lat = clamp(back.lat + sign * 2.1, -edge, edge);
@@ -174,7 +164,7 @@
         }
       if (!changed) break;
     }
-    for (const r of active) if (r.s >= session.laps * tr.L) r.finish = session.t;
+    for (const r of active) session.timing(r);
   }
   Object.assign(AP, { teams, grid, opponents, racingLine, advance, gap });
 })(AP);

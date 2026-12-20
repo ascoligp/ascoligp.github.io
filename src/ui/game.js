@@ -27,11 +27,10 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0 }, get("game", {})),
-    records = get(
-      "times-grid",
-      get("times-arringo", []).filter((r) => r.mode === 0),
-    );
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false }, get("game", {})),
+    records = get("times-piazza", []);
+  cfg.laps = AP.raceLaps(cfg.laps);
+  const ghostKey = () => "ghost-piazza-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
   let language = get("language", "it") === "en" ? "en" : "it";
   const txt = (it, en) => language === "en" ? en : it;
   const km = (metres) => (metres / 1000).toFixed(2).replace(".", txt(",", "."));
@@ -53,8 +52,8 @@
       "mode",
       txt("Modalità", "Mode"),
       [
-        ["timer", txt("Prova a tempo", "Time trial"), txt("Un giro cronometrato per battere il tuo record.", "One timed lap to beat your personal best.")],
-        ["flag", txt("Gara", "Race"), txt("Tre giri, dieci monoposto, cinque scuderie. Sosta facoltativa al Jolly.", "Three laps, ten cars and five teams. Optional pit stop at Jolly.")],
+        ["timer", txt("Prova a tempo", "Time trial"), txt("Giri liberi senza limite. Insegui il fantasma del tuo giro migliore.", "Unlimited laps. Chase the ghost of your fastest clean lap.")],
+        ["flag", txt("Gara", "Race"), txt("12 monoposto, 6 sestieri. Scegli giri, qualifiche e degrado gomme nel menu principale.", "12 cars, 6 sestieri. Set laps, qualifying and tyre wear on the main menu.")],
       ],
     ],
     [
@@ -76,7 +75,7 @@
           txt("Frenata automatica e sterzo assistito. Gestisci il gas e scegli la traiettoria.", "Automatic braking and steering assistance. Control the throttle and choose your line."),
         ],
         ["steer", "Sport", txt("Aiuto parziale in curva. Frena prima dei tornanti.", "Some steering assistance. Brake before hairpins.")],
-        ["steer", txt("Esperta", "Expert"), txt("Sterzo e frenata a tuo carico. Cambio automatico.", "You steer and brake. Gears shift automatically.")],
+        ["steer", txt("Esperta", "Expert"), txt("Senza assistenza. Modula gas e freno per gestire aderenza, carico e sovrasterzo.", "Unassisted. Balance throttle and brakes to manage grip, load transfer and oversteer.")],
       ],
     ],
   ];
@@ -101,7 +100,23 @@
   const modal = $("modal");
   const soundBtn = () =>
     btn("audio", cfg.audio ? "audio" : "mute", cfg.audio ? txt("Disattiva audio", "Mute sound") : txt("Attiva audio", "Enable sound"));
+  function livery(d) {
+    return '<i class="livery" style="--paint:' + d.team.color + ';--second:' + d.team.accent + '"></i>';
+  }
+  function setup() {
+    const d = AP.grid[cfg.car] || AP.grid[0];
+    const toggle = (id, label, title) =>
+      '<button data-act="' + id + '" title="' + title + '" aria-pressed="' + cfg[id] + '">' +
+      label + '<i class="switch"></i></button>';
+    $("setup").innerHTML =
+      '<button data-act="car">' + livery(d) + d.team.name + ' · ' + d.number + icon("down") + '</button>' +
+      (cfg.mode ? '<button data-act="laps">' + cfg.laps + (cfg.laps === 1 ? txt(" giro", " lap") : txt(" giri", " laps")) +
+        icon("down") + '</button>' +
+        toggle("qualifying", txt("Qualifiche", "Qualifying"), txt("Qualifiche senza degrado", "Qualifying without wear")) +
+        toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("Durata di 5 giri", "Lasts 5 laps")) : "");
+  }
   function tools() {
+    setup();
     $("tools").innerHTML =
       '<button class="round" id="language" data-act="language" lang="' + txt("en", "it") +
       '" aria-label="' + txt("Switch to English", "Passa all’italiano") + '">' + txt("EN", "IT") + "</button>" +
@@ -110,7 +125,8 @@
       soundBtn() +
       btn("full", "full", txt("Schermo intero", "Full screen"));
     $("inTools").innerHTML =
-      (cfg.mode ? btn("pit", "pit", txt("Sosta al Jolly (B)", "Jolly pit stop (B)")) : "") +
+      (cfg.mode && !run?.qualifying ? '<button class="pit-call" data-act="pit" aria-pressed="false" aria-label="' +
+        txt("Sosta al Gioli (B)", "Gioli pit stop (B)") + '">' + icon("pit") + "BOX</button>" : "") +
       btn("camera", "camera", txt("Visuale (C)", "Camera (C)")) +
       soundBtn() +
       btn("pause", "pause", txt("Pausa (Esc)", "Pause (Esc)"));
@@ -136,20 +152,16 @@
   tools();
   function standings() {
     if (!run?.rivals.length) return "";
-    const field = [...run.rivals, run.player].sort((a, b) => {
-      if (a.finish || b.finish) return (a.finish || Infinity) - (b.finish || Infinity);
-      return b.s - a.s;
-    });
+    const field = run.order();
     return (
-      '<details class="classification"><summary>' + txt("Classifica al momento dell’arrivo", "Standings at the finish") + '</summary><ol>' +
+      '<details class="classification"' + (run.qualifying ? " open" : "") + '><summary>' +
+      (run.qualifying ? txt("Griglia di partenza", "Starting grid") : txt("Classifica al momento dell’arrivo", "Standings at the finish")) + '</summary><ol>' +
       field
         .map((d) => {
           const me = d === run.player;
-          const time = me
-            ? fmt(run.time)
-            : d.finish
-              ? fmt(d.finish)
-              : "−" + Math.ceil(tr.L * run.laps - d.s) + " m";
+          const time = run.qualifying ? fmt(d.best) : d.finish
+            ? fmt(d.finish)
+            : "−" + Math.ceil(tr.L * run.laps - d.s) + " m";
           return (
             '<li style="--paint:' +
             d.team.color +
@@ -192,24 +204,17 @@
             msg +
             "</small></span></button>",
         )
-        .join("") +
-        (k === "mode"
-          ? '<p>' + txt("In gara parti decimo, sulla Ascoli n. 27.", "You start tenth in Ascoli car no. 27.") + '</p><div class="team-list">' +
-            AP.teams
-              .map(
-                (t) =>
-                  '<span style="--paint:' +
-                  t.color +
-                  '">' +
-                  t.name +
-                  "<small>" +
-                  t.numbers.join(" / ") +
-                  "</small></span>",
-              )
-              .join("") +
-            "</div>"
-          : ""),
+        .join(""),
     );
+  }
+  function carPicker() {
+    show(txt("Scegli la monoposto", "Choose your car"),
+      AP.teams.map((team, i) => '<div class="team-row">' + livery(AP.grid[i * 2]) + '<strong>' + team.name +
+        '</strong>' + team.numbers.map((number, seat) => {
+          const id = i * 2 + seat;
+          return '<button data-act="choice" data-keyname="car" data-val="' + id + '" aria-pressed="' +
+            (cfg.car === id) + '">' + number + '</button>';
+        }).join("") + '</div>').join(""));
   }
   function show(title, body, close = "dismiss") {
     $("inside").innerHTML =
@@ -222,7 +227,7 @@
       [txt("Freno", "Brake"), "S", "↓", txt("Spazio", "Space")],
       [txt("Sterzo", "Steer"), "A", "D", "←", "→"],
       [txt("Cambia visuale", "Change camera"), "C"],
-      [txt("Sosta al Jolly in gara", "Jolly pit stop during a race"), "B"],
+      [txt("Sosta al Gioli in gara", "Gioli pit stop during a race"), "B"],
       [txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)"), "R"],
       [txt("Pausa", "Pause"), "Esc"],
     ];
@@ -238,7 +243,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e i due pulsanti di sterzo. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. Il passaggio ai box è automatico.", "On touchscreens use the pedals and steering buttons. In a race, request a stop before leaving Piazza Arringo. The car enters the pits automatically.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e i due pulsanti di sterzo. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and steering buttons. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -246,11 +251,11 @@
   function info() {
     show(
       txt("Il circuito", "The circuit"),
-      '<p>Corso Vittorio Emanuele, Porta Tufilla, Lungotronto, centro storico, Porta Romana, Via Dino Angelini, Piazza Roma, Via XX Settembre e Piazza Arringo. ' + txt("Si torna su Corso Vittorio Emanuele per chiudere il giro di 3,49 km. L’ingresso ai box del Jolly passa da Via Dante Alighieri e prosegue su Viale De Gasperi.", "The 3.49 km lap ends back on Corso Vittorio Emanuele. The Jolly pit lane runs from Via Dante Alighieri to Viale De Gasperi.") + '</p><p>' + txt("Pista immaginaria adattata alle corse. Raggi di curva, larghezze e pendenze sono stati regolarizzati. Le altezze mancanti e le facciate sono ricostruite. Il modello digitale del terreno ha una risoluzione di circa 30 m.", "This fictional circuit has been adapted for racing. Corner radii, widths and slopes have been adjusted. Façades and missing heights are estimates. The terrain model has a resolution of about 30 m.") + '</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL 1.0</a><br><a href="geo/osm.json" download>' + txt("Geometrie urbane", "City geometry") + '</a> · <a href="geo/track.json" download>' + txt("Tracciato adattato", "Adapted track") + '</a></p><p>Contains modified Copernicus Sentinel data 2025.<br>Produced using Copernicus data and information funded by the European Union – EU-DEM layers.</p><p><a href="geo/credits.txt" target="_blank">' + txt("Fonti e rilievi", "Sources and elevation") + '</a> · <a href="vendor/three.LICENSE.txt" target="_blank">Three.js</a> · <a href="assets/fonts/OFL.txt" target="_blank">Barlow</a></p><p>' + txt("Copertina illustrativa generata con IA.", "Menu artwork generated with AI.") + '</p>',
+      '<p>Corso Vittorio Emanuele, Porta Tufilla, Lungotronto, centro storico, Porta Romana, Via Dino Angelini, Piazza Roma, Via XX Settembre e Piazza Arringo. ' + txt("Si torna su Corso Vittorio Emanuele per chiudere il giro di 3,49 km. L’ingresso ai box del Gioli passa da Via Dante Alighieri e prosegue su Viale De Gasperi.", "The 3.49 km lap ends back on Corso Vittorio Emanuele. The Gioli pit lane runs from Via Dante Alighieri to Viale De Gasperi.") + '</p><p>' + txt("Pista immaginaria adattata alle corse. Raggi di curva, larghezze e pendenze sono stati regolarizzati. Le altezze mancanti e le facciate sono ricostruite. Il modello digitale del terreno ha una risoluzione di circa 30 m.", "This fictional circuit has been adapted for racing. Corner radii, widths and slopes have been adjusted. Façades and missing heights are estimates. The terrain model has a resolution of about 30 m.") + '</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL 1.0</a><br><a href="geo/osm.json" download>' + txt("Geometrie urbane", "City geometry") + '</a> · <a href="geo/track.json" download>' + txt("Tracciato adattato", "Adapted track") + '</a></p><p>Contains modified Copernicus Sentinel data 2025.<br>Produced using Copernicus data and information funded by the European Union – EU-DEM layers.</p><p><a href="geo/credits.txt" target="_blank">' + txt("Fonti e rilievi", "Sources and elevation") + '</a> · <a href="vendor/three.LICENSE.txt" target="_blank">Three.js</a> · <a href="assets/fonts/OFL.txt" target="_blank">Barlow</a></p><p>' + txt("Copertina illustrativa generata con IA.", "Menu artwork generated with AI.") + '</p>',
     );
   }
   function fmt(v) {
-    if (v == null) return "–:––.–––";
+    if (!Number.isFinite(v)) return "–:––.–––";
     let n = Math.floor(v * 1000);
     return (
       Math.floor(n / 60000) +
@@ -260,11 +265,20 @@
       String(n % 1000).padStart(3, "0")
     );
   }
-  function personal() {
-    let results = records
-      .filter((r) => r.mode === cfg.mode && r.weather === cfg.weather && r.assist === cfg.assist)
-      .sort((a, b) => a.time - b.time);
-    return results[0]?.time;
+  function matches(r) {
+    return r.mode === cfg.mode && r.weather === (cfg.weather === 2 ? 2 : 0) && r.assist === cfg.assist &&
+      (!cfg.mode || (r.laps === cfg.laps && r.wear === cfg.wear && r.qualifying === cfg.qualifying));
+  }
+  function personal() { return records.find(matches)?.time; }
+  function record(time) {
+    const idx = records.findIndex(matches);
+    if (idx >= 0 && records[idx].time <= time) return false;
+    const rec = { mode: cfg.mode, weather: cfg.weather === 2 ? 2 : 0, assist: cfg.assist, time,
+      laps: cfg.laps, wear: cfg.wear, qualifying: cfg.qualifying };
+    if (idx < 0) records.push(rec);
+    else records[idx] = rec;
+    save("times-piazza", records);
+    return true;
   }
   function recordList() {
     let rows = records.slice().sort((a, b) => a.mode - b.mode || a.time - b.time);
@@ -276,8 +290,10 @@
               (r) =>
                 '<div class="statline"><span>' +
                 settings[0][2][r.mode][1] +
+                (r.mode ? " · " + r.laps + txt(" giri", " laps") +
+                  (r.wear ? txt(" · degrado", " · wear") : "") + (r.qualifying ? " · Q" : "") : "") +
                 '<small class="muted">' +
-                settings[1][2][r.weather][1] +
+                (r.weather === 2 ? settings[1][2][2][1] : txt("Asciutto", "Dry")) +
                 " · " +
                 settings[2][2][r.assist][1] +
                 "</small></span><b>" +
@@ -340,8 +356,10 @@
     }
     road(tr, "#f9fbfc", live ? 7 : 6.5);
     if (live && run) {
-      for (let b of run.rivals) if (!b.finish) dot(tr.at(b.s), 8, b.team.color, "#101520");
-      dot(run.sample, 13, "#ff3228", "#ffffff");
+      for (let b of run.rivals) if (!b.finish) dot(run.sampleFor(b), 8, b.team.color, "#101520");
+      const replay = run.ghost;
+      if (replay) dot(tr.at(replay.s), 9, "#79eeff", "#142531");
+      dot(run.sample, 13, run.player.team.color, "#ffffff");
     } else {
       dot(tr.at(0), 11, "#ff352b", "#0b0c12");
     }
@@ -381,7 +399,7 @@
     document.querySelectorAll(".held").forEach((e) => e.classList.remove("held"));
   }
   const { prepareAudio, quiet, tone, motor } = AP.sound(cfg, () => state === "drive");
-  async function launch(isTour) {
+  async function launch(isTour, order = null) {
     if (state === "boot") return;
     if (modal.open) modal.close();
     release();
@@ -404,7 +422,8 @@
         updateTour();
         world.render(tour, cfg);
       } else {
-        run = new AP.Session(tr, cfg);
+        run = new AP.Session(tr, cfg, order);
+        if (!cfg.mode) run.replay = get(ghostKey(), null);
         count = 3.25;
         flashEnd = 0;
         tools();
@@ -433,19 +452,15 @@
     release();
     quiet();
     tone(1050);
-    const old = personal(),
-      pb = !old || run.time < old;
-    if (pb) {
-      let idx = records.findIndex(
-        (r) => r.mode === cfg.mode && r.weather === cfg.weather && r.assist === cfg.assist,
-      );
-      const rec = { time: run.time, mode: cfg.mode, weather: cfg.weather, assist: cfg.assist };
-      if (idx < 0) records.push(rec);
-      else records[idx] = rec;
-      save("times-grid", records);
+    if (run.qualifying) {
+      show(txt("Qualifiche · P", "Qualifying · P") + run.position,
+        standings() + '<div class="stack">' + action("grid", txt("Vai alla gara", "Start race"), true) +
+        action("menu", txt("Menu principale", "Main menu")) + "</div>", "menu");
+      return;
     }
+    const pb = record(run.time);
     show(
-      cfg.mode ? txt("Arrivo · " + run.position + "° posto", "Finish · P" + run.position) : txt("Giro completato", "Lap complete"),
+      txt("Arrivo · " + run.position + "° posto", "Finish · P" + run.position),
       '<div class="over">' +
         (pb ? txt("Nuovo record personale", "New personal best") : txt("Tempo finale", "Final time")) +
         '</div><div class="record">' +
@@ -456,7 +471,7 @@
             (t, i) => '<div class="statline"><span>' + txt("Giro ", "Lap ") + (i + 1) + "</span><b>" + fmt(t) + "</b></div>",
           )
           .join("") +
-        (run.penalty ? txt("<p>Inclusi " + run.penalty + " s per riposizionamento.</p>", "<p>Includes a " + run.penalty + " s reset penalty.</p>") : "") +
+        (run.penalty ? txt("<p>Inclusi " + run.penalty + " s di penalità.</p>", "<p>Includes a " + run.penalty + " s penalty.</p>") : "") +
         standings() +
         '<div class="stack">' +
         action("start", txt("Riprova", "Try again"), true) +
@@ -505,7 +520,7 @@
     frameId = requestAnimationFrame(frame);
   }
   function pit() {
-    if (!cfg.mode || state !== "drive") return;
+    if (state !== "drive" || !run.race) return;
     if (run.lap === run.laps) {
       message(txt("Box chiusi nell’ultimo giro", "Pits closed on the last lap"));
       return;
@@ -517,7 +532,7 @@
     }
     run.pitRequest = !run.pitRequest;
     document.querySelector("[data-act=pit]").setAttribute("aria-pressed", run.pitRequest);
-    message(run.pitRequest ? txt("Sosta prenotata · Jolly", "Pit stop requested · Jolly") : txt("Sosta annullata", "Pit stop cancelled"));
+    message(run.pitRequest ? txt("Sosta prenotata · Gioli", "Pit stop requested · Gioli") : txt("Sosta annullata", "Pit stop cancelled"));
   }
   function setFly(x) {
     fly = x;
@@ -526,6 +541,9 @@
   function updateTour() {
     const p = tr.at(tour.pos);
     let place = tr.street(tour.pos);
+    if (tour.pos >= 270 && tour.pos <= 305) place = "Ponte Maggiore";
+    if (tour.pos >= 1015 && tour.pos <= 1045) place = "Ponte Vecchio · Porta Tufilla";
+    if (tour.pos >= 1065 && tour.pos <= 1100) place = "Ponte Nuovo · Porta Tufilla";
     if (tour.pos >= 1125 && tour.pos <= 1155) place = "Porta Tufilla";
     if (tour.pos >= 1300 && tour.pos <= 1358) place = "Santa Maria Intervineas";
     if (tour.pos >= 3228 && tour.pos <= 3287)
@@ -571,6 +589,31 @@
         settings = sessionSettings();
         tools();
         $("language").focus();
+        break;
+      case "car":
+        carPicker();
+        break;
+      case "laps":
+        show(txt("Giri di gara", "Race laps"),
+          '<div class="statline"><label for="lapsInput">' + txt("Giri (1–12)", "Laps (1–12)") +
+          '</label><input id="lapsInput" type="number" inputmode="numeric" min="1" max="12" value="' +
+          cfg.laps + '"></div><div class="stack">' + action("setLaps", "OK", true) + '</div>');
+        $("lapsInput").select();
+        break;
+      case "setLaps":
+        cfg.laps = AP.raceLaps($("lapsInput").value || cfg.laps);
+        save("game", cfg);
+        setup();
+        modal.close();
+        break;
+      case "wear":
+      case "qualifying":
+        cfg[a] = !cfg[a];
+        save("game", cfg);
+        setup();
+        break;
+      case "grid":
+        launch(false, run.order().map((d) => d.id));
         break;
       case "choice":
         cfg[b.dataset.keyname] = Number(b.dataset.val);
@@ -627,7 +670,7 @@
         camera();
         break;
       case "pit":
-        pit();
+        if (!e.detail) pit();
         break;
       case "overview":
         setFly(false);
@@ -641,6 +684,13 @@
         updateTour();
         break;
     }
+  });
+  // Secondary touches may never generate a click while another finger holds GAS.
+  // Handle all pointers immediately and keep click for keyboard/assistive activation.
+  document.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !e.target.closest("[data-act=pit]")) return;
+    e.preventDefault();
+    pit();
   });
   modal.addEventListener("cancel", (e) => {
     e.preventDefault();
@@ -756,15 +806,18 @@
     $("rev").firstElementChild.style.width = rpm * 100 + "%";
     $("kmh").textContent = speed;
     $("gear").textContent = i;
-    $("timer").textContent = fmt(run.time);
-    $("lap").textContent = cfg.mode
-      ? txt("GIRO ", "LAP ") + run.lap + "/3   ·   POS " + run.position + "/" + (1 + run.rivals.length)
-      : txt("PROVA A TEMPO", "TIME TRIAL");
-    $("best").textContent = cfg.mode
-      ? txt("Giro  ", "Lap  ") + fmt(run.time - run.lapStart)
-      : txt("Record  ", "Best  ") + fmt(personal());
+    const elapsed = run.time - run.lapStart;
+    $("timer").textContent = fmt(run.qualifying ? 600 - run.t : run.race ? run.time : elapsed);
+    $("lap").textContent = (run.qualifying ? txt("QUALIFICHE", "QUALIFYING") :
+      txt("GIRO ", "LAP ") + run.lap + (run.race ? "/" + run.laps : " / ∞")) +
+      (cfg.mode ? "  ·  P" + run.position + "/" + run.cars.length : "");
+    $("best").textContent = run.race ? txt("Giro  ", "Lap  ") + fmt(elapsed)
+      : txt("Record  ", "Best  ") + fmt(run.qualifying ? p.best : personal());
+    const life = Math.ceil(100 * clamp(1 - run.tyreAge(p) / 5, 0, 1));
+    $("tyres").textContent = run.wear ? txt("Gomme ", "Tyres ") + life + "%" : "";
+    $("tyres").classList.toggle("worn", life <= 20);
     $("street").textContent =
-      p.pit >= 0 ? (p.pit < 96 ? "Via Dante Alighieri" : "Jolly · Viale De Gasperi") : tr.street(p.s);
+      p.pit >= 0 ? (p.pit < 96 ? "Via Dante Alighieri" : "Gioli · Viale De Gasperi") : tr.street(p.s);
     $("sector").textContent =
       km(mod(Math.max(0, p.s), tr.L)) +
       " KM   /   " +
@@ -782,9 +835,11 @@
     let warn = "",
       danger = false;
     if (p.pit >= 0) {
-      warn = run.pitTime > 0 ? txt("Sosta  ·  ", "Pit stop  ·  ") + run.pitTime.toFixed(1) + " s" : txt("Jolly  ·  corsia box", "Jolly  ·  pit lane");
+      warn = run.pitTime > 0
+        ? txt("Sosta  ·  ", "Pit stop  ·  ") + run.pitTime.toFixed(1) + " s"
+        : p.pit < AP.pitRules.release ? "Gioli  ·  60 km/h" : txt("Uscita box", "Pit exit");
     } else if (run.pitRequest && p.s >= 0 && tr.entry - mod(p.s, tr.L) < 330) {
-      warn = txt("Jolly  ·  ingresso automatico", "Jolly  ·  automatic entry");
+      warn = txt("Gioli  ·  ingresso automatico", "Gioli  ·  automatic entry");
     } else if (count <= 0) {
       let dist = 1e5,
         k = 0;
@@ -810,6 +865,10 @@
         warn = txt("Contatto", "Contact");
         danger = true;
       }
+    }
+    if (run.t - run.lastCut < 2.2) {
+      warn = txt("Taglio curva · +3 s", "Corner cut · +3 s");
+      danger = true;
     }
     $("notice").textContent = warn;
     $("notice").classList.toggle("danger", danger);
@@ -873,8 +932,21 @@
         let rem = Math.min(dt, -count);
         while (rem > 1e-6) {
           let step = Math.min(1 / 90, rem);
+          const lap = run.lapTimes.length;
           run.step(step, key);
+          if (!run.race && run.lapTimes.length > lap) {
+            const time = run.lapTimes[lap];
+            const pb = !cfg.mode && run.lastValid && record(time);
+            if (pb) save(ghostKey(), run.replay);
+            message((!run.lastValid ? txt("Giro non valido", "Invalid lap") :
+              pb ? txt("Nuovo record", "New best") : txt("Giro ", "Lap ") + (lap + 1)) + " · " + fmt(time), 3200);
+          }
           rem -= step;
+        }
+        if (run.wear && run.lap < run.laps && !run.pitRequest && run.player.pit < 0 &&
+          run.tyreAge(run.player) >= 4 && run.warnedSet !== run.pitVisits) {
+          run.warnedSet = run.pitVisits;
+          message(txt("Gomme usurate · Prenota i box", "Worn tyres · Request a stop"), 3500);
         }
         if (run.hit > 0.95 && run.t - run.lastImpact < dt) tone(72);
       }

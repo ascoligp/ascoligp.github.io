@@ -84,9 +84,12 @@
     await loading(85, "Asfalto e corsia box", "Asphalt and pit lane");
     const lamps = roads(B, tr, scene);
     B.flush(scene);
-    let user = makeCar(),
-      bots = AP.grid.slice(0, -1).map((d) => makeRival(d.team.color, d.number));
-    scene.add(user, ...bots);
+    const users = new Map(), bots = AP.grid.map(makeRival);
+    const ghost = makeRival({ number: "", team: { color: "#82f6ff", accent: "#fff", name: "Ghost" } });
+    const glass = new T.MeshBasicMaterial({ color: 0x7deeff, transparent: true, opacity: 0.26,
+      depthWrite: false, side: T.FrontSide });
+    ghost.traverse((part) => { if (part.isMesh) part.material = glass; });
+    scene.add(ghost, ...bots);
     const marker = new T.Mesh(
       new T.SphereGeometry(7, 18, 14),
       new T.MeshBasicMaterial({
@@ -162,8 +165,9 @@
       marker.visible = touring;
       traces[0].visible = touring && view.overview;
       traces[1].visible = touring && !view.overview;
-      user.visible = !touring;
-      bots.forEach((b, i) => (b.visible = !touring && !!s?.rivals[i] && !s.rivals[i].finish));
+      for (const car of users.values()) car.visible = false;
+      for (const bot of bots) bot.visible = false;
+      ghost.visible = false;
       if (touring) {
         let p = tr.at(view.pos),
           all = view.overview,
@@ -184,17 +188,42 @@
       } else {
         let p = s.sample,
           r = s.player;
+        if (!users.has(r.id)) {
+          users.set(r.id, makeCar(r));
+          scene.add(users.get(r.id));
+        }
+        const user = users.get(r.id);
+        user.visible = true;
         align(user, p, r, r.yaw, r.steer);
-        bots.forEach((b, i) => {
-          let bot = s.rivals[i];
-          if (bot) align(b, tr.at(bot.s), bot, bot.yaw, bot.steer);
-        });
+        for (const bot of s.rivals) {
+          if (bot.finish) continue;
+          const b = bots[bot.id], sample = s.sampleFor(bot);
+          align(b, sample, bot, bot.yaw, bot.steer);
+          b.visible = b.position.distanceTo(user.position) < 280 &&
+            (s.solid(bot) && s.solid(r) || b.position.distanceTo(user.position) > 4);
+        }
+        const replay = s.ghost;
+        if (replay) {
+          align(ghost, tr.at(replay.s), replay, replay.yaw);
+          const distance = user.position.distanceTo(ghost.position);
+          ghost.visible = distance < 240 && distance > 1;
+          glass.opacity = 0.28 * clamp((distance - 1) / 4, 0, 1);
+        }
         let f = d === 1 ? -0.7 : d === 2 ? 11.8 : 7.85,
           up = d === 1 ? 1.36 : d === 2 ? 5.22 : 2.83;
-        let back = r.pit < 0 ? tr.at(r.s - f) : tr.pit.at(r.pit - f);
-        let forward = r.pit < 0 ? tr.at(r.s + 10) : tr.pit.at(r.pit + 10);
+        const along = (delta) => {
+          if (r.pit < 0) {
+            const after = r.s - r.origin - (tr.L - tr.entry + tr.exit) + delta;
+            if (r.served && after < 0) return tr.pit.at(tr.pit.L + after);
+            return tr.at(r.s + delta);
+          }
+          const s = r.pit + delta;
+          if (s < 0) return tr.at(tr.entry + s);
+          if (s > tr.pit.L) return tr.at(tr.exit + s - tr.pit.L);
+          return tr.pit.at(s);
+        };
+        const back = along(-f), forward = along(10);
         camera.position.copy(offset(back, r.lat * (d === 1 ? 1 : 0.87), up, 0));
-        if (r.pit >= 0 && r.pit < f) camera.position.copy(offset(p, r.lat, up, -f));
         let target = offset(p, r.lat * 0.93 + (d === 1 ? 1 : 0.68) * r.yaw * 9, 1.03, 9);
         target.y += 9 * p.grade;
         target.lerp(offset(forward, r.lat * 0.6, 1.02, 0), d === 1 ? 0.26 : 0.48);

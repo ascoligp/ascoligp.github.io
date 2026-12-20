@@ -99,5 +99,69 @@
     }
     B.box(adj(p, 0, 26.45), 0.08, 1.1, 0.08, 0x3e403f);
   }
-  AP.landmarks = { gate, campanile };
+  // Local X follows the deck. Masonry between the openings runs down to the banks.
+  function bridge(B, p, start, end, depth, top, openings) {
+    const center = (start + end) / 2, length = end - start;
+    let last = start;
+    for (const [x, radius, spring] of openings) {
+      const edge = x - radius;
+      B.box(adj(p, (last + edge) / 2, -35), edge - last, top + 35, depth, stone, "stone");
+      arch(B, p, x, spring, radius, top, depth, radius > 8 ? 0.85 : 0.52);
+      last = x + radius;
+    }
+    B.box(adj(p, (last + end) / 2, -35), end - last, top + 35, depth, stone, "stone");
+    B.box(adj(p, center, top), length, 0.32, depth + 0.52, 0xfff0d7, "stone");
+    B.box(adj(p, center, top + 0.32), length, 0.05, depth - 0.55, 0x68676a);
+    for (const side of [-1, 1]) {
+      const edge = side * (depth / 2 - 0.12);
+      B.box(adj(p, center, top + 0.32, edge), length, 0.91, 0.44, stone, "stone");
+      B.box(adj(p, center, top + 1.23, edge), length, 0.14, 0.59, 0xfff3df);
+      for (let x = start + 2; x < end; x += 8)
+        B.box(adj(p, x, top + 0.32, edge), 0.6, 1.18, 0.65, stone, "stone");
+    }
+  }
+
+  function bridges(B, tr, land) {
+    // Ponte Nuovo has a fourth, smaller opening over Via Porta Tufilla.
+    const crossing = tr.at(1084.5);
+    const modern = { ...crossing, dx: -0.999, dz: -0.045 };
+    bridge(B, modern, -18, 90, 13, 12.1,
+      [[0, 6.4, 4.6], [21, 11, -1.6], [47, 12.4, -2.6], [73, 11, -1.6]]);
+    // The old crossing is lower and narrower. Both bearings follow the local OSM ways.
+    const old = { x: -134, z: -351, y: 129, dx: -0.98, dz: -0.2 };
+    bridge(B, old, 0, 82, 5.3, 0.2,
+      [[14, 10, -11.6], [41, 13.5, -14.9], [68, 10, -11.6]]);
+    const maggiore = { x: 300, z: -18, y: 141, dx: -0.052, dz: -0.999 };
+    bridge(B, maggiore, 0, 96, 14, 0.3,
+      [[16, 12, -14], [48, 14, -16], [80, 12, -14]]);
+
+    // Tie the far abutments into the streets on the opposite banks.
+    for (const [p, end, width, height, distance] of [
+      [modern, 90, 13, 12.47, 42], [old, 82, 5.3, 0.57, 8], [maggiore, 96, 14, 0.67, 16],
+    ]) {
+      const a = adj(p, end, height), b = adj(a, distance);
+      b.y = land.streetLevel(b.x, b.z);
+      const edge = width / 2;
+      B.quad("plain", at(a, 0, 0, -edge), at(a, 0, 0, edge), at(b, 0, 0, edge), at(b, 0, 0, -edge), 0x68676a);
+      for (const f of [-edge, edge])
+        B.quad("stone", at(a, 0, -16, f), at(b, 0, -16, f), at(b, 0, 0, f), at(a, 0, 0, f),
+          stone, 0.9, distance / 6, 2.7);
+    }
+
+    // Raised riverside street on the driver's left, descending to the junction.
+    const bank = (s) => {
+      const p = tr.at(s);
+      const rise = 12.5 * AP.smooth((s - 870) / 195) * AP.smooth((1171 - s) / 80);
+      return adj(p, -p.w - 2.4, rise);
+    };
+    for (let s = 870; s < 1170; s += 2) {
+      const a = bank(s), b = bank(s + 2);
+      B.quad("stone", at(a, 0, -16), at(b, 0, -16), at(b), at(a), stone, 0.88, 0.34, 2.7);
+      B.quad("strada", at(a), at(b), at(b, -9), at(a, -9), 0xffffff, 1, 0.4, 1.8);
+      B.quad("stone", at(a, -9, -16), at(b, -9, -16), at(b, -9), at(a, -9), stone, 0.7, 0.34, 2.7);
+      B.quad("stone", at(a), at(b), at(b, 0, 0.94), at(a, 0, 0.94), stone, 1, 0.34, 0.16);
+      B.quad("plain", at(a, 0.12, 0.94), at(b, 0.12, 0.94), at(b, -0.6, 0.94), at(a, -0.6, 0.94), stone);
+    }
+  }
+  AP.landmarks = { gate, campanile, bridges };
 })();
