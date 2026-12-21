@@ -10,7 +10,7 @@
     "build": "node scripts/build.mjs",
     "start": "node scripts/serve.mjs",
     "dev": "node scripts/serve.mjs --source",
-    "test": "node test/race.cjs && node test/traffic.cjs && node test/scene.cjs && node test/controls.cjs && node test/steer.cjs && node test/assets.mjs",
+    "test": "node test/race.cjs && node test/traffic.cjs && node test/body.cjs && node test/scene.cjs && node test/controls.cjs && node test/steer.cjs && node test/gearbox.cjs && node test/assets.mjs",
     "verify": "npm run build && npm test && node scripts/serve.mjs --check"
   }
 }

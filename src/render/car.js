@@ -110,7 +110,9 @@
     const C = new T.Color(paint);
     const accent = new T.Color(second);
     const batches = new Map(),
-      tmp = new T.Color();
+      tmp = new T.Color(),
+      skins = [],
+      axles = [];
     const hd = !lite,
       steps = lite ? 10 : 20;
     function put(geo, col, group = body, mat = bodyMat) {
@@ -147,6 +149,7 @@
         m.castShadow = !lite;
         m.receiveShadow = true;
         b.group.add(m);
+        if (b.group === body) skins.push(m);
       }
     }
     function box(x, y, z, w, h, d, c, rx = 0, ry = 0, rz = 0, parent = body, material = bodyMat) {
@@ -201,12 +204,11 @@
     }
     function decal(width, height, x, y, z, rx, map, cutout = false) {
       const m = new T.Mesh(
-        new T.PlaneGeometry(width, height),
+        new T.PlaneGeometry(width, height).rotateX(rx).translate(x, y, z),
         new T.MeshBasicMaterial({ map, alphaTest: cutout ? 0.45 : 0 }),
       );
-      m.rotation.x = rx;
-      m.position.set(x, y, z);
       body.add(m);
+      skins.push(m);
     }
     const light = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, color: 0x740400 });
     const shadow = new T.Mesh(
@@ -383,6 +385,8 @@
         spin = new T.Group();
       body.add(axle);
       axle.position.set(x, 0.36, z);
+      axle.userData.toe = 0;
+      axles.push(axle);
       axle.add(spin);
       rolls.push(spin);
       if (!rear) steering.push(axle);
@@ -687,8 +691,174 @@
         box(x * 0.129, 0.149, 2.121, 0.019, 0.18, 0.376, carbon, -0.194, -x * 0.018);
     } else box(0, 0.346, 2.324, 0.11, 0.151, 0.012, white, 0, 0, 0, body, light);
     finish();
+    // Shape of the node-beam shell of simulation/body.js. Each vertex follows its four nearest nodes and
+    // each wheel its hub. The vertices are bound on the first deformation, so an intact car pays nothing.
+    const K = 4,
+      slice = 1500;
+    let bound, hubs, shift, live, shown = null, stamp, ready = false;
+    // Binds the next `slice` vertices and tells if all are bound. The search of a whole car is too long
+    // for the frame of a crash, so it takes a few frames and the first dent of a car shows after them.
+    function bind() {
+      const { rest, skin, wheels, reach } = AP.body,
+        near = new Float64Array(K + 1),
+        pick = new Uint8Array(K + 1);
+      bound ||= skins.map(({ geometry }) => {
+        const home = geometry.attributes.position.array.slice(),
+          normal = geometry.attributes.normal.array.slice(),
+          n = home.length / 3,
+          node = new Uint8Array(n * K),
+          weight = new Float32Array(n * K);
+        if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+        geometry.boundingSphere.radius += reach;
+        return { geometry, home, normal, node, weight, moved: new Uint8Array(n), done: 0 };
+      });
+      let left = slice;
+      for (const mesh of bound) {
+        const { home, node, weight } = mesh;
+        for (let v = mesh.done; 3 * v < home.length; mesh.done = ++v) {
+          if (!left--) return false;
+          near.fill(Infinity);
+          for (let j = 0; j < skin.length; j++) {
+            if (!skin[j]) continue;
+            const x = home[3 * v] - rest[3 * j],
+              y = home[3 * v + 1] - rest[3 * j + 1],
+              z = home[3 * v + 2] - rest[3 * j + 2],
+              d = Math.sqrt(x * x + y * y + z * z);
+            let k = K;
+            if (d >= near[k]) continue;
+            for (; k && near[k - 1] > d; k--) (near[k] = near[k - 1]), (pick[k] = pick[k - 1]);
+            near[k] = d;
+            pick[k] = j;
+          }
+          // A weight falls to almost zero at the distance of the fifth node, so the skin has no steps.
+          let sum = 0;
+          for (let k = 0; k < K; k++)
+            sum += weight[v * K + k] = ((1 - near[k] / near[K]) ** 2 + 1e-6) / (near[k] ** 2 + 0.01);
+          for (let k = 0; k < K; k++) {
+            weight[v * K + k] /= sum;
+            node[v * K + k] = pick[k];
+          }
+        }
+      }
+      shift = new Float32Array(rest.length);
+      live = new Uint8Array(skin.length);
+      hubs = axles.map((axle) => {
+        const home = axle.position.clone(),
+          gap = (w) =>
+            Math.hypot((rest[3 * w.hub] + rest[3 * w.face]) / 2 - home.x, rest[3 * w.hub + 2] - home.z);
+        return { axle, home, ...wheels.reduce((a, b) => (gap(b) < gap(a) ? b : a)) };
+      });
+      return true;
+    }
+    function restore() {
+      for (const { geometry, home, normal, moved } of bound) {
+        geometry.attributes.position.array.set(home);
+        geometry.attributes.normal.array.set(normal);
+        geometry.attributes.position.needsUpdate = geometry.attributes.normal.needsUpdate = true;
+        moved.fill(0);
+      }
+      for (const { axle, home } of hubs) {
+        axle.position.copy(home);
+        axle.rotation.set(0, 0, 0);
+        axle.userData.toe = 0;
+      }
+      shown = null;
+    }
+    // `shell` is the body of the car in the simulation, or nothing for an intact car. Work is done only
+    // when the shell moved: a sleeping shell keeps its last shape and a repair restores the first one.
+    body.userData.deform = (shell) => {
+      if (!shell) {
+        if (shown) restore();
+        return;
+      }
+      if (shell === shown && shell.stamp === stamp) return;
+      if (!ready) {
+        ready = bind();
+        return;
+      }
+      shown = shell;
+      stamp = shell.stamp;
+      const { rest } = AP.body,
+        p = shell.pos;
+      for (let i = 0; i < shift.length; i++) shift[i] = p[i] - rest[i];
+      for (let j = 0; j < live.length; j++)
+        live[j] = +(Math.hypot(shift[3 * j], shift[3 * j + 1], shift[3 * j + 2]) > 1e-4);
+      for (const { geometry, home, normal, node, weight, moved } of bound) {
+        const pos = geometry.attributes.position.array,
+          norm = geometry.attributes.normal.array;
+        let changed = false;
+        for (let v = 0, i = 0; i < pos.length; v++, i += 3) {
+          let x = home[i],
+            y = home[i + 1],
+            z = home[i + 2],
+            on = 0;
+          for (let k = v * K; k < v * K + K; k++) {
+            const j = 3 * node[k];
+            if (!live[j / 3]) continue;
+            x += weight[k] * shift[j];
+            y += weight[k] * shift[j + 1];
+            z += weight[k] * shift[j + 2];
+            on = 1;
+          }
+          if (!on && !moved[v]) continue;
+          changed = true;
+          pos[i] = x;
+          pos[i + 1] = y;
+          pos[i + 2] = z;
+          // A moved vertex takes its normal from the faces around it, one back in place its first normal.
+          norm[i] = on ? 0 : normal[i];
+          norm[i + 1] = on ? 0 : normal[i + 1];
+          norm[i + 2] = on ? 0 : normal[i + 2];
+          moved[v] = on;
+        }
+        if (!changed) continue;
+        const index = geometry.index.array;
+        for (let t = 0; t < index.length; t += 3) {
+          const a = index[t],
+            b = index[t + 1],
+            c = index[t + 2];
+          if (!(moved[a] | moved[b] | moved[c])) continue;
+          const ux = pos[3 * b] - pos[3 * a],
+            uy = pos[3 * b + 1] - pos[3 * a + 1],
+            uz = pos[3 * b + 2] - pos[3 * a + 2],
+            vx = pos[3 * c] - pos[3 * a],
+            vy = pos[3 * c + 1] - pos[3 * a + 1],
+            vz = pos[3 * c + 2] - pos[3 * a + 2];
+          for (let k = t; k < t + 3; k++) {
+            const e = 3 * index[k];
+            if (!moved[e / 3]) continue;
+            norm[e] += uy * vz - uz * vy;
+            norm[e + 1] += uz * vx - ux * vz;
+            norm[e + 2] += ux * vy - uy * vx;
+          }
+        }
+        for (let v = 0, i = 0; i < pos.length; v++, i += 3) {
+          if (!moved[v]) continue;
+          const size = Math.sqrt(norm[i] ** 2 + norm[i + 1] ** 2 + norm[i + 2] ** 2),
+            flat = !(size > 1e-12);
+          norm[i] = flat ? normal[i] : norm[i] / size;
+          norm[i + 1] = flat ? normal[i + 1] : norm[i + 1] / size;
+          norm[i + 2] = flat ? normal[i + 2] : norm[i + 2] / size;
+        }
+        geometry.attributes.position.needsUpdate = geometry.attributes.normal.needsUpdate = true;
+      }
+      // A wheel moves with the middle of its hub and its outer face. Their line gives it toe and camber.
+      for (const { axle, home, hub, face } of hubs) {
+        const side = Math.sign(home.x),
+          x = (p[3 * face] - p[3 * hub]) * side,
+          y = (p[3 * face + 1] - p[3 * hub + 1]) * side,
+          z = (p[3 * face + 2] - p[3 * hub + 2]) * side;
+        axle.position.set(
+          home.x + (shift[3 * hub] + shift[3 * face]) / 2,
+          home.y + (shift[3 * hub + 1] + shift[3 * face + 1]) / 2,
+          home.z + (shift[3 * hub + 2] + shift[3 * face + 2]) / 2,
+        );
+        axle.rotation.y = axle.userData.toe = Math.atan2(-z, x);
+        axle.rotation.z = Math.atan2(y, Math.hypot(x, z));
+      }
+    };
     body.userData.drive = (steer, wheelRadians, braking) => {
-      for (const m of steering) m.rotation.y = steer;
+      for (const m of steering) m.rotation.y = steer + m.userData.toe;
       for (const m of rolls) m.rotation.x = -wheelRadians;
       if (braking) light.color.setRGB(3.2, 0.075, 0.026);
       else light.color.setRGB(0.37, 0.001, 0.0006);

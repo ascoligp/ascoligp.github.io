@@ -27,7 +27,7 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1 }, get("game", {})),
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0 }, get("game", {})),
     records = get("times-piazza", []);
   cfg.laps = AP.raceLaps(cfg.laps);
   const tiltable = !!window.DeviceOrientationEvent && matchMedia("(pointer:coarse)").matches,
@@ -129,9 +129,10 @@
   function setup() {
     const d = AP.grid[cfg.car] || AP.grid[0];
     const toggle = (id, label, title) =>
-      '<button data-act="' + id + '" title="' + title + '" aria-pressed="' + cfg[id] + '">' +
+      '<button data-act="' + id + '" title="' + title + '" aria-pressed="' + !!cfg[id] + '">' +
       label + '<i class="switch"></i></button>';
     $("touch").classList.toggle("tilt", cfg.tilt && tiltable);
+    $("touch").classList.toggle("sequential", !!cfg.gearbox);
     $("setup").innerHTML =
       '<button data-act="car">' + livery(d) + d.team.name + ' · ' + d.number + icon("down") + '</button>' +
       (cfg.mode ? '<button data-act="laps">' + cfg.laps + (cfg.laps === 1 ? txt(" giro", " lap") : txt(" giri", " laps")) +
@@ -140,6 +141,7 @@
         toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("Durata di 5 giri", "Lasts 5 laps")) +
         '<button data-act="damage">' + txt("Danni: ", "Damage: ") + damageSetting()[2][cfg.damage][1].toLowerCase() +
         icon("down") + '</button>' : "") +
+      toggle("gearbox", txt("Cambio sequenziale", "Sequential gearbox"), txt("Cambi marcia tu", "You shift gears")) +
       (tiltable ? toggle("tilt", txt("Accelerometro", "Tilt steering"), txt("Sterza inclinando il telefono", "Steer by tilting the phone")) +
         (cfg.tilt ? '<button data-act="sensitivity">' + txt("Sensibilità: ", "Sensitivity: ") +
           sensitivitySetting()[2][cfg.sensitivity][1].toLowerCase() + icon("down") + '</button>' : "") : "");
@@ -257,6 +259,8 @@
       [txt("Cambia visuale", "Change camera"), "C"],
       [txt("Sosta ai box in gara", "Pit stop during a race"), "B"],
       [txt("Apri o chiudi il DRS", "Open or close the DRS"), "E"],
+      [txt("Marcia su (cambio sequenziale)", "Shift up (sequential gearbox)"), "X", txt("Tasto destro", "Right button")],
+      [txt("Marcia giù (cambio sequenziale)", "Shift down (sequential gearbox)"), "Z", txt("Tasto sinistro", "Left button")],
       [txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)"), "R"],
       [txt("Pausa", "Pause"), "Esc"],
     ];
@@ -272,7 +276,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -556,6 +560,11 @@
     if (!run.player.drs) message(txt("DRS non disponibile", "DRS not available"));
     run.toggleDrs();
   }
+  function shift(direction) {
+    if (state !== "drive" || !cfg.gearbox || count > 0) return;
+    const p = run.player;
+    if (!run.shift(direction) && direction < 0 && p.gear > 1 && p.pit < 0) message(txt("Giri troppo alti", "Revs too high"));
+  }
   function pit() {
     if (state !== "drive" || !run.race) return;
     if (run.lap === run.laps) {
@@ -664,6 +673,11 @@
         save("game", cfg);
         setup();
         break;
+      case "gearbox":
+        cfg.gearbox = +!cfg.gearbox;
+        save("game", cfg);
+        setup();
+        break;
       case "grid":
         launch(false, run.order().map((d) => d.id));
         break;
@@ -727,6 +741,10 @@
       case "drs":
         if (!e.detail) drs();
         break;
+      case "upshift":
+      case "downshift":
+        if (!e.detail) shift(a === "upshift" ? 1 : -1);
+        break;
       case "overview":
         setFly(false);
         tour.overview = !tour.overview;
@@ -743,7 +761,8 @@
   // Secondary touches may never generate a click while another finger holds GAS.
   // Handle all pointers immediately and keep click for keyboard/assistive activation.
   document.addEventListener("pointerdown", (e) => {
-    const act = e.button === 0 && (e.target.closest("[data-act=pit]") ? pit : e.target.closest("[data-act=drs]") && drs);
+    const act = e.button === 0 && (e.target.closest("[data-act=pit]") ? pit : e.target.closest("[data-act=drs]") ? drs :
+      e.target.closest("[data-act=upshift]") ? () => shift(1) : e.target.closest("[data-act=downshift]") && (() => shift(-1)));
     if (!act) return;
     e.preventDefault();
     act();
@@ -789,6 +808,8 @@
     if (e.code === "KeyC") camera();
     if (e.code === "KeyB") pit();
     if (e.code === "KeyE") drs();
+    if (e.code === "KeyX") shift(1);
+    if (e.code === "KeyZ") shift(-1);
     if (e.code === "KeyM") toggleAudio();
     if (e.code === "KeyR" && count <= 0) {
       run.resetRoad();
@@ -875,7 +896,12 @@
     updateTour();
   };
   let drag = null;
+  // With the sequential gearbox the mouse shifts: right button up, left button down.
   $("world").onpointerdown = (e) => {
+    if (state === "drive" && cfg.gearbox && e.pointerType === "mouse" && (e.button === 0 || e.button === 2)) {
+      e.preventDefault();
+      shift(e.button ? 1 : -1);
+    }
     if (state !== "tour") return;
     $("world").setPointerCapture(e.pointerId);
     drag = [e.clientX, e.clientY];
@@ -888,6 +914,9 @@
     drag = [e.clientX, e.clientY];
   };
   $("world").onpointerup = $("world").onlostpointercapture = () => (drag = null);
+  $("game").oncontextmenu = (e) => {
+    if (state === "drive" && cfg.gearbox) e.preventDefault();
+  };
   $("world").onwheel = (e) => {
     if (state !== "tour") return;
     e.preventDefault();
@@ -907,19 +936,12 @@
   function hud() {
     let p = run.player,
       s = run.sample,
-      speed = Math.round(p.v * 3.6),
-      gear = [0, 72, 109, 141, 174, 207, 244, 281, 335],
-      i = 1;
-    while (i < 8 && speed >= gear[i]) i++;
-    const rpm = clamp(
-      (i === 1 ? 0.12 : 0.56) + ((i === 1 ? 0.88 : 0.44) * (speed - gear[i - 1])) / (gear[i] - gear[i - 1]),
-      0,
-      1,
-    );
+      speed = Math.round(p.v * 3.6);
+    const rpm = run.revs(p);
     $("rev").firstElementChild.style.clipPath = "inset(0 " + (100 - (Math.round(rpm * 15) / 15) * 100) + "% 0 0)";
     $("rpm").textContent = String(Math.round(80 + rpm * 160) * 50).replace(/(\d{3})$/, " $1");
     $("kmh").textContent = speed;
-    $("gear").textContent = i;
+    $("gear").textContent = p.gear;
     $("gas").style.strokeDasharray = Math.round(pedal.gas * 100) + " 100";
     $("brake").style.strokeDasharray = Math.round(pedal.brake * 100) + " 100";
     // G-forces from the change of speed and heading since the last frame, smoothed.

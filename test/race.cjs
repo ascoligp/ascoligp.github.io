@@ -228,6 +228,22 @@ assert.equal(behind(2460, 60, 3, 135).player.v, alone);
 const grip = (s, lat) => { const session = behind(s, 40, lat, 1); return session.grip(session.player); };
 assert(grip(818, 0) < grip(818) && grip(818, 0) > 0.9 * grip(818));
 assert.equal(grip(2600, 0), grip(2600));
+// The wake fades gradually to the side: 1.2 m off line gives part of the tow.
+const tow = (lat) => behind(2460, 60, lat, 1).player.tow;
+assert(tow(1.2) > 0 && tow(1.2) < tow(0));
+// Dirty air is lost downforce: the same bend and gap cost more grip at 70 m/s than at 40 m/s.
+const dirty = (v) => {
+  const [wake, free] = [0, undefined].map((lat) => behind(818, v, lat, 1));
+  return 1 - wake.grip(wake.player) / free.grip(free.player);
+};
+assert(dirty(70) > 1.5 * dirty(40));
+// The wake also cuts braking on Via Dino Angelini: the car behind loses less speed in one second.
+const braking = (lat) => {
+  const session = behind(2460, 70, lat, 0);
+  for (let i = 0; i < 90; i++) session.step(1 / 90, { stop: true });
+  return session.player.v;
+};
+assert(braking(0) > braking() + 0.5);
 // Damage: a wall leaves none when off or outside a race, and more at each level.
 const crash = (cfg) => {
   const session = new AP.Session(tr, { assist: 2, laps: 3, ...cfg });

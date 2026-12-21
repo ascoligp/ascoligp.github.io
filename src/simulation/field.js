@@ -122,6 +122,8 @@
     if (!active.length) return;
     const running = active.filter((r) => r.pit < 0);
     const cars = [...running, p].filter((r) => session.solid(r));
+    // Lateral speed of a car, for the closing speed of a side contact.
+    const drift = (r) => (r === p ? r.v * Math.sin(r.yaw) : r.stepping / dt);
     // Plan against the same snapshot, then integrate and resolve contacts.
     for (const r of running) plan(r, session, dt, session.solid(r) ? cars : []);
     for (const r of active) {
@@ -153,6 +155,10 @@
             back = front === a ? b : a;
           if (pass < 3 && Math.abs(front.lat - back.lat) > 1.3 && Math.abs(d) < 5.05) {
             const sign = Math.sign(front.lat - back.lat);
+            // Each car takes the flank of the other along the length that they share.
+            const closing = sign * (drift(back) - drift(front)), shared = 2.675 - Math.abs(d) / 2;
+            session.contact(back, [sign, 0.3, -Math.abs(d) / 2], [-sign, 0, 0], closing, shared);
+            session.contact(front, [-sign, 0.3, Math.abs(d) / 2], [sign, 0, 0], closing, shared);
             const edge = tr.at(front.s).w - 1.16;
             front.lat = clamp(back.lat + sign * 2.1, -edge, edge);
             const rearEdge = tr.at(back.s).w - 1.16;
@@ -160,6 +166,10 @@
             if (Math.abs(front.lat - back.lat) >= 2.08) continue;
           }
           back.s -= 5.36 - Math.abs(d);
+          // Nose to tail: the nose of the rear car meets the tail of the front car across the width that they share.
+          const across = front.lat - back.lat, width = 1.04 - Math.abs(across) / 2;
+          session.contact(back, [across / 2, 0.3, -2.65], [0, 0, 1], back.v - front.v, width);
+          session.contact(front, [-across / 2, 0.3, 2.4], [0, 0, -1], back.v - front.v, width);
           if (back === p && back.v - front.v > 4) session.impact(0.85);
           back.v = Math.min(back.v, front.v * 0.985);
         }

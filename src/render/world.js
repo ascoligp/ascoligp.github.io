@@ -154,6 +154,7 @@
     function align(car, p, r, lean = 0, steer = 0) {
       car.position.set(...at(p, r.lat, 0.075));
       car.rotation.set(Math.atan(p.grade), Math.atan2(-p.dx, -p.dz) - lean, -steer * 0.018, "YXZ");
+      car.userData.deform(r.body);
       car.userData.drive(-steer * 0.3, r.travel / 0.36, r.brakes || false);
     }
     const chunks = scene.children.filter((m) => m.userData.chunk);

@@ -66,6 +66,7 @@ for (const m of [
   "simulation/track",
   "simulation/field",
   "simulation/engine",
+  "simulation/body",
   "render/car",
   "render/geometry",
   "render/landmarks",
@@ -113,11 +114,55 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const walls = (o) => /^wall\d$/.test(o.material?.name || "");
   (await makeWorld({}, tr, osm, land, {}, () => {})).render({ run, count: 2 }, { weather: 0, camera: 0 });
   const before = count(drawn, walls);
-  (await makeWorld({}, tr, osm, land, {}, () => {}, city)).render({ run, count: 2 }, { weather: 0, camera: 0 });
+  const world = await makeWorld({}, tr, osm, land, {}, () => {}, city);
+  world.render({ run, count: 2 }, { weather: 0, camera: 0 });
   const modelled = drawn.children.filter((o) => o.name.startsWith("city-"));
   assert(modelled.length > 20 && modelled.every((o) => o.userData.chunk && o.material));
   const faces = count(drawn, (o) => o.name.startsWith("city-"));
   assert(faces > 100000 && faces < 450000, "Modelled city has " + faces + " triangles");
   assert(count(drawn, walls) < before * 0.8, "Modelled buildings still drawn as outlines");
   console.log("Modelled city", { meshes: modelled.length, faces, outlines: [before, count(drawn, walls)] });
+  // Deformation: a hit on the right front corner moves the bodywork and the wheel there and nothing at the
+  // rear. No vertex is lost, and a repair gives the first shape back.
+  const crash = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 }), p = crash.player;
+  const show = () => world.render({ run: crash, count: 2 }, { weather: 0, camera: 0 });
+  show();
+  const car = drawn.children.find((o) => o.visible && o.name === "CT27 • " + p.team.name + " " + p.number);
+  const meshes = car.children.filter((o) => o.isMesh);
+  const skin = meshes.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a));
+  const wheel = car.children.find((o) => o.isGroup && o.position.x > 0 && o.position.z < 0);
+  const place = skin.geometry.attributes.position.array, first = place.slice(), hub = wheel.position.clone();
+  const shift = (where) => {
+    let most = 0;
+    for (let i = 0; i < place.length; i += 3)
+      if (where(first[i], first[i + 2]))
+        most = Math.max(most, Math.hypot(place[i] - first[i], place[i + 1] - first[i + 1], place[i + 2] - first[i + 2]));
+    return most;
+  };
+  crash.contact(p, [0.99, 0.3, -2.3], [-1, 0, 0.2], 40);
+  // The car binds its vertices to the nodes in slices, over the first frames after the hit.
+  for (let i = 0; i < 30; i++) {
+    crash.step(1 / 90, {});
+    show();
+  }
+  assert(shift((x, z) => x > 0.7 && z < -2) > 0.05, "The front corner kept its shape");
+  assert(shift((x, z) => z > 0.5) < 0.001, "The rear moved");
+  assert(wheel.position.distanceTo(hub) > 0.005 && wheel.position.toArray().every(Number.isFinite));
+  for (const { geometry } of meshes)
+    for (const name of ["position", "normal"]) assert(geometry.attributes[name].array.every(Number.isFinite));
+  // Cost of one update of the player's car while the shell moves.
+  const times = [];
+  while (p.body.awake) {
+    crash.step(1 / 90, {});
+    const t = performance.now();
+    car.userData.deform(p.body);
+    times.push(performance.now() - t);
+  }
+  times.sort((a, b) => a - b);
+  console.log("Deformation update", { vertices: place.length / 3, updates: times.length,
+    median: times[times.length >> 1].toFixed(3) + " ms", worst: times.at(-1).toFixed(3) + " ms" });
+  p.body = null;
+  show();
+  assert.deepEqual(place, first);
+  assert(wheel.position.equals(hub));
 })();

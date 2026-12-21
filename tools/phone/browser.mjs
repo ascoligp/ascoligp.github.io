@@ -209,7 +209,35 @@ try {
     await screen(390, 844);
     await sleep(300);
     await shot("6-menu-tilt-portrait");
-    console.log("Fake phone OK: strip, sliding pedals and tilt steering reach the game. Screenshots in out/phone/");
+
+    // Sequential gearbox: a third finger works the paddles while the strip and GAS are held.
+    const gear = () => page(`document.querySelector("#gear").textContent`);
+    await tap("[data-act=gearbox]");
+    await shot("7-menu-sequential-portrait");
+    await tap("[data-act=tilt]");
+    await screen(844, 390);
+    await tap("[data-act=start]");
+    await started();
+    await go();
+    await down("left", "#strip", 0.5);
+    await down("right", "[data-key=go]");
+    await sleep(2500);
+    assert.equal(await gear(), "1", "The car leaves first gear by itself");
+    await tap("[data-act=upshift]");
+    assert.equal(await gear(), "2", "The + paddle does not shift up under two held fingers");
+    await shot("8-race-sequential");
+    await move("right", "[data-key=stop]");
+    await sleep(1500);
+    await tap("[data-act=downshift]");
+    assert.equal(await gear(), "1", "The − paddle does not shift down");
+    await up("right");
+    await up("left");
+    await screen(390, 844);
+    await sleep(300);
+    await shot("9-race-sequential-portrait");
+    await tap("[data-act=pause]");
+    await tap("#inside [data-act=menu]");
+    console.log("Fake phone OK: strip, sliding pedals, tilt steering and shift paddles reach the game. Screenshots in out/phone/");
   }
   socket.close();
 } catch (e) {

@@ -922,6 +922,40 @@ progress::-webkit-progress-value {
   background: white;
   color: #101825;
 }
+/* Shift paddles of the sequential gearbox. The telemetry panel fills the space above the pedals,
+   so in landscape they sit beside the inner ends of the strip and of the pedals. */
+#touch .paddle {
+  display: none;
+  position: absolute;
+  bottom: 0;
+  width: 58px;
+  height: 100%;
+  font: 500 34px/1 Arial;
+}
+#touch.sequential .paddle {
+  display: block;
+}
+#touch [data-act="downshift"] {
+  left: calc(36vw + 26px);
+}
+#touch [data-act="upshift"] {
+  right: calc(2 * clamp(65px, 9vw, 102px) + 26px);
+}
+/* No room between the strip and the pedals: the paddles go to the edges, under the timing and BOX. */
+@media (max-aspect-ratio: 1/1), (max-width: 460px) {
+  #touch .paddle {
+    position: fixed;
+    top: max(170px, 22vh);
+    bottom: auto;
+    height: 52px;
+  }
+  #touch [data-act="downshift"] {
+    left: 3%;
+  }
+  #touch [data-act="upshift"] {
+    right: 3%;
+  }
+}
 #explore {
   background: linear-gradient(#050812a3, transparent 24%, transparent 72%, #050812ae);
 }
@@ -1467,7 +1501,7 @@ progress::-webkit-progress-value {
       linear-gradient(90deg, #080c12ed, #080c1299 30%, transparent 62%),
       linear-gradient(0deg, #080c12 13%, transparent 28%);
   }
-  #setup { margin-top: 2vh; font-size: 13px; }
+  #setup { margin-top: 2vh; font-size: 13px; flex-wrap: wrap; }
   #setup button { min-height: 34px; padding: 0 7px; gap: 5px; font-size: 13px; }
   #hero .primary { margin-top: 2vh; }
   #hero .eyebrow { display: none; }
