@@ -2,6 +2,9 @@
   const raceLaps = (value) => clamp(Math.round(Number(value) || 3), 1, 12);
   // DRS zones in lap metres: Via Dino Angelini and the start straight across the line.
   const drsZones = [[2460, 2858], [3328, 245]];
+  // Top speed of each gear in km/h, at the limiter. Each top is less than 1 / 0.62 times the one
+  // before, so a shift at the limiter lands inside the useful band of the next gear.
+  const gearTops = [72, 109, 141, 174, 207, 244, 281, 335];
 
   // Drive in world coordinates. Project the result back onto the road's
   // local axes so a bend changes relative yaw without steering the car.
@@ -40,7 +43,7 @@
       this.t = 0;
       const driver = AP.grid[cfg.car] || AP.grid[0];
       this.player = {
-        ...driver, v: 0, yaw: 0, steer: 0, travel: 0, brakes: false,
+        ...driver, v: 0, yaw: 0, steer: 0, travel: 0, brakes: false, gear: 1,
       };
       this.rivals = cfg.mode ? AP.opponents(driver.id) : [];
       this.cars = [...this.rivals, this.player];
@@ -49,9 +52,9 @@
         Object.assign(car, {
           s: cfg.mode ? slot.s : 0, lat: cfg.mode ? slot.lat : 0,
           pit: -1, pitTime: 0, served: false, pitVisits: 0, freshAt: 0, merging: false,
-          drs: 0, drsZone: -1, tow: 0, dirty: 0,
+          drs: 0, drsZone: -1, tow: 0, wake: 0, dirty: 0,
           lapStart: 0, completed: 0, best: Infinity, finish: null,
-          damage: 0,
+          damage: 0, body: null,
         });
       });
       this.line = cfg.mode ? AP.racingLine(tr) : [];
@@ -91,7 +94,7 @@
     tyreAge(p) { return this.wear ? Math.max(0, (p.s - p.freshAt) / this.tr.L) : 0; }
     grip(p) {
       const age = this.tyreAge(p);
-      return (1 - 0.16 * Math.min(1, age / 5) ** 2 - 0.55 * smooth((age - 5) / 0.22)) * (1 - 0.06 * p.dirty) * (1 - 0.25 * p.damage);
+      return (1 - 0.16 * Math.min(1, age / 5) ** 2 - 0.55 * smooth((age - 5) / 0.22)) * (1 - 0.16 * p.dirty) * (1 - 0.25 * p.damage);
     }
     // Seconds to the nearest car ahead on the road.
     gapAhead(p) {
@@ -102,17 +105,23 @@
       }
       return d / Math.max(p.v, 1);
     }
-    // Slipstream and dirty air from the nearest car ahead in line: p.tow fades out
-    // by 60 m, p.dirty by 35 m and only in fast corners.
+    // Slipstream and dirty air from the strongest wake among the cars ahead. A wake is full in line, fades
+    // to nothing at a half-width of 2.2 m + 1.5% of the gap and decays to nothing by 120 m. p.tow (35 m)
+    // cuts drag. p.wake (18 m) is lost downforce, so it grows with the square of the speed; p.dirty is
+    // its share in a bend.
     updateAero(p) {
-      let d = Infinity;
+      let tow = 0, wake = 0;
       for (const b of this.cars) {
-        const g = b === p || b.finish || b.pit >= 0 || Math.abs(b.lat - p.lat) >= 1.6 ? 0 : AP.gap(p, b, this.tr.L);
-        if (g > 0 && g < d) d = g;
+        const d = b === p || b.finish || b.pit >= 0 ? 0 : AP.gap(p, b, this.tr.L);
+        if (d <= 0 || d >= 120) continue;
+        const f = (1 - smooth((Math.abs(b.lat - p.lat) - 0.5) / (1.7 + 0.015 * d))) * (1 - smooth((d - 80) / 40));
+        tow = Math.max(tow, f * Math.exp(-d / 35));
+        wake = Math.max(wake, f * Math.exp(-d / 18));
       }
-      const corner = p.v < 35 ? 0 : clamp((Math.abs(this.tr.at(p.s).k) - 0.004) / 0.008, 0, 1);
-      p.tow = p.pit < 0 ? clamp((60 - d) / 54, 0, 1) : 0;
-      p.dirty = p.pit < 0 ? clamp((35 - d) / 29, 0, 1) * corner : 0;
+      const corner = clamp((Math.abs(this.tr.at(p.s).k) - 0.004) / 0.008, 0, 1);
+      p.tow = p.pit < 0 ? tow : 0;
+      p.wake = p.pit < 0 ? wake * Math.min(1.3, (p.v / 70) ** 2) : 0;
+      p.dirty = p.wake * corner;
     }
     // p.drs: 0 closed, 1 available, 2 open. A dry zone is free outside races. In a race it
     // needs a completed lap and a car less than a second ahead on entering the zone.
@@ -132,20 +141,62 @@
       if (p.drs && !p.brakes && p.pit < 0) p.drs = 3 - p.drs;
       return p.drs;
     }
+    // cfg.gearbox: 0 automatic, 1 sequential. The automatic gearbox, and the sequential one in
+    // the pit lane, pick the gear from the speed.
+    autoGear(p) {
+      if (this.cfg.gearbox && p.pit < 0) return;
+      const kmh = Math.round(p.v * 3.6);
+      p.gear = 1;
+      while (p.gear < 8 && kmh >= gearTops[p.gear - 1]) p.gear++;
+    }
+    // Revs for the rev lights and the engine sound, from 0 at idle to 1 at the limiter of the gear.
+    revs(p = this.player) {
+      const kmh = Math.round(p.v * 3.6), top = gearTops[p.gear - 1], low = gearTops[p.gear - 2] || 0;
+      return clamp(kmh < low ? 0.56 * kmh / low : p.gear > 1 ? 0.56 + 0.44 * (kmh - low) / (top - low)
+        : 0.12 + 0.88 * kmh / top, 0, 1);
+    }
+    // Sequential gearbox: +1 up, -1 down. A downshift that takes the revs more than 2% over the limiter is refused.
+    shift(direction) {
+      const p = this.player, gear = p.gear + direction;
+      if (!this.cfg.gearbox || p.pit >= 0 || gear < 1 || gear > 8 ||
+        (direction < 0 && p.v * 3.6 > 1.02 * gearTops[gear - 1])) return false;
+      p.gear = gear;
+      return true;
+    }
+    // Share of the drive left in a sequential gear: all of it from 62% of the top of the gear to the
+    // limiter, about a third near idle, none at the limiter. First gear pulls away on the clutch.
+    band(p) {
+      if (!this.cfg.gearbox) return 1;
+      const r = p.v * 3.6 / gearTops[p.gear - 1];
+      return r >= 1 ? 0 : p.gear === 1 ? 1 : 0.35 + 0.65 * smooth((r - 0.25) / 0.37);
+    }
+    // Engine braking with the throttle closed, from 0.4 m/s² near idle to 3 m/s² at the limiter.
+    engineBrake(p) {
+      return 0.4 + 2.6 * Math.min(1, p.v * 3.6 / gearTops[p.gear - 1]) ** 2;
+    }
     // Share of the aerodynamic drag that is left with the flap open and in the tow. Damage adds up to 120%.
-    drag(p) { return (p.drs === 2 ? 0.45 : 1) * (1 - 0.3 * p.tow) * (1 + 1.2 * p.damage); }
+    drag(p) { return (p.drs === 2 ? 0.45 : 1) * (1 - 0.34 * p.tow) * (1 + 1.2 * p.damage); }
+    // Returns the speed that the impact removes.
     impact(f = 0.56) {
       if (this.t - this.lastImpact > 0.47) {
-        const p = this.player;
+        const p = this.player, lost = p.v * (1 - f);
         p.damage = Math.min(1, p.damage + this.damage * p.v * (1 - f) / 30);
         p.v *= f;
         this.lastImpact = this.t;
         this.hit = 1;
+        return lost;
       }
+      return 0;
+    }
+    // Contact event for the body shell of body.js, in car coordinates: x to the right, y up, z to the rear.
+    // The normal points into the car. `half` is the half-width of the face of another car. The simulation
+    // runs without body.js: a contact then leaves no shape.
+    contact(p, point, normal, speed, half) {
+      if (AP.body) AP.body.hit(p, point, normal, speed, half);
     }
     resetRoad() {
       if (this.player.pit >= 0) return;
-      Object.assign(this.player, { lat: 0, yaw: 0, v: 0, steer: 0, brakes: false });
+      Object.assign(this.player, { lat: 0, yaw: 0, v: 0, steer: 0, brakes: false, gear: 1 });
       this.penalty += 2;
       this.invalid = true;
     }
@@ -166,6 +217,7 @@
           p.pitVisits++;
           p.freshAt = (p.completed + 1) * tr.L;
           p.damage = 0;
+          p.body = null;
         }
         return;
       }
@@ -205,8 +257,13 @@
       const target = assist === 0 ? lim * 1.04 : lim * 1.21 + 1;
       p.brakes = !!brake || (!manual && p.v > target + 0.65);
       this.updateDrs(p);
-      const acc = gas * (13.7 - 0.075 * p.v) * boost - 1.6 - 0.0008 * this.drag(p) * p.v ** 2 - 9 * q.grade;
-      p.v = clamp(p.v + dt * (p.brakes ? -23 * boost : acc), 0, 88);
+      this.autoGear(p);
+      const acc = gas * (13.7 - 0.075 * p.v) * boost * this.band(p) - 1.6 - 0.0008 * this.drag(p) * p.v ** 2 -
+        9 * q.grade - (gas ? 0 : this.engineBrake(p));
+      // The lost downforce of the wake also cuts braking on a straight; in a bend grip holds that share.
+      // Rivals keep their own braking controller in field.js.
+      const stop = 23 * boost * (1 - 0.16 * (p.wake - p.dirty));
+      p.v = clamp(p.v + dt * (p.brakes ? -stop : acc), 0, 88);
       const kmax = Math.min(0.235, (25 * boost) / Math.max(1, p.v ** 2));
       if (manual) {
         manualStep(this.tr, p, q, dt, inp, kmax);
@@ -232,7 +289,12 @@
       if (Math.abs(p.lat) > bound + extra) {
         p.lat = side * (bound + extra - 0.04);
         if (p.yaw * p.v * side > 0) {
-          if (!extra) this.impact(assist === 0 ? 0.75 : 0.54);
+          if (!extra) {
+            // The wall meets the front corner on its side. It closes at the lateral speed plus the speed lost.
+            const a = Math.abs(p.yaw), lateral = p.v * Math.sin(a);
+            this.contact(p, [side * 0.99, 0.3, -2.3], [-side * Math.cos(a), 0, Math.sin(a)],
+              lateral + this.impact(assist === 0 ? 0.75 : 0.54));
+          }
           p.yaw = extra ? 0 : -0.095 * side;
         }
       }
@@ -290,7 +352,9 @@
         this.driveRoad(p, dt, key);
         p.travel += dt * p.v;
       }
+      this.autoGear(p);
       if (this.rivals.length) AP.advance(this, dt);
+      for (const car of this.cars) if (car.body && car.body.awake) AP.body.step(car.body, dt);
       this.timing(p);
       // A trailing rival can still beat the player's corrected finish time.
       while (p.finish > this.t && this.rivals.some((r) => !r.finish)) {
@@ -302,5 +366,5 @@
       this.position = this.rivals.length ? this.order().indexOf(p) + 1 : 1;
     }
   }
-  Object.assign(AP, { raceLaps, Session });
+  Object.assign(AP, { raceLaps, gearTops, Session });
 })(AP);
