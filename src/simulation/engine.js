@@ -195,7 +195,10 @@
     driveRoad(p, dt, key) {
       const q = this.sample, assist = this.cfg.assist, grip = this.grip(p);
       const boost = (this.wet ? 0.72 : 1) * grip;
-      const gas = +!!key.go, brake = +!!key.stop, inp = clamp(+!!key.right - +!!key.left + (key.tilt || 0), -1, 1);
+      // key.tilt is the analog steering of a phone, sensor or strip, from -1 to 1. It is smooth already, so it
+      // skips most of the lag that turns a key press into a steering movement.
+      const gas = +!!key.go, brake = +!!key.stop, keys = +!!key.right - +!!key.left,
+        inp = clamp(keys + (key.tilt || 0), -1, 1), analog = !keys && key.tilt != null;
       const prev = p.s;
       const manual = assist === 2;
       const lim = this.speedLimit[q.i] * Math.sqrt(grip);
@@ -208,7 +211,7 @@
       if (manual) {
         manualStep(this.tr, p, q, dt, inp, kmax);
       } else {
-        p.steer = lerp(p.steer, inp, 1 - Math.exp(-dt * 8.6));
+        p.steer = lerp(p.steer, inp, 1 - Math.exp(-dt * (analog ? 20 : 8.6)));
         const turn = q.k * (assist ? 0.71 : 0.955) +
           p.steer * Math.min(0.145, 33 / Math.max(1, p.v ** 2)) -
           (!assist && !inp ? 0.0065 * p.lat : 0);

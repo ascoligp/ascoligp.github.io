@@ -27,10 +27,11 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false }, get("game", {})),
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1 }, get("game", {})),
     records = get("times-piazza", []);
   cfg.laps = AP.raceLaps(cfg.laps);
   const tiltable = !!window.DeviceOrientationEvent && matchMedia("(pointer:coarse)").matches,
+    sensor = AP.tilt(),
     fps = new URLSearchParams(window.location?.search).has("fps") && { n: 0, ms: 0 };
   const ghostKey = () => "ghost-piazza-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
   let language = get("language", "it") === "en" ? "en" : "it";
@@ -91,6 +92,15 @@
       ["pit", txt("Reali", "Realistic"), txt("Un urto forte distrugge l’auto. Solo i box la riparano.", "A hard hit wrecks the car. Only the pits repair it.")],
     ],
   ];
+  const sensitivitySetting = () => [
+    "sensitivity",
+    txt("Sensibilità dello sterzo", "Steering sensitivity"),
+    [
+      ["steer", txt("Bassa", "Low"), txt("Sterzo pieno a 36° di inclinazione. Per chi muove molto il telefono.", "Full lock at 36° of tilt. For large, relaxed movements.")],
+      ["steer", txt("Media", "Medium"), txt("Sterzo pieno a 26° di inclinazione.", "Full lock at 26° of tilt.")],
+      ["steer", txt("Alta", "High"), txt("Sterzo pieno a 18° di inclinazione. Per movimenti piccoli e rapidi.", "Full lock at 18° of tilt. For small, quick movements.")],
+    ],
+  ];
   let settings = sessionSettings();
   let state = "menu",
     world = null,
@@ -98,6 +108,7 @@
     run = null,
     key = {},
     count = 0,
+    recentre = false,
     fly = false,
     worldPromise = null,
     muted = false,
@@ -129,7 +140,9 @@
         toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("Durata di 5 giri", "Lasts 5 laps")) +
         '<button data-act="damage">' + txt("Danni: ", "Damage: ") + damageSetting()[2][cfg.damage][1].toLowerCase() +
         icon("down") + '</button>' : "") +
-      (tiltable ? toggle("tilt", txt("Accelerometro", "Tilt steering"), txt("Sterza inclinando il telefono", "Steer by tilting the phone")) : "");
+      (tiltable ? toggle("tilt", txt("Accelerometro", "Tilt steering"), txt("Sterza inclinando il telefono", "Steer by tilting the phone")) +
+        (cfg.tilt ? '<button data-act="sensitivity">' + txt("Sensibilità: ", "Sensitivity: ") +
+          sensitivitySetting()[2][cfg.sensitivity][1].toLowerCase() + icon("down") + '</button>' : "") : "");
   }
   function tools() {
     setup();
@@ -259,7 +272,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e i due pulsanti di sterzo. Con l’accelerometro attivo nel menu, sterza inclinando il telefono. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and steering buttons. With tilt steering enabled on the menu, tilt the phone to steer. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -534,6 +547,7 @@
     if (state !== "pause") return;
     modal.close();
     state = "drive";
+    recentre = true;
     tick = performance.now();
     frameId = requestAnimationFrame(frame);
   }
@@ -618,6 +632,9 @@
         break;
       case "damage":
         options(a, damageSetting());
+        break;
+      case "sensitivity":
+        options(a, sensitivitySetting());
         break;
       case "laps":
         show(txt("Giri di gara", "Race laps"),
@@ -781,11 +798,16 @@
   addEventListener("keyup", (e) => {
     if (keys[e.code]) key[keys[e.code]] = false;
   });
-  // Roll of the phone, positive to the right: 2° dead zone, full lock at 30°.
+  // The way the driver holds the phone during the countdown, or on resuming, is straight ahead.
+  let sensed = 0;
   addEventListener("deviceorientation", (e) => {
-    const a = screen.orientation?.angle ?? window.orientation ?? 0,
-      roll = a === 90 ? e.beta : a === 270 || a === -90 ? -e.beta : e.gamma;
-    key.tilt = cfg.tilt && tiltable && roll != null ? Math.sign(roll) * clamp((Math.abs(roll) - 2) / 28, 0, 1) : 0;
+    if (!cfg.tilt || !tiltable || e.beta == null || e.gamma == null) return;
+    sensor.sample(e.beta, e.gamma, screen.orientation?.angle ?? window.orientation ?? 0, (e.timeStamp - sensed) / 1000);
+    sensed = e.timeStamp;
+    if (count > 0 || recentre) sensor.centre();
+    recentre = false;
+    key.tilt = sensor.steer(cfg.sensitivity);
+    place(key.tilt);
   });
   addEventListener("blur", () => {
     release();
@@ -794,22 +816,58 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) pause();
   });
-  for (let el of document.querySelectorAll("[data-key]")) {
+  // One thumb works both pedals: it slides from one to the other without leaving the glass.
+  const pedalKeys = [...document.querySelectorAll("[data-key]")], thumbs = new Map();
+  function tread(id, pedal) {
+    if (pedal) thumbs.set(id, pedal);
+    else thumbs.delete(id);
+    for (const b of pedalKeys) {
+      const on = [...thumbs.values()].includes(b);
+      key[b.dataset.key] = on;
+      b.classList.toggle("held", on);
+    }
+  }
+  for (let el of pedalKeys) {
     el.onpointerdown = (e) => {
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
-      key[el.dataset.key] = true;
-      el.classList.add("held");
+      tread(e.pointerId, el);
     };
-    el.onpointerup =
-      el.onlostpointercapture =
-      el.onpointercancel =
-        () => {
-          key[el.dataset.key] = false;
-          el.classList.remove("held");
-        };
+    el.onpointermove = (e) => {
+      const under = pedalKeys.find((b) => {
+        const r = b.getBoundingClientRect();
+        return e.clientX >= r.left && e.clientX <= r.right;
+      });
+      if (under && thumbs.has(e.pointerId) && under !== thumbs.get(e.pointerId)) tread(e.pointerId, under);
+    };
+    el.onpointerup = el.onlostpointercapture = el.onpointercancel = (e) => tread(e.pointerId);
     el.oncontextmenu = (e) => e.preventDefault();
   }
+  // The steering strip: the distance of the thumb from the centre is the steering angle.
+  const strip = $("strip"), knob = strip.firstElementChild;
+  // The knob is 30 px wide and stays inside the strip.
+  const place = (at) => (knob.style.left = "calc(50% + " + at + " * (50% - 15px))");
+  function thumb(e) {
+    const r = strip.getBoundingClientRect(),
+      offset = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1);
+    key.tilt = AP.strip(offset);
+    place(offset);
+  }
+  strip.onpointerdown = (e) => {
+    e.preventDefault();
+    strip.setPointerCapture(e.pointerId);
+    strip.classList.add("held");
+    thumb(e);
+  };
+  strip.onpointermove = (e) => {
+    if (strip.classList.contains("held")) thumb(e);
+  };
+  strip.onpointerup = strip.onlostpointercapture = strip.onpointercancel = () => {
+    delete key.tilt;
+    strip.classList.remove("held");
+    place(0);
+  };
+  strip.oncontextmenu = (e) => e.preventDefault();
   $("trackPos").oninput = (e) => {
     setFly(false);
     tour.overview = false;
@@ -929,7 +987,8 @@
         ? flash
         : count > 0 || (p.s < 3 && run.t < 6)
           ? matchMedia("(pointer:coarse)").matches
-            ? txt("Tieni premuto GAS", "Hold GAS")
+            ? cfg.tilt && tiltable && count > 0 ? txt("Telefono fermo: così vai dritto", "Hold steady: this is straight ahead")
+              : txt("Tieni premuto GAS", "Hold GAS")
             : txt("W o ↑ per accelerare", "Press W or ↑ to accelerate")
           : "";
     let warn = "",
