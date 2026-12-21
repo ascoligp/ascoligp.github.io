@@ -874,11 +874,46 @@ progress::-webkit-progress-value {
   background: #0a0c15a8;
   border: 1px solid #fffa;
 }
-#touch div:first-child button {
+#strip {
+  position: relative;
+  width: calc(2 * clamp(65px, 9vw, 102px) + 10px);
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 14px;
+  pointer-events: auto;
+  touch-action: none;
   font: 500 54px/1 Arial;
+  border-radius: 12px;
+  background: #0a0c15a8;
+  border: 1px solid #fffa;
 }
-#touch.tilt div:first-child {
-  visibility: hidden;
+#strip::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  bottom: 22%;
+  border-left: 1px solid #fff6;
+}
+#strip i {
+  position: absolute;
+  left: 50%;
+  top: 5px;
+  bottom: 5px;
+  width: 30px;
+  margin-left: -15px;
+  border-radius: 9px;
+  background: #fffc;
+  opacity: 0.35;
+  pointer-events: none;
+}
+#strip.held i,
+#touch.tilt #strip i {
+  opacity: 1;
+}
+#touch.tilt #strip {
+  pointer-events: none;
+  color: transparent;
 }
 #touch button[data-key="go"] {
   background: #e72520cf;
@@ -996,6 +1031,9 @@ progress::-webkit-progress-value {
 @media (pointer: coarse), (max-width: 680px) {
   #touch {
     display: flex;
+  }
+  #strip {
+    width: calc(36vw + 10px);
   }
   #speedo,
   #hudLeft {

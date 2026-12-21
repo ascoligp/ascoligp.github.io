@@ -41,7 +41,7 @@ Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because th
 | Toggle sound | M |
 | Pause | Esc or P |
 
-Touch controls appear on small or touch screens. On phones with a motion sensor, the **Accelerometro** switch on the home screen replaces the steering buttons with tilt steering: full lock at 30° of roll, no effect below 2°. Add `?fps` to the address to show the frame rate under the lap timer. Settings and best times are stored per browser origin. The revised layout uses separate records. Previous records remain in browser storage.
+Touch controls appear on small or touch screens. The steering strip is analog: the further your thumb is from its centre, the more the car steers, and the ends give full lock. One thumb slides between GAS and FRENO without leaving the screen. On phones with a motion sensor, the **Accelerometro** switch on the home screen replaces the strip with tilt steering. Turn the phone like a steering wheel. The way you hold it during the countdown, or when you resume from a pause, is straight ahead, so you can play upright, leaning back or lying down. **Sensibilità** sets full lock at 36°, 26° or 18° of turn. Add `?fps` to the address to show the frame rate under the lap timer. Settings and best times are stored per browser origin. The revised layout uses separate records. Previous records remain in browser storage.
 
 ## Build and publish
 
@@ -54,6 +54,8 @@ The source lives on **main**. Publish the contents of **dist** at the root of **
 | npm start | Serve dist on loopback. |
 | npm test | Exercise simulation, traffic, scene construction, controls and local assets. |
 | npm run verify | Build, run the suite, launch an ephemeral HTTP server, GET every build file, compare bytes and shut down. |
+| node tools/phone/lab.cjs | Fake phone, simulated: a virtual driver with human reaction time drives laps with each input device and prints lap time, wall hits and steering noise. |
+| node tools/phone/browser.mjs | Fake phone in headless Edge or Chrome: a phone screen, touches and motion sensor events check the strip, the pedals and tilt steering, and save screenshots in out/phone. Add --show to drive the emulated phone by hand. |
 
 For a quick manual check, start a race, confirm 12/12 without qualifying on the grid, follow another car through the first turns, change camera, pause, resume and request a stop. Inspect the Arringo return in the flyover. Repeat on a touch device before releasing a change to the layout or rendering.
 
@@ -66,6 +68,7 @@ For a quick manual check, start a race, confirm 12/12 without qualifying on the 
 | src/ui | Game flow, controls, timing and Web Audio |
 | public | HTML, CSS, local vendor library, artwork, fonts and geographic exports |
 | tools/geo | Optional Python and Node rebuild pipeline and source snapshots |
+| tools/phone | Fake phone to measure and check phone steering without a phone |
 | scripts | Portable build and HTTP launcher, using Node built-ins |
 | test | Deterministic checks that run on Node |
 | docs | Architecture, geographic workflow, provenance, credits and limitations |

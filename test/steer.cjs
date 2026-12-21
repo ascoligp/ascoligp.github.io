@@ -1,0 +1,33 @@
+const assert = require("node:assert/strict");
+require("../src/simulation/track.js");
+require("../src/ui/steer.js");
+const orientation = require("../tools/phone/pose.cjs");
+
+// The same turn of the phone reads the same, flat, upright or leaning past vertical.
+for (const pitch of [25, 55, 85, 100])
+  for (const turn of [12, -30]) {
+    const e = orientation(pitch, turn);
+    assert(Math.abs(AP.wheel(e.beta, e.gamma, 90) - turn) < 0.01, "pitch " + pitch + ", turn " + turn);
+  }
+
+// A phone held 9° off level during the countdown drives straight. From there, 26° is full
+// lock at medium sensitivity and a smaller angle steers less at low sensitivity than at high.
+const sensor = AP.tilt();
+const hold = (turn) => {
+  const e = orientation(55, turn);
+  for (let i = 0; i < 60; i++) sensor.sample(e.beta, e.gamma, 90, 1 / 60);
+};
+hold(9);
+sensor.centre();
+assert.equal(sensor.steer(1), 0);
+hold(9 + 26);
+assert.equal(sensor.steer(1), 1);
+hold(9 - 13);
+assert(sensor.steer(1) < -0.2 && sensor.steer(1) > -0.6);
+assert(sensor.steer(0) > sensor.steer(1) && sensor.steer(1) > sensor.steer(2));
+
+// The strip is at rest under a thumb on its centre and at full lock before either end.
+assert.equal(AP.strip(0.05), 0);
+assert.equal(AP.strip(-0.75), -1);
+assert(AP.strip(0.4) > 0.3 && AP.strip(0.4) < 0.6);
+console.log("Tilt and strip steering OK");
