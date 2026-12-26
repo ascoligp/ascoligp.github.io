@@ -262,7 +262,8 @@
     ]) {
       const y = land.streetLevel(x, z);
       function rim(r0, h0, r1, h1, tint) {
-        const at = (i, r, h) => [x + Math.cos((i * pi) / 16) * r, y + h, z + Math.sin((i * pi) / 16) * r];
+        const at = (i, r, h) => [x + Math.cos((i * pi) / 16) * r * 1.24, y + h,
+          z + Math.sin((i * pi) / 16) * r * 0.81];
         for (let i = 0; i < 32; i++)
           B.quad(
             "plain",
@@ -286,10 +287,9 @@
       rim(0.19, 2.36, 0.1, 3.2, 0x677a6c);
     }
   }
-  function hipRoof(B, poly, top, tint, land, material = "tile", skeleton) {
+  function hipRoof(B, poly, top, tint, land, material = "coppi", skeleton) {
     const [x0,z0] = poly[0];
-    if (material === "tile" && x0 < -390 && x0 > -1250 && z0 < -35 && z0 > -475) {
-      material = "coppi";
+    if (material === "coppi" && skeleton) {
       tint = [0xfff6f1,0xeee5df,0xffdac7,0xf4eeea,0xebe8e3][Math.abs(Math.round(x0+z0))%5];
     }
     // All planes share the same pitch. Limit ridge height on broad buildings.
@@ -392,7 +392,7 @@
       if (modelled.has(index)) {
         if (flat.has(index)) {
           const tiles = [0xffe6da, 0xe5b696, 0xeec9b1, 0xe5d2c8, 0xffd0ac, 0xe2ba9e];
-          hipRoof(B, poly, flat.get(index), tiles[index % tiles.length], land, "tile", osm.roofs[index]);
+          hipRoof(B, poly, flat.get(index), tiles[index % tiles.length], land, "coppi", osm.roofs[index]);
         }
         continue;
       }
@@ -433,7 +433,7 @@
         points.push([u, v]);
       }
       let shape = points.map((q) => new T.Vector2(q[0], q[1]));
-      hipRoof(B, points, top, pick([0xffe6da, 0xe5b696, 0xeec9b1, 0xe5d2c8, 0xffd0ac, 0xe2ba9e]), null, "tile", osm.roofs[index]);
+      hipRoof(B, points, top, pick([0xffe6da, 0xe5b696, 0xeec9b1, 0xe5d2c8, 0xffd0ac, 0xe2ba9e]), null, "coppi", osm.roofs[index]);
       for (let j = 0; j < points.length; j++) {
         const [u, v] = points[j],
           [a, b] = points[(j + 1) % points.length],

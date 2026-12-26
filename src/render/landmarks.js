@@ -54,7 +54,7 @@
       const z = sign * 2.6;
       B.push("stone", [at(g, -6.7, 16.65, z), at(g, 6.7, 16.65, z), at(g, 0, 18.5, z)],
         0xc98e72, 0.88, [0, 0, 2, 0, 1, 0.6], [0, 1, 2]);
-      B.quad("tile", at(g, sign * 7.05, 16.59, -2.95), at(g, sign * 7.05, 16.59, 2.95),
+      B.quad("coppi", at(g, sign * 7.05, 16.59, -2.95), at(g, sign * 7.05, 16.59, 2.95),
         at(g, 0, 18.53, 2.95), at(g, 0, 18.53, -2.95), 0xffffff, sign > 0 ? 1 : 0.8, 2, 2);
     }
     block(0, 16.42, 13.8, 0.23, 5.6, 0xc69b79);
@@ -94,7 +94,7 @@
     band(21.95, 0.3, 4.55);
     for (let i = 0; i < 4; i++) {
       const face = { ...p, dx: Math.cos(i * Math.PI / 2), dz: Math.sin(i * Math.PI / 2) };
-      B.push("tile", [at(face, -1.65, 22.25, 1.65), at(face, 1.65, 22.25, 1.65), at(face, 0, 26.6)],
+      B.push("coppi", [at(face, -1.65, 22.25, 1.65), at(face, 1.65, 22.25, 1.65), at(face, 0, 26.6)],
         0xcd9f78, 0.63 + i * 0.1, [0, 0, 1, 0, 0.5, 1.4], [0, 1, 2]);
     }
     B.box(adj(p, 0, 26.45), 0.08, 1.1, 0.08, 0x3e403f);
@@ -291,7 +291,7 @@
     (x > -1211 && x < -1190 && z > -14 && z < 9);
   const romanSite = poly => poly.every(([x, z]) => inRomanSite(x, z));
   function romana(B, land, tr, osm) {
-    const level = tr.at(2339).y, top = land.high(-1200, -2) + 14;
+    const level = tr.at(2339).y, top = 168.7 - 0.15; // Eave of OSM footprint 919, including the coping.
     const inner = { x: -1186.1, z: -94.6, y: level - 0.36, dz: -0.1, dx: 0.995 };
     // Two small travertine arches beside the road, with an open sky above.
     for (const side of [-1, 1]) {

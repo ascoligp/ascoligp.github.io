@@ -129,6 +129,9 @@
           cell(x, z).buildings.push(poly);
     }
     function tree(x, z, type, scale = 1, ground = null, avenue = false, grove = false) {
+      // Keep trunks and crowns outside the memorial, portico and garages.
+      if ((x+488.1)**2+(z-14.9)**2<26 || (x+1010)**2+(z+5)**2<46) return;
+      if (x>-158 && x<8 && z>90+(x+143)*0.185 && z<104+(x+143)*0.185) return;
       if (x > 212 && x < 264 && z < -26 && z > -56) return;
       if (x > 205 && x < 252 && z > -188 && z < -135) return;
       if (x > 66 && x < 148 && z > 0 && z < 44 &&
@@ -163,7 +166,7 @@
         B.quad("tree-" + types[type], [x-dx,y,z-dz], [x+dx,y,z+dz],
           [x+dx,y+h,z+dz], [x-dx,y+h,z-dz], 0xffffff, shade);
       }
-      if (type !== 3 && x > -530 && x < 520 && z < 200 && z > -550) {
+      if (type !== 3 && x > -1220 && x < 520 && z < 200 && z > -550) {
         const tip = (i) => {
           const a = i * Math.PI / 2 + rotation, r = width * 0.55;
           return [x+Math.cos(a)*r,y+h*(i%2 ? 0.82 : 0.73),z+Math.sin(a)*r];
@@ -174,6 +177,24 @@
     const street = tr.at(2339).y - 0.39;
     for (const x of [-1169, -1177, -1185, -1192]) tree(x, -111.3 + (-1169 - x) * 0.18, 0, 1.18, street, true);
     for (let i = 0; i < 5; i++) tree(-1206 - i * 8, -104 + i * 1.7, 0, 1.36, street - i * 1.44, true);
+    for(const z of [-8.7,-0.6]) tree(-1022.7,z,3,1.3);
+    for(const [x,z] of [[-494,9],[-482,9],[-494,19],[-482,19]]) tree(x,z,1,0.5);
+    // Woodland around the cavea, the gardens of the Episcopio, and
+    // the opposite side of the pit lane along the Castellano.
+    for(let i=0;i<380;i++) {
+      const a=rand()*Math.PI, r=55+rand()*39;
+      tree(-1038+Math.cos(a)*r,5+Math.sin(a)*r,rand()<0.84?0:3,0.85+rand()*0.72,null,false,true);
+    }
+    for (let j=0;j<390;j++) {
+      const x=-166+rand()*291;
+      tree(x,137+rand()*53+0.07*x,j%6===0?3:j%2,0.77+rand()*0.73,null,false,true);
+    }
+    for(let x=-338;x<-244;x+=8) {
+      tree(x,89+rand()*6,3,0.98);
+      tree(x,112+rand()*8,0,1.26);
+    }
+    for(let x=-942;x<-705;x+=8)
+      tree(x,52+rand()*18,Math.floor(rand()*2),0.94);
     for (const [x, z] of osm.trees) tree(x, z, 0);
     // On the left of the descent the tree line climbs towards the upper
     // terrace, with a clearing around the mill and the schoolyard.

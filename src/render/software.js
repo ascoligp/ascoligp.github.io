@@ -278,7 +278,10 @@
             polygon([u,v,project(q,b+side*Math.min(1.05,r1)),project(p,w+side*Math.min(1.05,r0))],
               p.i%2 ? "#cd3030" : "#fff8ec");
           }
-          if (path === tr ? AP.hasBarrier(roadS, side) : side < 0 || p.s < 132 || p.s > 257)
+          const returning = path === tr.pit && p.s >= AP.pitExit.line;
+          if (returning && side < 0) polygon([u,v,project(q,b+0.22),project(p,w+0.22)],"#fff");
+          if (path === tr ? AP.hasBarrier(roadS,side) && !(side>0 && roadS>=tr.exit-44 && roadS<tr.exit-9)
+            : side < 0 ? !returning : p.s < 132 || (p.s > 257 && p.s < path.L-9))
             polygon([project(p,outer),project(q,end),project(q,end,1.1),project(p,outer,1.1)],turn ? "#dd3425" : "#e9ebea");
           polygon(
             [project(p, w - side * (r0 ? 0.16 : 0.34)), project(p, w - side * (r0 ? 0 : 0.18)),
@@ -303,12 +306,17 @@
             polygon([project(p, 0.8), project(p, 1), project(q, 1), project(q, 0.8)], bay.team.accent);
           }
         } else {
-          for (const [start, end] of AP.drsZones) {
-            const s = mod(p.s, tr.L);
-            for (const line of [start, end]) if (s <= line && line < s + 1.8) {
-              const a = tr.at(line), b = tr.at(line + 0.4);
-              polygon([project(a, -a.w), project(a, a.w), project(b, b.w), project(b, -b.w)],
-                line === start ? "#37efac" : "#ffffff");
+          for (const line of AP.drsLines) {
+            if (mod(line-p.s,tr.L) >= q.s-p.s) continue;
+            const a = tr.at(line), b = tr.at(line + 0.36);
+            polygon([project(a,-a.w),project(a,a.w),project(b,b.w),project(b,-b.w)],"#fff");
+            for (const side of [-1,1]) {
+              const [x,y,k] = project(a,side*(a.w+0.83),2.28);
+              c.fillStyle="#fff";
+              c.fillRect(x-0.74*k,y,k*1.48,k*0.74);
+              c.fillStyle="#080808";
+              c.font="bold "+(0.55*k)+"px Arial";
+              c.fillText("DRS",x-0.59*k,y+0.57*k,1.2*k);
             }
           }
         }

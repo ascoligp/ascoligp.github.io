@@ -7,11 +7,11 @@
   const { arch, bridge } = AP.landmarks;
   // Trimmed survey outlines by Via Carducci, Via Ariosto and the lower road.
   const descent = [718, 723, 732, 753, 755, 769, 770];
-  const buildings = new Set([...AP.centro.buildings, ...descent, 215, 564, 636, 675, 702, 725, 791, 798, 854, 870, 1073, 1083]);
+  const buildings = new Set([...AP.centro.buildings, ...AP.arringo.buildings, ...descent, 215, 564, 636, 675, 702, 725, 791, 798, 854, 870, 1073, 1083]);
   // The packed faces have no outline IDs. Test their centroids in the
   // corresponding blocks, including the cornices outside the wall lines.
   function replaced(x, z, osm) {
-    if (x < -400 && AP.centro.replaced(osm,x,z)) return true;
+    if (x < -90 && AP.centro.replaced(osm,x,z)) return true;
     if (x < -400) return x > -446 && x < -403 && z > -352 && z < -324;
     if (x < 119 || x > 447 || z < -231 || z > 145) return false;
     if (osm && x > 221 && x < 270 && z > -155 && z < -47 && descent.some(id => {
@@ -38,6 +38,7 @@
   // label is painted. Entries are [OSM node, category, X, Z, facade X, Z, heading, width].
   const shops = [
     ...AP.centro.shops,
+    ...AP.arringo.shops,
     [682395288, "KEBAB", 15.3, 11.3, 15, 7.24, -1.61, 4.2],
     [1869409253, "MODA", 27.2, 10.9, 27, 6.78, -1.61, 4.3],
     [639620111, "GASTRONOMIA", 36.2, 10.5, 35, 6.47, -1.61, 5.2],
@@ -51,9 +52,10 @@
     [5045525297, "RISTORANTE", -254.8, -327.3, -252, -329.65, -1.59, 6.4],
     [4454831591, "ANIMALI", 428.2, -205.2, 424, -198.4, 1.57, 11],
   ];
-  const labels = [...new Set([...shops.map(s => s[1]), "TEATRO", "MOLINO", "MARKET", "CECCO D'ASCOLI"])];
+  const labels = [...new Set([...shops.map(s => s[1]), "TRIBUNALE", "TEATRO", "MOLINO", "MARKET", "CECCO D'ASCOLI"])];
   function materials(mk) {
-    mk("shopSigns", tex(1024, 128 * labels.length, c => {
+    mk("shopSigns", tex(768, 96 * labels.length, c => {
+      c.scale(0.75,0.75);
       labels.forEach((s, i) => {
         const y = i * 128;
         c.fillStyle = ["#5e2821", "#244541", "#1f3549", "#8c3424"][i % 4];
@@ -148,6 +150,26 @@
       c.fillStyle=fill;
       c.fillRect(x,z,w,h);
     }
+    // The excavation is a terraced lawn, not a continuation of the
+    // pale satellite roof pixels. Keep the street network over this base.
+    c.fillStyle="#778050";
+    c.beginPath();
+    for (const [x,z] of [[-1110,-38],[-1068,-13],[-1020,-3],[-985,22],
+      [-1006,60],[-1069,64],[-1116,31]]) c.lineTo(x,z);
+    c.fill();
+    c.fillStyle="#b3a78a";
+    c.beginPath();
+    c.arc(-1038,5,21,0,Math.PI);
+    c.fill();
+    path([[-1114,-46],[-1099,-25],[-1079,-10],[-1067,11],[-1050,18]],3,"#cabc9c");
+    path([[-1086,-14],[-1096,18],[-1094,46],[-1052,58],[-1006,55]],2.6,"#c1ae92");
+    c.fillStyle="#b7ad9e";
+    c.fillRect(-681,33,83,56);
+    c.fillRect(-495,4,43,22);
+    c.fillStyle="#697453";
+    c.fillRect(-349,82,125,44);
+    c.fillRect(-102,117,166,35);
+    path([[-132,91],[-11,113],[36,123],[64,123],[107,111]],21,"#a3998e");
     // Paved commercial frontage above the wooded Castellano escarpment.
     c.fillStyle = "#aba69b";
     c.fillRect(350,-264,104,101);
@@ -215,7 +237,7 @@
         const d = s * depth/2;
         triangle(at(p,-w/2,h,d),at(p,w/2,h,d),at(p,0,h+rise,d),color);
         const edge = s * (w/2 + 0.28), half = depth/2 + 0.27;
-        quad(p.x < -390 ? "coppi" : "tile",at(p,edge,h,-half),at(p,edge,h,half),at(p,0,h+rise,half),at(p,0,h+rise,-half),
+        quad("coppi",at(p,edge,h,-half),at(p,edge,h,half),at(p,0,h+rise,half),at(p,0,h+rise,-half),
           tile, s > 0 ? 1 : 0.71, depth/4,w/8);
       }
     }
@@ -372,7 +394,7 @@
         }
       }
       if (id===769) AP.city.hipRoof(B,poly,top,0x93808a,null,"plain");
-      else AP.city.hipRoof(B,poly,top,id%2 ? 0xf0cac0 : 0xe9a89a,null,"tile",!outline && osm.roofs[id]);
+      else AP.city.hipRoof(B,poly,top,id%2 ? 0xf0cac0 : 0xe9a89a,null,"coppi",!outline && osm.roofs[id]);
     }
     const corners = (id,indices) => indices.map(i => osm.buildings[id][2][i]);
     house(770,147.2,136.4,0xffe5cb,0x434943,corners(770,[0,1,5,6]));
@@ -451,7 +473,7 @@
       THREE.ShapeUtils.triangulateShape(rampart,[]).flat());
     ring(keep,-10,10.3,25,10,limestone,"stone",12);
     ring(keep,14.75,10.52,0.52,10.52,limestone,"stone",12);
-    ring(keep,15.28,10.7,3.8,1.3,0xe2c1ae,"tile",12);
+    ring(keep,15.28,10.7,3.8,1.3,0xe2c1ae,"coppi",12);
     ring(keep,19.1,1.3,0.45,1.3,limestone,"stone",12);
     for(let i=0;i<12;i++)
       windowArch(adj(turn(keep,(i+0.5)*Math.PI/6),0,11.44,9.79),0.48,1.41);
@@ -475,7 +497,7 @@
       block(p,0,8.4,0,width*0.58,4.78,length);
       gable(p,width*0.58,length,13.18,2.45);
       for(const s of [-1,1]) {
-        quad(p.x < -390 ? "coppi" : "tile",at(p,s*w,8.4,-half),at(p,s*w,8.4,half),at(p,s*w*0.56,10.4,half),
+        quad("coppi",at(p,s*w,8.4,-half),at(p,s*w,8.4,half),at(p,s*w*0.56,10.4,half),
           at(p,s*w*0.56,10.4,-half),tile,s===1?1:0.79,length/4,1.5);
         const flank=turn(adj(p,s*w),s*Math.PI/2);
         for(let x=-half+3;x<half;x+=5.2) windowArch(adj(flank,x,5,0.06),0.38,1.3);
@@ -498,7 +520,7 @@
         windowArch(adj(face,0,9.7),0.88,1.72);
         const apse=adj(p,0,0,-half+2.8);
         ring(apse,-13,6.8,24,6.8,limestone,"stone",8);
-        ring(apse,11,7.05,2.2,0,tile,"tile",8);
+        ring(apse,11,7.05,2.2,0,tile,"coppi",8);
       }
     }
     basilica(point(139,154.6,123,Math.PI-0.095),19,26,true);
@@ -517,12 +539,12 @@
     for (const f of [-5,3,11]) windowArch(turn(adj(parish,8.1,6.6,f),Math.PI/2),0.44,2.33);
     const chapel = adj(parish,10.8,0,-18);
     ring(chapel,-7,6.12,17,6.12,limestone);
-    ring(chapel,10,6.29,2.8,5.25,tile,"tile");
-    ring(chapel,12.8,5.25,2.2,2.93,tile,"tile");
-    ring(chapel,15,2.93,0.63,0.44,tile,"tile");
+    ring(chapel,10,6.29,2.8,5.25,tile,"coppi");
+    ring(chapel,12.8,5.25,2.2,2.93,tile,"coppi");
+    ring(chapel,15,2.93,0.63,0.44,tile,"coppi");
     cross(adj(chapel,0,15.6));
     ring(adj(parish,2,0,-23),-6,5.1,16,5.1,limestone);
-    ring(adj(parish,2,0,-23),10,5.3,2,0,tile,"tile");
+    ring(adj(parish,2,0,-23),10,5.3,2,0,tile,"coppi");
 
     // Industrial courtyard on the inside of the descent. Ochre mill,
     // ashlar base, stair tower, silos and the long window bays.
@@ -649,7 +671,7 @@
       const base = id===4454831591 ? land.high(417,-215) : land.streetLevel(x,z);
       const p=point(x,base,z,angle);
       sign(adj(p,0,3.52),label,w,Math.min(1.16,w*0.17));
-      if (["BAR","PIZZERIA","TRATTORIA","GASTRONOMIA"].includes(label) && id!==6621456063) {
+      if (["BAR","PIZZERIA","TRATTORIA","GASTRONOMIA"].includes(label) && id!==6621456063 && (x>-310 || id===637949783)) {
         const color=label==="TRATTORIA"?0x367988:0x9b4435;
         for(let i=0;i<9;i++) {
           const a=w*(i/9-0.5),b=a+w/9;

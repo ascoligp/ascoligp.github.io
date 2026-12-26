@@ -246,12 +246,12 @@
         const along = (delta) => {
           if (r.pit < 0) {
             const after = r.s - r.origin - (tr.L - tr.entry + tr.exit) + delta;
-            if (r.served && after < 0) return tr.pit.at(tr.pit.L + after);
+            if (r.served && after < 0) return AP.geometry.adj(tr.pit.at(tr.pit.L + after),-AP.pitExit.offset);
             return tr.at(r.s + delta);
           }
           const s = r.pit + delta;
           if (s < 0) return tr.at(tr.entry + s);
-          if (s > tr.pit.L) return tr.at(tr.exit + s - tr.pit.L);
+          if (s > tr.pit.L) return AP.geometry.adj(tr.at(tr.exit + s - tr.pit.L),AP.pitExit.offset);
           return tr.pit.at(s);
         };
         const back = along(-f), forward = along(10);

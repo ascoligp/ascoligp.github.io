@@ -25,8 +25,8 @@
   // Limit removal to the church plots, without deleting the neighbouring blocks.
   const masks = new WeakMap();
   function replaced(osm,x,z) {
-    if (!osm || x > -500 || x < -1170 || z > -37 || z < -433) return false;
-    if (!masks.has(osm)) masks.set(osm, buildings.map(id => {
+    if (!osm || x > -90 || x < -1170 || z > 120 || z < -433) return false;
+    if (!masks.has(osm)) masks.set(osm, [...buildings,...AP.arringo.buildings].map(id => {
       const poly=osm.buildings[id][2], xs=poly.map(p=>p[0]), zs=poly.map(p=>p[1]);
       return [poly,Math.min(...xs)-1.2,Math.max(...xs)+1.2,Math.min(...zs)-1.2,Math.max(...zs)+1.2];
     }));
@@ -331,11 +331,47 @@
     }
     portal(adj(icona,0,0,13.86),3.1,5,false);
     oculus(adj(icona,0,9.32,13.86),1.12);
-    const leonardo=point(-1156.32,159.26,-124.14,pi/2+0.56);
-    block(leonardo,0,-6,0,16.68,18.3,12.2,stone);
-    gable(leonardo,16.68,12.2,12.3,2.45);
-    portal(adj(leonardo,0,0,6.22),2.64,4.72);
-    windowArch(adj(leonardo,0,7.5,6.24),0.94,2.37);
+    // The survey labels this footprint Auditorium San Leonardo. Restore
+    // the unfinished Rainaldi front facing Piazza Cecco d'Ascoli.
+    const angelo=point(-1156.32,158.84,-124.14,0.56);
+    block(angelo,0,-6,0,12.2,22.26,16.68,0xe6d6c3);
+    gable(angelo,12.2,16.68,16.26,1.9);
+    const face=adj(angelo,0,0,8.4);
+    block(face,0,-3,0,12.2,16.48,0.42,stone);
+    block(face,0,13.48,0,12.57,0.42,0.72,trim);
+    block(face,0,16,0,12.62,0.32,0.47,grey);
+    block(face,0,-1,0.73,6.5,1.18,1.9);
+    block(face,0,0.18,0.49,5.92,0.17,1.34);
+    block(face,0,0.35,0.41,5.3,0.18,0.98);
+    portal(adj(face,0,0.53,0.4),3.12,4.87,false);
+    for(const s of [-1,1]) {
+      block(face,s*4.38,0,0.42,2,12.76,0.58);
+      block(face,s*4.38,-1.7,0.88,2.4,4.41,1.68);
+      const column=adj(face,s*4.38,0,1.19);
+      for(const [y,r,h,t] of [[2.71,1.2,0.25,1.2],[2.96,1.09,0.29,0.88],
+        [3.25,0.86,8.25,0.71],[11.5,0.82,0.18,0.82],[11.68,0.75,0.83,1.08]])
+        ring(column,y,r,h,t,trim,"stone",24);
+      for(let j=0;j<12;j++) {
+        const leaf=adj(turn(column,j*pi/6),0,11.73,0.86);
+        ring(leaf,0,0.12,j%2?0.65:0.47,0.22,stone,"stone",6);
+      }
+      block(column,0,12.52,0,2.26,0.32,2.16);
+      block(column,0,12.84,0,2.48,0.64,2.48,trim);
+      for(const y of [0.24,2.38,2.6]) block(face,s*4.38,y,0.93,2.68,0.14,1.91);
+    }
+    const light=adj(face,0,7.17,0.46);
+    windowArch(light,1.63,3.54,0x423e3e);
+    for(let j=-1;j<=1;j++) block(light,j*0.81,0,0.06,0.09,4.87,0.12,oak,"plain");
+    for(let j=1;j<=4;j++) block(light,0,j*0.92,0.07,3.25,0.1,0.13,oak,"plain");
+    block(light,0,-0.33,0.47,4.75,0.35,1.42);
+    for(let j=-5;j<=5;j++) {
+      const rail=adj(light,j*0.39,0,1.06);
+      ring(rail,0,0.14,0.41,0.08,stone,"stone",8);
+      ring(rail,0.41,0.08,0.44,0.14,trim,"stone",8);
+    }
+    block(light,0,0.85,1.06,4.67,0.17,0.48);
+    block(light,0,5.14,0.12,0.56,0.51,0.47);
+    AP.arringo.build(B,land,osm,tr,{...kit,portal,oculus,pediment,cloister});
     // Recessed washhouse beside Viale Treviri and the bust in the garden.
     const wash=point(-1176,158.7,-115.8,1.34);
     block(wash,0,-5,0,12,4.11,4.95,stone);
