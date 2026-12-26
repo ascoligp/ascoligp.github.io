@@ -136,6 +136,26 @@
         grit(c, w, h, 38);
       }),
     );
+    // Reclaimed pantiles. Shade the curved barrel independently of the
+    // patches of pale lime, fired clay and darkened joints in each course.
+    mk("coppi", tex(256, 256, (c,w,h) => {
+      for (let x=0;x<w;x+=16) {
+        const curve=c.createLinearGradient(x,0,x+16,0);
+        curve.addColorStop(0,"#35271fa3");
+        curve.addColorStop(0.32,"#fff9e536");
+        curve.addColorStop(0.6,"#fff8ea03");
+        curve.addColorStop(1,"#412d2482");
+        for (let y=0;y<h;y+=32) {
+          c.fillStyle=pick(["#e9c2a8","#cda992","#d39b80","#bc9b8e","#cbb6a5","#edd2bd"]);
+          c.fillRect(x,y,16,32);
+          c.fillStyle="#543a3380";
+          c.fillRect(x,y,16,2);
+        }
+        c.fillStyle=curve;
+        c.fillRect(x,0,16,h);
+      }
+      grit(c,w,h,49);
+    }));
     mk(
       "strada",
       tex(256, 256, (c, w, h) => {

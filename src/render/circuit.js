@@ -11,6 +11,8 @@
       const points = [at(p, l1, h), at(p, r1, h), at(q, r2, h), at(q, l2, h)];
       push(m, points, col, light, [0, v0, u, v0, u, v0 + v, 0, v0 + v], [0, 1, 2, 0, 2, 3]);
     }
+    // Keep the rear edge of the barrier from folding across tight apexes.
+    const cap = p => Math.abs(p.k) > 0.12 ? 0.1 : 0.34;
     function paintRoad(path, pit = false) {
       const count = path.n - (pit ? 1 : 0);
       for (let i = 0; i < count; i++) {
@@ -31,13 +33,17 @@
             : side === 1 &&
               ((s > tr.entry - 4 && s < tr.entry + 48) || (s > tr.exit - 60 && s < tr.exit + 6));
           const runA = pit ? 0 : AP.runoff(s, side), runB = pit ? 0 : AP.runoff(t, side);
-          if (runA || runB)
-            stripe(p, q, a, a + side * runA, b, b + side * runB, h, 0xbeb9a3, "stone");
+          const outer = a+side*runA, end = b+side*runB;
+          if (runA || runB) {
+            stripe(p,q,a,outer,b,end,h,0xd3c4ac,"lastricato");
+            stripe(p,q,a,a+side*Math.min(1.05,runA),b,b+side*Math.min(1.05,runB),
+              h+0.028,i%2 ? 0xcd3030 : 0xfff8ec);
+          }
           const curbing = Math.abs(p.k) > 0.012;
-          const curb = curbing && Math.sign(p.k) === side && !pit;
+          const curb = curbing && Math.sign(p.k) === side && !pit && !runA && !runB;
           let color = Math.floor(i / 2) % 2 ? 0xe52b29 : 0xe9e9df;
           if (!open) {
-            stripe(
+            if (!runA && !runB) stripe(
               p,
               q,
               a,
@@ -50,10 +56,10 @@
             stripe(
               p,
               q,
-              a - 0.18 * side,
-              a - 0.34 * side,
-              b - 0.18 * side,
-              b - 0.34 * side,
+              a - (runA ? 0 : 0.18) * side,
+              a - (runA ? 0.16 : 0.34) * side,
+              b - (runB ? 0 : 0.18) * side,
+              b - (runB ? 0.16 : 0.34) * side,
               h + 0.024,
               0xf5f2e4,
             );
@@ -61,15 +67,17 @@
             if (!pit && s > 266 && s < 1460) {
               // A continuous stone shoulder and fascia, using the exact
               // tarmac vertices on both sides of every segment.
-              const edge = (v) => side * (v.w + (side < 0 && v.s > 870 && v.s < 1170 ? 2.35 : 1.15));
+              const edge = (v) => side * (v.w + Math.max(AP.runoff(v.s,side),
+                side < 0 && v.s > 870 && v.s < 1170 ? 2.35 : 1.15));
               const u = edge(p), v = edge(q);
               stripe(p, q, a, u, b, v, -0.035, 0xefe7d5, "stone", 0.3, path.ds / 5, s / 5);
               quad("stone", at(p, u, -25), at(q, v, -25), at(q, v, -0.035), at(p, u, -0.035),
                 0xe7d5b5, 0.85, path.ds / 5, 5, s / 5);
             } else {
-              quad("plain", at(p, a, h + 0.04), at(q, b, h + 0.04), at(q, b, -16), at(p, a, -16), 0x6b655a);
+              quad("plain", at(p, outer, h), at(q, end, h), at(q, end, -16), at(p, outer, -16), 0x6b655a);
             }
             if (!pit && !AP.hasBarrier(s, side)) continue;
+            a = outer; b = end;
             let ad =
               (s < 245 ||
                 s > tr.L - 120 ||
@@ -96,8 +104,8 @@
                 "plain",
                 at(p, a, 1.04),
                 at(q, b, 1.04),
-                at(q, b + 0.34 * side, 1.04),
-                at(p, a + 0.34 * side, 1.04),
+                at(q, b + cap(q) * side, 1.04),
+                at(p, a + cap(p) * side, 1.04),
                 ad ? 0xf9f6ec : faceCol,
               );
               if (
@@ -226,7 +234,7 @@
       872, 1080, 1210, 1325, 1470, 1490, 1520, 1910, 2055, 2283, 2448, 2670, 2860, 3015, 3130, 3200, 3300,
       3420, 3470, 3500,
     ])
-      if (AP.hasBarrier(s, 1)) flag(s, 1);
+      if (AP.hasBarrier(s, 1) && !AP.runoff(s,1)) flag(s, 1);
     for (let [s, dir] of [
       [292, -1],
       [405, 1],
@@ -242,9 +250,9 @@
     ]) {
       for (let j = -1; j < 2; j++) {
         const p = tr.at(s + 1 + j * 3.4),
-          r = -dir * (p.w + 0.63);
+          r = -dir * (p.w + AP.runoff(p.s,-dir) + 0.63);
         const l = adj(p, r, 1.12);
-        box(l, 0.12, 1.53, 0.1, 0x444751);
+        box(adj(l,0,-1.7), 0.12, 3.23, 0.1, 0x444751);
         let a = adj(l, 0.11 * dir, 0.12, -0.97),
           b = adj(l, 0.11 * dir, 0.12, 0.97);
         quad("chev", at(a), at(b), at(b, 0, 1.6), at(a, 0, 1.6), 0xffffff, 1, 1, 1);

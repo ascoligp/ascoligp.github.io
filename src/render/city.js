@@ -200,7 +200,13 @@
     };
     for (const [kind, vertices, indices] of osm.surfaces) {
       const [mat, tint, size] = palette[kind];
-      const p = vertices.map(([x, z]) => [x, land.streetLevel(x, z), z]);
+      const p = vertices.map(([x,z]) => {
+        let y = land.streetLevel(x,z);
+        // At the acute corner two adjacent grades meet under the kerb.
+        if (x > -623 && x < -612 && z > -386 && z < -375)
+          y -= 0.65 * AP.smooth(Math.min(x+623,-612-x,z+386,-375-z)/3);
+        return [x,y,z];
+      });
       // Cancel shared edges after clipping, leaving only exposed margins.
       const border = new Map();
       for (let i = 0; i < indices.length; i += 3) {
@@ -281,6 +287,11 @@
     }
   }
   function hipRoof(B, poly, top, tint, land, material = "tile", skeleton) {
+    const [x0,z0] = poly[0];
+    if (material === "tile" && x0 < -390 && x0 > -1250 && z0 < -35 && z0 > -475) {
+      material = "coppi";
+      tint = [0xfff6f1,0xeee5df,0xffdac7,0xf4eeea,0xebe8e3][Math.abs(Math.round(x0+z0))%5];
+    }
     // All planes share the same pitch. Limit ridge height on broad buildings.
     const draw = (points, pitch, a, b) => {
       const dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
@@ -306,6 +317,15 @@
         max = Math.max(max,d/1000);
       }
       const pitch = Math.min(0.31,2.7/max);
+      if (material === "coppi" && max > 3 && Math.round(x0-z0)%3 === 0) {
+        const [x,z] = nodes.find(n => n[2]/1000 === max);
+        const ridge = [x/1000,top+max*pitch,z/1000];
+        if (land) AP.model.fit(ridge,land);
+        const p = {x:ridge[0],y:ridge[1]-0.45,z:ridge[2],dx:1,dz:0};
+        B.box(p,0.68,1.43,0.84,0xebd2b6,"stone");
+        B.box({...p,y:p.y+1.43},0.81,0.12,0.95,0x84584a);
+        B.box({...p,y:p.y+1.55},0.33,0.4,0.39,0xad7054);
+      }
       for (const face of faces) {
         const points = face.map(i => vertices[i]);
         draw(points,pitch,points[points.length-1],points[0]);
@@ -382,7 +402,8 @@
         p = { x, y, z, dx: 1, dz: 0 };
       const dist = nearest(x, z);
       if (name === "Torre campanaria") {
-        AP.landmarks.campanile(B, { ...p, y: land.streetLevel(x, z) });
+        // Recover two metres of the old five-metre setback at Intervineas.
+        AP.landmarks.campanile(B, { ...p, y: land.streetLevel(x,z+2), z:z+2 });
         continue;
       }
       if (kind === "tower" && dist.d > 17) {

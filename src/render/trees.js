@@ -143,7 +143,7 @@
       if (p && p.s > 864 && p.s < 1170 && d < 20 + 12 * AP.smooth((930 - p.s) / 60) && z > p.z) return;
       if (z < -339 && z > -440 && (Math.abs(x + 189) < 13 || Math.abs(x + 134 + 0.2 * (z + 351)) < 9)) return;
       if (x > 297 && x < 480 && Math.abs(z + 17 + (x-300)*0.065) < 13) return;
-      if (p && d < p.w + width * 0.54 + 0.9) return;
+      if (p && d < p.w + AP.runoff(p.s,Math.sign((z-p.z)*p.dx-(x-p.x)*p.dz)) + width * 0.54 + 0.9) return;
       if (cell(x, z).buildings.some(poly => inside(poly, x, z))) return;
       if (osm.water.some(poly => inside(poly, x, z))) return;
       if (p && p.s > 1125 && p.s < 1165 && d < 16) return;
@@ -193,6 +193,15 @@
       tree(-1184, z, 3, 1.15);
       tree(-1174 + rand() * 5, z, 0);
     }
+    // Wooded slope below the Icona and the shaded side of the washhouse.
+    for (const [cx,cz,rx,rz] of [[-1159,-48,19,29],[-1110,-33,22,17],[-1183,-141,23,16]]) {
+      for (let j=0;j<90;j++) {
+        const a=rand()*2*Math.PI, d=Math.sqrt(rand());
+        tree(cx+rx*d*Math.sin(a),cz+rz*d*Math.cos(a),j%6===0?3:j%2,0.74+rand()*0.8,null,false,true);
+      }
+    }
+    for (const [x,z] of [[-856,-224],[-850,-198],[-879,-218],[-661,-320],[-666,-320],[-873,-193]])
+      tree(x,z,0,0.86);
     for (const [x, z, y] of extra) tree(x, z, Math.floor(rand() * 2), 0.8, y - 0.15);
     // Giardini Pubblici, the descent to the Tronto and the riverside promenade.
     for (const [start, end, side, spacing, species] of [
@@ -269,7 +278,7 @@
         for (let d=0;d<length;d+=3.8) {
           const t = (d + rand()*3.8)/length;
           const a = x + (u-x)*t, b = z+(v-z)*t;
-          if (a < -515 || a > 429 || b > 176 || b < -487) continue;
+          if (a < -660 || a > 429 || b > 176 || b < -487) continue;
           for (const side of [-1,1]) {
             for (const row of [4,8,13,18,24,31]) {
               const r = (row+4*rand()-2)*side;

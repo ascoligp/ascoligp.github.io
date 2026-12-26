@@ -6,17 +6,62 @@
     x = clamp(x, 0, 1);
     return x * x * (3 - 2 * x);
   }
-  // Distance, inside edge, extra paved runoff. Keep the old town walls intact.
+  // Inside paving from white line to barrier. The narrowest radii
+  // constrain the offset as well as the surrounding walls.
   const openings = [
-    [272, 307, -1, 2.4],
-    [1166, 1184, -1, 2],
-    [1835, 1869, 1, 3.2],
-    [2332, 2350, -1, 1.4],
+    [272,307,-1,2.95], [380,424,1,1.22], [454,494,-1,1.26],
+    [515,540,-1,0.95], [603,626,-1,1.32],
+    [1166,1184,-1,2.45], [1184,1201,1,1.28],
+    [1314,1340,1,3.04], [1338,1349,-1,1.22], [1355,1369,1,1.2],
+    [1369,1390,-1,0.91], [1428,1449,-1,0.92], [1490,1527,-1,0.88],
+    [1541,1565,-1,0.78], [1568,1597,1,2.7], [1647,1675,1,2.85],
+    [1697,1722,-1,0.37], [1826,1842,-1,1.55], [1835,1870,1,3.4],
+    [2323,2352,-1,1.38],
   ];
   function runoff(s, side) {
-    for (const [a, b, dir, extra] of openings)
-      if (side === dir && s > a && s < b) return extra * smooth(Math.min(s - a, b - s) / 7);
+    for (const [a,b,dir,extra] of openings)
+      if (side === dir && s>a && s<b) return extra*smooth(Math.min(s-a,b-s)/Math.min(8,(b-a)/2));
     return 0;
+  }
+  // Tyre centres and half widths from the CT27 model, metres. Forward
+  // distances are positive here. The footprint is 14 cm long.
+  const axles = [[1.658,0.825,0.166],[-1.682,0.793,0.203]];
+  function offTrack(path, car) {
+    const p = path.at(car.s);
+    if (Math.abs(car.lat) < p.w-1) return false;
+    const c=Math.cos(car.yaw), s=Math.sin(car.yaw);
+    const x=p.x-p.dz*car.lat, z=p.z+p.dx*car.lat;
+    const fx=p.dx*c-p.dz*s, fz=p.dz*c+p.dx*s;
+    // Test a triangle in the contact patch's local coordinates on all
+    // five separating axes. A shared point on the limit still counts.
+    function touches(a,b,d,width) {
+      if (Math.min(a[0],b[0],d[0])>width || Math.max(a[0],b[0],d[0]) < -width ||
+          Math.min(a[1],b[1],d[1])>0.07 || Math.max(a[1],b[1],d[1]) < -0.07) return false;
+      function split(u,v,w) {
+        const nx=v[1]-u[1], ny=u[0]-v[0], r=Math.abs(nx)*width+Math.abs(ny)*0.07;
+        const t=u[0]*nx+u[1]*ny, h=w[0]*nx+w[1]*ny;
+        return Math.min(t,h)>r || Math.max(t,h)<-r;
+      }
+      return !(split(a,b,d)||split(b,d,a)||split(d,a,b));
+    }
+    for (const [forward,offset,width] of axles) for (const side of [-1,1]) {
+      const wx=x+fx*forward-fz*side*offset, wz=z+fz*forward+fx*side*offset;
+      const steer=forward>0 ? (car.steer||0)*0.3 : 0;
+      const dx=fx*Math.cos(steer)-fz*Math.sin(steer), dz=fz*Math.cos(steer)+fx*Math.sin(steer);
+      const local=(q,k) => {
+        const u=q.x-q.dz*q.w*k-wx, v=q.z+q.dx*q.w*k-wz;
+        return [v*dx-u*dz,u*dx+v*dz];
+      };
+      // Look beyond the wheelbase on tight hairpins, where the inner
+      // edge is substantially shorter than the centreline.
+      let a,b;
+      for(let j=p.i-6;j<=p.i+7;j++) {
+        const q=path.point(j), u=local(q,-1), v=local(q,1);
+        if (a && (touches(a,b,v,width)||touches(a,v,u,width))) return false;
+        a=u; b=v;
+      }
+    }
+    return true;
   }
   const pitRules = { stop: (id) => 139 + id * 10, offset: 2.25, release: 310, limit: 60 / 3.6 };
   const drsZones = [[2500, 2898], [3368, 245]];
@@ -231,9 +276,8 @@
   }
   // The gate piers and the two church walls take the place of race barriers.
   function hasBarrier(s, side) {
-    if (runoff(s, side)) return false;
     if (s >= 1142 && s <= 1152) return false;
     return side < 0 ? s < 3277 || s > 3303 : s < 3268 || s > 3335;
   }
-  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, pitRules, hasBarrier, sectors, sectorColors, drsZones };
+  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsZones };
 })(globalThis);
