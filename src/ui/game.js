@@ -390,7 +390,8 @@
       road(tr, "#101623cf", 14);
       road(tr.pit, "#6be4fd", 4);
     }
-    AP.sectors.forEach(({ start, color }, i) => {
+    AP.sectors.forEach(({ start }, i) => {
+      const color = live ? run.sectorColor(i) : AP.sectorColors.neutral;
       road(tr, color, live ? 8 : 7, start, AP.sectors[i + 1]?.start);
       if (live) {
         const label = $("split" + i), time = run.player.splits[i];

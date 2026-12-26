@@ -66,6 +66,9 @@
       });
       this.line = cfg.mode ? AP.racingLine(tr) : [];
       this.gapUntil = 0;
+      this.fastestSectors = sectors.map(() => Infinity);
+      this.personalSectors = sectors.map(() => Infinity);
+      this.splitStatus = [];
       this.penalty = 0;
       this.lastImpact = this.lastCut = -10;
       this.pitRequest = false;
@@ -338,6 +341,13 @@
       return { s: value(1) / 100, lat: value(2) / 100, yaw: value(3) / 1000, travel: value(1) / 100,
         steer: 0, pit: -1, ghost: true, team: { color: "#78f7ff", accent: "#fff" }, number: "" };
     }
+    sectorColor(i) {
+      const status = this.splitStatus[i];
+      if (!status) return AP.sectorColors.neutral;
+      // Another car can take the outright best after the player's crossing.
+      if (Math.round(this.player.splits[i] * 1000) === this.fastestSectors[i]) return AP.sectorColors.fastest;
+      return AP.sectorColors[status];
+    }
     timing(p) {
       const me = p === this.player, time = me ? this.time : this.t;
       const line = (p.completed + 1) * this.tr.L;
@@ -345,8 +355,22 @@
         const i = p.nextSector, end = sectors[i + 1]?.start;
         if (p.s < (end ? line - this.tr.L + end : line)) return;
         const index = (this.race ? p.completed * sectors.length : 0) + i;
-        if (!i) p.splits = [];
-        p.splits.push(time - (i ? p.crossings[index - 1] : p.lapStart));
+        if (!i) {
+          p.splits = [];
+          if (me) this.splitStatus = [];
+        }
+        const split = time - (i ? p.crossings[index - 1] : p.lapStart);
+        p.splits.push(split);
+        if (!me || !this.invalid) {
+          const ms = Math.round(split * 1000);
+          this.fastestSectors[i] = Math.min(this.fastestSectors[i], ms);
+          if (me) {
+            const best = this.personalSectors[i];
+            this.splitStatus[i] = !Number.isFinite(best) || ms === best ? "neutral" :
+              ms < best ? "personal" : "slower";
+            this.personalSectors[i] = Math.min(best, ms);
+          }
+        }
         p.crossings[index] = time;
         p.nextSector++;
         if (me && this.race) {

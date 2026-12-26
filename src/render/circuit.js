@@ -58,7 +58,17 @@
               0xf5f2e4,
             );
 
-            quad("plain", at(p, a, h + 0.04), at(q, b, h + 0.04), at(q, b, -16), at(p, a, -16), 0x6b655a);
+            if (!pit && s > 305 && s < 1164) {
+              // A continuous stone shoulder and fascia, using the exact
+              // tarmac vertices on both sides of every segment.
+              const edge = (v) => side * (v.w + (side < 0 && v.s > 870 ? 2.35 : 1.15));
+              const u = edge(p), v = edge(q);
+              stripe(p, q, a, u, b, v, -0.035, 0xefe7d5, "stone", 0.3, path.ds / 5, s / 5);
+              quad("stone", at(p, u, -16), at(q, v, -16), at(q, v, -0.035), at(p, u, -0.035),
+                0xe7d5b5, 0.85, path.ds / 5, 3.2, s / 5);
+            } else {
+              quad("plain", at(p, a, h + 0.04), at(q, b, h + 0.04), at(q, b, -16), at(p, a, -16), 0x6b655a);
+            }
             if (!pit && !AP.hasBarrier(s, side)) continue;
             let ad =
               (s < 245 ||

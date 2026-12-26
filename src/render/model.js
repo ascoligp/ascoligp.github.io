@@ -123,6 +123,18 @@
           const ax = x0 + px * step, ay = height + py * step, az = z0 + pz * step;
           const ex = ux[r] * step, ey = uy[r] * step, ez = uz[r] * step,
             fx = wx[r] * step, fy = wy[r] * step, fz = wz[r] * step;
+          // Skip the extruded theatre and obsolete roadside strips. Decode
+          // the delta corner above even for faces we replace procedurally.
+          const w = r < start + quads ? 0.5 : 1 / 3;
+          const x = ax + (ex + fx) * w, z = az + (ez + fz) * w;
+          if (AP.landmarks.inTheatre(x, z)) continue;
+          if (land && z < -30 && z > -380 && x > -300 && x < 320 &&
+            (hex === "#67743f" || part.name === "rubble" || part.name === "brick")) {
+            // city.py starts each retaining wall 0.6 m beyond the edge.
+            // Keep the house facades behind it, even where materials match.
+            const { p, d } = land.nearest(ax, az);
+            if (p && p.s > 305 && p.s < 1170 && d < (hex === "#67743f" ? 28 : p.w + 0.85)) continue;
+          }
           let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
           const length = Math.hypot(nx, ny, nz) || 1;
           nx /= length; ny /= length; nz /= length;
@@ -161,12 +173,14 @@
           }
         }
       }
-      if (land) fit(position, land);
+      if (!k) continue;
+      const positions = position.subarray(0, v * 3);
+      if (land) fit(positions, land);
       const geometry = new T.BufferGeometry();
-      geometry.setAttribute("position", new T.BufferAttribute(position, 3));
-      geometry.setAttribute("uv", new T.BufferAttribute(uv, 2));
-      geometry.setAttribute("color", new T.BufferAttribute(tint, 3));
-      geometry.setIndex(new T.BufferAttribute(index, 1));
+      geometry.setAttribute("position", new T.BufferAttribute(positions, 3));
+      geometry.setAttribute("uv", new T.BufferAttribute(uv.subarray(0, v * 2), 2));
+      geometry.setAttribute("color", new T.BufferAttribute(tint.subarray(0, v * 3), 3));
+      geometry.setIndex(new T.BufferAttribute(index.subarray(0, k), 1));
       geometry.computeBoundingSphere();
       const mesh = new T.Mesh(geometry, materials[part.name] || materials.plain);
       mesh.userData.chunk = true;

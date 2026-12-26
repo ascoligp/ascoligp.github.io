@@ -37,7 +37,8 @@
     for (let p of osm.parks) paint(map, p, "#476834bd");
     for (let [w, t, p] of osm.roads) paint(map, p, "#9b9686", true, w);
     for (let p of osm.plazas) paint(map, p, "#e4d7c2");
-    for (let [h, t, p] of osm.buildings) paint(map, p, t === "church" ? "#deb689" : "#b17653b0");
+    for (let [h, t, p] of osm.buildings)
+      paint(map, p, AP.landmarks.inTheatre(...p[0]) ? "#e5d3b2" : t === "church" ? "#deb689" : "#b17653b0");
     for (const [a, b, depth] of [
       [[-134, -350], [-118, -429], 5], [[-191, -332], [-187, -436], 13], [[300, -18], [396, -23], 14],
     ]) {
@@ -147,7 +148,7 @@
         const hit = osm.buildings.find(
           ([h, t, pts]) => Math.abs(pts[0][0] - x) < 16 && Math.abs(pts[0][1] - z) < 16,
         );
-        return hit ? hit[0] : 0;
+        return hit ? (AP.landmarks.inTheatre(...hit[2][0]) ? 1.3 : hit[0]) : 0;
       });
     });
     function render(view, cfg) {
