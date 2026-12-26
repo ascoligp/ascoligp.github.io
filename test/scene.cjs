@@ -283,7 +283,7 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   console.log("Modelled city", { meshes: modelled.length, faces, outlines: [before, count(drawn, walls)] });
   // Deformation: a hit on the right front corner moves the bodywork and the wheel there and nothing at the
   // rear. No vertex is lost, and a repair gives the first shape back.
-  const crash = new AP.Session(tr, { mode: 1, weather: 0, assist: 0, damage: 3 }), p = crash.player;
+  const crash = new AP.Session(tr, { mode: 1, weather: 0, assist: 0, damage: 2 }), p = crash.player;
   const show = () => world.render({ run: crash, count: 2 }, { weather: 0, camera: 0 });
   show();
   const car = drawn.children.find((o) => o.visible && o.name === "CT27 • " + p.team.name + " " + p.number);

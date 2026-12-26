@@ -15,7 +15,8 @@ for (const car of AP.grid) {
   assert.equal(session.position, 12);
   Object.assign(p, { s: tr.entry, lat: 0 });
   session.enterPit(p, tr.entry - 1);
-  for (let i = 0; i < 2000 && !p.pitTime; i++) session.drivePit(p, 1 / 90);
+  for (let i = 0; i < 2000 && !p.choosing; i++) session.drivePit(p, 1 / 90);
+  assert(p.choosing);
   assert.equal(p.pit, AP.pitRules.stop(car.id));
   assert.equal(p.lat, AP.pitRules.offset);
 }
@@ -141,6 +142,7 @@ for (let i = 0; i < 800 * 90 && !longRace.finished; i++) {
   const p = longRace.player;
   if (longRace.lap === 5 && p.pit < 0) longRace.pitRequest = true;
   longRace.step(1 / 90, { go: true });
+  if (p.choosing) longRace.chooseTyre(0);
   if (p.pitTime > 0) {
     stopped++;
     assert.equal(p.pit, AP.pitRules.stop(p.id));
@@ -157,8 +159,10 @@ for (let i = 0; i < 800 * 90 && !longRace.finished; i++) {
   }
 }
 assert(longRace.finished && stopped >= 269 && released);
-assert(longRace.cars.every((r) => r.pitVisits === 1 && longRace.tyreAge(r) < 1.2 && !r.merging));
-console.log("Qualifying, 6 laps and 12 tyre changes OK");
+longRace.classify();
+assert(longRace.cars.every(r=>r.finish && !r.merging));
+assert(longRace.rivals.some(r=>r.pitVisits>0) && longRace.rivals.some(r=>!r.pitVisits));
+console.log("Qualifying and 6 laps with split strategies OK");
 
 // A rival just behind the line wins on corrected time when the player cut a corner.
 const penaltyRace = new AP.Session(tr, { mode: 1, laps: 1, assist: 0 });

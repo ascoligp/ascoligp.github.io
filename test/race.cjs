@@ -1,5 +1,11 @@
 const assert = require("node:assert/strict");
 for (const name of ["track", "field", "engine"]) require("../src/simulation/" + name + ".js");
+// Isolate on-track dynamics from the initial out lap.
+function onRoad(cfg) {
+  const run = new AP.Session(tr,cfg);
+  Object.assign(run.player,{pit:-1,lat:0,s:0,outLap:0});
+  return run;
+}
 const tr = AP.trackFrom(require("../public/geo/track.json"));
 assert.equal(tr.L, 3525.89);
 assert(tr.at(2339).x < -1155 && tr.at(2318).w > 6);
@@ -47,11 +53,11 @@ for (const p of tr.nodes) {
   assert(Number.isFinite(p.k + p.grade + p.y + p.x + p.z));
   assert(Math.abs(p.grade) < 0.18);
 }
-// Random fronts belong only to the race. Force a dry start to verify
+// Random fronts apply to qualifying and races. Force a dry start to verify
 // the sequence of cloud, rain, lost grip and delayed drying.
 for (const cfg of [{ mode: 0 }, { mode: 1, qualifying: true }]) {
   const session = new AP.Session(tr, { ...cfg, weather: 3 });
-  assert(!session.variable && !session.water);
+  assert.equal(session.variable,!!cfg.mode);
 }
 const change = new AP.Session(tr, { mode: 1, weather: 3, assist: 0 });
 change.rain = change.clouds = change.water = 0;
@@ -78,6 +84,7 @@ for (const weather of [0, 1, 2, 3])
       stopped = 0;
     while (!run.finished && run.lapTimes.length < 3 && n++ < 100000) {
       run.step(1 / 90, { go: true });
+      if (run.player.choosing) run.chooseTyre(run.wet ? 2 : 1);
       if (run.pitTime > 0 && run.player.v === 0) stopped++;
       assert(Number.isFinite(run.sample.x + run.sample.z + run.time + run.player.v));
     }
@@ -100,7 +107,7 @@ for (const weather of [0, 1, 2, 3])
     );
   }
 for (const assist of [0, 1, 2]) {
-  let s = new AP.Session(tr, { mode: 0, weather: 0, assist });
+  let s = onRoad({ mode: 0, weather: 0, assist });
   for (let i = 0; i < 180; i++) s.step(1 / 90, { go: true, right: i > 126 });
   assert(s.player.lat > 0);
   let v = s.player.v;
@@ -160,7 +167,7 @@ for (let s = 1840; s <= 1867; s++) assert(AP.hasBarrier(s, 1));
 assert(AP.runoff(1850, 1) > 3);
 assert.equal(new AP.Session(tr, { mode: 1, laps: 99 }).laps, 12);
 assert.equal(new AP.Session(tr, { mode: 1, laps: -1 }).laps, 1);
-const cut = new AP.Session(tr, { mode: 0, assist: 0 });
+const cut = onRoad({ mode: 0, assist: 0 });
 // A wheel can still touch the inside white line with the centre of
 // the car beyond it. Both yaw directions must keep that lap valid.
 for (const [s,side] of [[292,-1],[1326,1],[1580,1],[1660,1],[1850,1]]) {
@@ -208,8 +215,8 @@ for (let i = 0; i < 12; i++) {
   assert.equal(new Set(session.cars.map((r) => r.s)).size, 12);
   assert.equal(session.laps, 1);
 }
-const dry = new AP.Session(tr, { mode: 0, assist: 2, weather: 0 });
-const rain = new AP.Session(tr, { mode: 0, assist: 2, weather: 2 });
+const dry = onRoad({ mode: 0, assist: 2, weather: 0 });
+const rain = onRoad({ mode: 0, assist: 2, weather: 2 });
 for (const session of [dry, rain]) {
   session.player.v = 40;
   for (let i = 0; i < 35; i++) session.step(1 / 90, { right: true, stop: true });
@@ -218,12 +225,14 @@ for (const session of [dry, rain]) {
   const angle = heading();
   for (let i = 0; i < 10; i++) session.step(1 / 90, {});
   assert.equal(session.player.steer, 0);
-  assert(Math.abs(heading() - angle) < 1e-8);
+  // A finite yaw relaxation replaces instant grip when releasing steering.
+  assert(Math.abs(heading() - angle) < 0.06);
+  assert(Math.abs(session.player.yawRate) < 0.2);
 }
 assert(dry.player.v < rain.player.v);
 // Tilt steering is analog: part of the lock, on the side of the tilt.
 const tilted = (key) => {
-  const session = new AP.Session(tr, { mode: 0, assist: 2, weather: 0 });
+  const session = onRoad({ mode: 0, assist: 2, weather: 0 });
   session.player.v = 40;
   for (let i = 0; i < 35; i++) session.step(1 / 90, key);
   return session.player.yaw;
@@ -234,7 +243,7 @@ assert(tilted({ tilt: -0.6 }) < -0.4 * lock);
 
 // Enter the first left at speed without touching the steering. The road
 // bends away, but the car continues in a straight line until contact.
-const manual = new AP.Session(tr, { mode: 0, assist: 2 });
+const manual = onRoad({ mode: 0, assist: 2 });
 Object.assign(manual.player, { s: 281, v: 42 });
 const start = manual.sample;
 for (let i = 0; i < 17; i++) {
@@ -248,7 +257,7 @@ assert(manual.player.lat > 1 && manual.player.v > 42);
 
 // DRS: only in a dry zone, and in a race only from a completed lap with a car less than a second ahead.
 const drsAt = (cfg, ahead, completed = 0) => {
-  const session = new AP.Session(tr, { assist: 2, weather: 0, laps: 3, ...cfg });
+  const session = onRoad({ assist: 2, weather: 0, laps: 3, ...cfg });
   for (const r of session.rivals) r.s = 1200;
   if (ahead) session.rivals[0].s = 2500 + ahead;
   Object.assign(session.player, { s: 2480, v: 60, lat: 0, completed });
@@ -305,7 +314,8 @@ assert.equal(behind(2500, 60, 3, 135).player.v, alone);
 // Dirty air costs a little grip in the fast bend at 818 m, none on the straight.
 const grip = (s, lat) => { const session = behind(s, 40, lat, 1); return session.grip(session.player); };
 assert(grip(818, 0) < grip(818) && grip(818, 0) > 0.9 * grip(818));
-assert.equal(grip(2640, 0), grip(2640));
+// The wake also changes spring compression slightly on a straight.
+assert(Math.abs(grip(2640,0)-grip(2640))<0.001);
 // The wake fades gradually to the side: 1.2 m off line gives part of the tow.
 const tow = (lat) => behind(2500, 60, lat, 1).player.tow;
 assert(tow(1.2) > 0 && tow(1.2) < tow(0));
@@ -324,19 +334,19 @@ const braking = (lat) => {
 assert(braking(0) > braking() + 0.5);
 // Damage: a wall leaves none when off or outside a race, and more at each level.
 const crash = (cfg) => {
-  const session = new AP.Session(tr, { assist: 2, laps: 3, ...cfg });
+  const session = onRoad({ assist: 2, laps: 3, ...cfg });
   for (const r of session.rivals) r.s = 1200;
   Object.assign(session.player, { s: 281, v: 42, lat: 0 });
   for (let i = 0; i < 300 && !session.hit; i++) session.step(1 / 90, { go: true });
   assert(session.hit);
   return session.player.damage;
 };
-assert.equal(crash({ mode: 0, damage: 3 }), 0);
-const hurt = [0, 1, 2, 3].map((damage) => crash({ mode: 1, damage }));
-assert(hurt[0] === 0 && hurt[1] > 0 && hurt[1] < hurt[2] && hurt[2] < hurt[3]);
+assert.equal(crash({ mode: 0, damage: 2 }), 0);
+const hurt = [0, 1, 2].map((damage) => crash({ mode: 1, damage }));
+assert(hurt[0] === 0 && hurt[1] > 0 && hurt[1] < hurt[2]);
 // A damaged car loses more speed coasting (drag) and less under braking (grip).
 const straight = (damage, key) => {
-  const session = new AP.Session(tr, { mode: 1, assist: 2, laps: 3, damage: 3 });
+  const session = new AP.Session(tr, { mode: 1, assist: 2, laps: 3, damage: 2 });
   for (const r of session.rivals) r.s = 1200;
   Object.assign(session.player, { s: 2510, v: 60, lat: 0, damage });
   for (let i = 0; i < 90; i++) session.step(1 / 90, key);
@@ -346,13 +356,14 @@ assert(straight(0.6, {}) < straight(0, {}) - 1);
 assert(straight(0.6, { stop: true }) > straight(0, { stop: true }) + 1);
 // The pit stop repairs the car and takes longer than for an intact one.
 const service = (damage) => {
-  const session = new AP.Session(tr, { mode: 1, assist: 0, laps: 3, damage: 3 });
+  const session = new AP.Session(tr, { mode: 1, assist: 0, laps: 3, damage: 2 });
   for (const r of session.rivals) r.s = 1200;
   Object.assign(session.player, { s: tr.entry - 30, v: 20, lat: 0, damage });
   session.pitRequest = true;
   let stopped = 0;
   for (let i = 0; i < 9000 && !session.player.served; i++) {
     session.step(1 / 90, { go: true });
+    if (session.player.choosing) session.chooseTyre(0);
     if (session.pitTime > 0) stopped++;
   }
   assert(session.player.served && session.player.damage === 0);

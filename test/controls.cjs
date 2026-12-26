@@ -77,6 +77,10 @@ let m = performance.now();
 async function ready() {
   for (let i = 0; !f && i < 200; i++) await new Promise((r) => setTimeout(r, 10));
   assert(f, "animation did not start");
+  if (els.modal.open) {
+    assert.equal(els.inside.innerHTML.match(/data-act="tyre"/g)?.length,3);
+    await act("tyre",{val:els.inside.innerHTML.includes("bagnata") ? 2 : 0});
+  }
 }
 const frames = (n) => {
   for (let i = 0; i < n; i++) {
@@ -127,19 +131,19 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   assert(els.modal.open);
   await act("resume");
   press("KeyW");
-  frames(1750);
+  frames(2650);
   assert(f && !els.modal.open && els.lap.textContent.includes("2 / ∞"));
   assert(!els.best.textContent.includes("––"));
   await act("menu");
-  assert(JSON.parse(storage.get("cento27-ghost-cecco-0-wet")).frames.length > 200);
-  assert(!storage.has("cento27-ghost-cecco-0-dry"));
+  assert(JSON.parse(storage.get("cento27-ghost-dynamics-0-wet")).frames.length > 200);
+  assert(!storage.has("cento27-ghost-dynamics-0-dry"));
   await act("choice", { keyname: "weather", val: 0 });
   await act("start");
   await ready();
   press("KeyW");
-  frames(1100);
+  frames(2130);
   const best = els.best.textContent;
-  assert(storage.has("cento27-ghost-cecco-0-dry"));
+  assert(storage.has("cento27-ghost-dynamics-0-dry"));
   await act("menu");
   await act("choice", { keyname: "weather", val: 1 });
   await act("start");
@@ -148,11 +152,15 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   assert.equal(els.best.textContent, best);
   await act("menu");
   await act("language");
+  await act("assist");
+  for (const id of ["assist","steer","expert"]) assert(els.inside.innerHTML.includes("#"+id+'"'));
   await act("mode");
   assert(els.inside.innerHTML.includes("12 cars"));
   await act("choice", { keyname: "mode", val: 1 });
   await act("weather");
-  assert(els.inside.innerHTML.includes("Variable"));
+  assert(els.inside.innerHTML.includes("Variable") && els.inside.innerHTML.includes("#variable"));
+  await act("damage");
+  for (const id of ["safe","partial","impact"]) assert(els.inside.innerHTML.includes("#"+id+'"'));
   await act("choice", { keyname: "weather", val: 3 });
   await act("choice", { keyname: "mode", val: 0 });
   assert(els.setters.innerHTML.includes("Clear"));
@@ -186,7 +194,14 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   assert(els.hint.textContent.includes("cancelled"));
   pitPointer();
   press("KeyW");
-  frames(4500);
+  for(let i=0;i<2400 && !els.modal.open;i++) frames(1);
+  assert(els.inside.innerHTML.includes("Change tyres"));
+  const stopped=els.timer.textContent;
+  frames(10);
+  assert.notEqual(els.timer.textContent,stopped);
+  await act("tyre",{val:1});
+  press("KeyW");
+  frames(4800);
   assert(els.inside.innerHTML.includes("Finish"));
   assert.equal(els.inside.innerHTML.match(/<li /g).length, 12);
   assert.equal(els.inside.innerHTML.match(/\+\d+\.\d{3} s<\/b>/g).length, 11);

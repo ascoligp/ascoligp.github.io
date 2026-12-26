@@ -17,7 +17,7 @@ const settle = (session, key) => { for (let i = 0; i < 180; i++) session.step(1 
 // A wall on the right at a closing speed near 40 m/s crumples the right front corner for good. The left side
 // and the survival cell keep their shape, and a faster hit leaves more.
 const wall = (v) => {
-  const session = new AP.Session(tr, { mode: 1, damage: 3, assist: 2, weather: 0 });
+  const session = new AP.Session(tr, { mode: 1, damage: 2, assist: 2, weather: 0 });
   Object.assign(session.player, { s: 2600, v, lat: tr.at(2600).w - 1.3, yaw: 0.4 });
   for (let i = 0; i < 9 && !session.hit; i++) session.step(1 / 90, {});
   assert(session.hit && session.player.body.awake);
@@ -36,7 +36,7 @@ for (const car of intact.cars) {
   intact.contact(car, [0.99, 0.3, -2.3], [-1, 0, 0.2], 40);
   assert.equal(car.body, null);
 }
-const shunt = new AP.Session(tr, { mode: 1, damage: 3, assist: 2, laps: 3 });
+const shunt = new AP.Session(tr, { mode: 1, damage: 2, assist: 2, laps: 3 });
 for (const r of shunt.rivals) r.s = 1200;
 const [front] = shunt.rivals, rear = shunt.player;
 Object.assign(front, { s: 2505.4, v: 20, lat: 0, reaction: 0 });
@@ -62,6 +62,9 @@ for (const r of service.rivals) r.s = 1200;
 Object.assign(service.player, { s: tr.entry - 30, v: 20, lat: 0 });
 AP.body.hit(service.player, [0, 0.3, -2.65], [0, 0, 1], 40, 1.04);
 service.pitRequest = true;
-for (let i = 0; i < 9000 && !service.player.served; i++) service.step(1 / 90, { go: true });
+for (let i = 0; i < 9000 && !service.player.served; i++) {
+  service.step(1 / 90, { go: true });
+  if (service.player.choosing) service.chooseTyre(1);
+}
 assert(service.player.served && service.player.body === null);
 console.log("Light contact springs back from", pressed.toFixed(3), "m · pit stop repairs the body");
