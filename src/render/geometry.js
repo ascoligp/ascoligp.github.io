@@ -224,7 +224,11 @@
     mk("redAd", banner("ASCOLI GP", "#e82622", "#ffffff", 3.7));
     mk("gantry", banner("ASCOLI GP", "#111722", "#ffffff", 4.5));
     mk("pitEnd", banner("END 60", "#06834c", "#fff", 1.8));
-    mk("boxAd", banner("BOX", "#161b28", "#fff", 4.5));
+    mk("drs", banner("DRS", "#097c60", "#fff"));
+    mk("drsEnd", banner("DRS ×", "#333845", "#fff"));
+    for (const { id, number, team } of AP.grid)
+      mk("bay" + id, banner(number + "  " + team.name.toUpperCase(), team.color,
+        team.color === "#ffcb16" || team.color === "#f7f5ea" ? "#101116" : "#fff"));
     mk(
       "chev",
       tex(256, 256, (c) => {

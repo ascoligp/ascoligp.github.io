@@ -1,7 +1,5 @@
-(function ({ clamp, mod, lerp, smooth, limits, pitRules }) {
+(function ({ clamp, mod, lerp, smooth, limits, pitRules, drsZones, sectors }) {
   const raceLaps = (value) => clamp(Math.round(Number(value) || 3), 1, 12);
-  // DRS zones in lap metres: Via Dino Angelini and the start straight across the line.
-  const drsZones = [[2460, 2858], [3328, 245]];
   // Top speed of each gear in km/h, at the limiter. Each top is less than 1 / 0.62 times the one
   // before, so a shift at the limiter lands inside the useful band of the next gear.
   const gearTops = [72, 109, 141, 174, 207, 244, 281, 335];
@@ -16,16 +14,17 @@
     const heading = Math.atan2(q.dz, q.dx) + p.yaw;
     const x = q.x - p.lat * q.dz + distance * Math.cos(heading + turn / 2);
     const z = q.z + p.lat * q.dx + distance * Math.sin(heading + turn / 2);
-    let next = q;
+    let next = q, distanceAlong = q.s;
     for (let i = 0; i < 5; i++) {
       const along = (x - next.x) * next.dx + (z - next.z) * next.dz;
       if (Math.abs(along) < 1e-7) break;
-      p.s += along / clamp(1 - p.lat * next.k, 0.5, 1.65);
-      next = tr.at(p.s);
+      distanceAlong += along / clamp(1 - p.lat * next.k, 0.5, 1.65);
+      next = tr.at(distanceAlong);
     }
     p.lat = (z - next.z) * next.dx - (x - next.x) * next.dz;
     const relative = heading + turn - Math.atan2(next.dz, next.dx);
     p.yaw = Math.atan2(Math.sin(relative), Math.cos(relative));
+    return distanceAlong;
   }
 
   class Session {
@@ -34,6 +33,7 @@
       this.cfg = { ...cfg };
       this.wet = cfg.weather === 2;
       this.speedLimit = limits(tr, this.wet);
+      this.pitSpeed = limits(tr.pit, this.wet, this.speedLimit[tr.at(tr.exit).i]);
       this.qualifying = !!(cfg.mode && cfg.qualifying && !order);
       this.race = !!cfg.mode && !this.qualifying;
       this.wear = this.race && !!cfg.wear;
@@ -46,6 +46,12 @@
         ...driver, v: 0, yaw: 0, steer: 0, travel: 0, brakes: false, gear: 1,
       };
       this.rivals = cfg.mode ? AP.opponents(driver.id) : [];
+      if (this.race && !order) {
+        for (let i = this.rivals.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [this.rivals[i], this.rivals[j]] = [this.rivals[j], this.rivals[i]];
+        }
+      }
       this.cars = [...this.rivals, this.player];
       this.cars.forEach((car, i) => {
         const slot = AP.grid[order ? order.indexOf(car.id) : i];
@@ -54,10 +60,12 @@
           pit: -1, pitTime: 0, served: false, pitVisits: 0, freshAt: 0, merging: false,
           drs: 0, drsZone: -1, tow: 0, wake: 0, dirty: 0,
           lapStart: 0, completed: 0, best: Infinity, finish: null,
+          crossings: [], splits: [], nextSector: 0,
           damage: 0, body: null,
         });
       });
       this.line = cfg.mode ? AP.racingLine(tr) : [];
+      this.gapUntil = 0;
       this.penalty = 0;
       this.lastImpact = this.lastCut = -10;
       this.pitRequest = false;
@@ -141,10 +149,9 @@
       if (p.drs && !p.brakes && p.pit < 0) p.drs = 3 - p.drs;
       return p.drs;
     }
-    // cfg.gearbox: 0 automatic, 1 sequential. The automatic gearbox, and the sequential one in
-    // the pit lane, pick the gear from the speed.
+    get onLimiter() { return this.player.pit >= 0 && this.player.pit < pitRules.release; }
     autoGear(p) {
-      if (this.cfg.gearbox && p.pit < 0) return;
+      if (this.cfg.gearbox && !this.onLimiter) return;
       const kmh = Math.round(p.v * 3.6);
       p.gear = 1;
       while (p.gear < 8 && kmh >= gearTops[p.gear - 1]) p.gear++;
@@ -158,7 +165,7 @@
     // Sequential gearbox: +1 up, -1 down. A downshift that takes the revs more than 2% over the limiter is refused.
     shift(direction) {
       const p = this.player, gear = p.gear + direction;
-      if (!this.cfg.gearbox || p.pit >= 0 || gear < 1 || gear > 8 ||
+      if (!this.cfg.gearbox || this.onLimiter || gear < 1 || gear > 8 ||
         (direction < 0 && p.v * 3.6 > 1.02 * gearTops[gear - 1])) return false;
       p.gear = gear;
       return true;
@@ -192,7 +199,7 @@
     // The normal points into the car. `half` is the half-width of the face of another car. The simulation
     // runs without body.js: a contact then leaves no shape.
     contact(p, point, normal, speed, half) {
-      if (AP.body) AP.body.hit(p, point, normal, speed, half);
+      if (this.damage && AP.body) AP.body.hit(p, point, normal, speed, half);
     }
     resetRoad() {
       if (this.player.pit >= 0) return;
@@ -205,11 +212,12 @@
       const origin = Math.floor(prev / L) * L + entry;
       if (!this.race || prev < 0 || p.completed + 1 >= this.laps || prev >= origin || p.s < origin) return;
       Object.assign(p, { pit: 0, origin, entryLat: p.lat, served: false, pitTime: 0,
-        yaw: 0, steer: 0 });
+        yaw: 0, steer: 0, drs: 0, drsZone: -1, tow: 0, dirty: 0, wake: 0 });
       if (p === this.player) this.pitRequest = false;
     }
     drivePit(p, dt) {
-      const { tr } = this, { stop, release, offset, limit } = pitRules;
+      const { tr } = this, { release, offset, limit } = pitRules;
+      const stop = pitRules.stop(p.id);
       if (p.pitTime > 0) {
         p.pitTime = Math.max(0, p.pitTime - dt);
         if (!p.pitTime) {
@@ -221,7 +229,7 @@
         }
         return;
       }
-      const target = p.pit >= release ? Math.min(37, this.speedLimit[tr.at(tr.exit).i])
+      const target = p.pit >= release ? Math.min(37, this.pitSpeed[tr.pit.at(p.pit).i])
         : p.served ? limit : Math.min(limit, Math.sqrt(23 * Math.max(0, stop - p.pit)));
       p.brakes = p.v > target;
       p.v = Math.min(target, p.v + dt * 10);
@@ -234,9 +242,14 @@
       }
       p.travel += dt * p.v;
       const old = p.lat;
-      p.lat = p.entryLat * (1 - smooth(p.pit / 20)) +
-        offset * smooth(1 - Math.abs(p.pit - stop) / 22);
+      p.lat = p.entryLat * (1 - smooth(p.pit / 30)) +
+        offset * smooth(1 - Math.abs(p.pit - stop) / 15);
       p.yaw = Math.atan2(p.lat - old, Math.max(0.01, dt * p.v));
+      this.pitProgress(p);
+    }
+    pitProgress(p) {
+      const { tr } = this;
+      p.pit = Math.min(tr.pit.L, p.pit);
       p.s = p.origin + (p.pit / tr.pit.L) * (tr.L - tr.entry + tr.exit);
       if (p.pit >= tr.pit.L) {
         p.pit = -1;
@@ -246,6 +259,7 @@
     }
     driveRoad(p, dt, key) {
       const q = this.sample, assist = this.cfg.assist, grip = this.grip(p);
+      const pit = p.pit >= 0, path = pit ? this.tr.pit : this.tr;
       const boost = (this.wet ? 0.72 : 1) * grip;
       // key.tilt is the analog steering of a phone, sensor or strip, from -1 to 1. It is smooth already, so it
       // skips most of the lag that turns a key press into a steering movement.
@@ -253,10 +267,10 @@
         inp = clamp(keys + (key.tilt || 0), -1, 1), analog = !keys && key.tilt != null;
       const prev = p.s;
       const manual = assist === 2;
-      const lim = this.speedLimit[q.i] * Math.sqrt(grip);
+      const lim = (pit ? this.pitSpeed : this.speedLimit)[q.i] * Math.sqrt(grip);
       const target = assist === 0 ? lim * 1.04 : lim * 1.21 + 1;
       p.brakes = !!brake || (!manual && p.v > target + 0.65);
-      this.updateDrs(p);
+      if (!pit) this.updateDrs(p);
       this.autoGear(p);
       const acc = gas * (13.7 - 0.075 * p.v) * boost * this.band(p) - 1.6 - 0.0008 * this.drag(p) * p.v ** 2 -
         9 * q.grade - (gas ? 0 : this.engineBrake(p));
@@ -265,8 +279,9 @@
       const stop = 23 * boost * (1 - 0.16 * (p.wake - p.dirty));
       p.v = clamp(p.v + dt * (p.brakes ? -stop : acc), 0, 88);
       const kmax = Math.min(0.235, (25 * boost) / Math.max(1, p.v ** 2));
+      let next;
       if (manual) {
-        manualStep(this.tr, p, q, dt, inp, kmax);
+        next = manualStep(path, p, q, dt, inp, kmax);
       } else {
         p.steer = lerp(p.steer, inp, 1 - Math.exp(-dt * (analog ? 20 : 8.6)));
         const turn = q.k * (assist ? 0.71 : 0.955) +
@@ -276,9 +291,11 @@
         const progress = p.v * Math.cos(p.yaw) / clamp(1 - p.lat * q.k, 0.55, 1.65);
         p.yaw = clamp(p.yaw + dt * (rate - progress * q.k), -1.15, 1.15);
         p.lat += dt * p.v * Math.sin(p.yaw);
-        p.s += progress * dt;
+        next = q.s + progress * dt;
       }
-      const side = Math.sign(p.lat), extra = AP.runoff(mod(prev, this.tr.L), side);
+      if (pit) p.pit = Math.max(pitRules.release, next);
+      else p.s = next;
+      const side = Math.sign(p.lat), extra = pit ? 0 : AP.runoff(mod(prev, this.tr.L), side);
       const bound = q.w - 1.16;
       if (extra && Math.abs(p.lat) > q.w + 0.12 && prev > (this.cutUntil ?? -1)) {
         this.penalty += 3;
@@ -298,7 +315,7 @@
           p.yaw = extra ? 0 : -0.095 * side;
         }
       }
-      if (this.pitRequest) this.enterPit(p, prev);
+      if (!pit && this.pitRequest) this.enterPit(p, prev);
       this.checkMerge(p);
     }
     recordFrame(elapsed) {
@@ -322,8 +339,24 @@
         steer: 0, pit: -1, ghost: true, team: { color: "#78f7ff", accent: "#fff" }, number: "" };
     }
     timing(p) {
-      if (p.s < (p.completed + 1) * this.tr.L) return;
       const me = p === this.player, time = me ? this.time : this.t;
+      const line = (p.completed + 1) * this.tr.L;
+      while (p.nextSector < sectors.length) {
+        const i = p.nextSector, end = sectors[i + 1]?.start;
+        if (p.s < (end ? line - this.tr.L + end : line)) return;
+        const index = (this.race ? p.completed * sectors.length : 0) + i;
+        if (!i) p.splits = [];
+        p.splits.push(time - (i ? p.crossings[index - 1] : p.lapStart));
+        p.crossings[index] = time;
+        p.nextSector++;
+        if (me && this.race) {
+          // Compare clocks at the same line on the same lap, even across a pit stop.
+          const previous = Math.max(...this.rivals.map(r => r.crossings[index] ?? -Infinity));
+          this.sectorGap = this.t - previous;
+          this.gapUntil = Number.isFinite(previous) ? this.t + 5 : 0;
+        }
+      }
+      p.nextSector = 0;
       const elapsed = time - p.lapStart;
       p.completed++;
       p.lapStart = time;
@@ -347,9 +380,11 @@
       this.t += dt;
       this.hit = Math.max(0, this.hit - 3 * dt);
       const p = this.player;
-      if (p.pit >= 0) this.drivePit(p, dt);
+      if (this.onLimiter) this.drivePit(p, dt);
       else {
+        const exiting = p.pit >= 0;
         this.driveRoad(p, dt, key);
+        if (exiting) this.pitProgress(p);
         p.travel += dt * p.v;
       }
       this.autoGear(p);
@@ -364,6 +399,17 @@
       }
       this.recordFrame(this.time - this.lapStart);
       this.position = this.rivals.length ? this.order().indexOf(p) + 1 : 1;
+    }
+    // Run the remaining field to the flag for actual gaps. Keep a stalled
+    // car from blocking classification indefinitely.
+    classify() {
+      if (!this.player.finish) return;
+      const deadline = this.t + 240 * this.laps;
+      while (this.rivals.some(r => !r.finish) && this.t < deadline) {
+        this.t += 1 / 90;
+        AP.advance(this, 1 / 90);
+      }
+      this.position = this.order().indexOf(this.player) + 1;
     }
   }
   Object.assign(AP, { raceLaps, gearTops, Session });

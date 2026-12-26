@@ -275,9 +275,21 @@
               j % 2 ? "#cdbb9e" : "#c4b397");
           }
         }
-        if (path !== tr && Math.abs(p.s - AP.pitRules.stop) < 4.5) {
-          polygon([project(p, 0.8), project(p, 3.8), project(q, 3.8), project(q, 0.8)], "#147891");
-          polygon([project(p, 0.8), project(p, 1), project(q, 1), project(q, 0.8)], "#ffe038");
+        if (path !== tr) {
+          const bay = AP.grid.find(d => Math.abs(p.s - AP.pitRules.stop(d.id)) < 4.4);
+          if (bay) {
+            polygon([project(p, 0.8), project(p, 3.8), project(q, 3.8), project(q, 0.8)], bay.team.color);
+            polygon([project(p, 0.8), project(p, 1), project(q, 1), project(q, 0.8)], bay.team.accent);
+          }
+        } else {
+          for (const [start, end] of AP.drsZones) {
+            const s = mod(p.s, tr.L);
+            for (const line of [start, end]) if (s <= line && line < s + 1.8) {
+              const a = tr.at(line), b = tr.at(line + 0.4);
+              polygon([project(a, -a.w), project(a, a.w), project(b, b.w), project(b, -b.w)],
+                line === start ? "#37efac" : "#ffffff");
+            }
+          }
         }
         if (path === tr && p.s < 17 && q.s >= 17) {
           let u = project(q, -q.w, 6),

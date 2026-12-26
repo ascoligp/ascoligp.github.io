@@ -116,7 +116,7 @@
       if (p && p.s > 870 && p.s < 1170 && d < 19 && z > p.z) return;
       if (z < -339 && z > -440 && (Math.abs(x + 189) < 13 || Math.abs(x + 134 + 0.2 * (z + 351)) < 9)) return;
       if (x > 297 && x < 397 && Math.abs(z + 20) < 13) return;
-      if (p && d < p.w + width * 0.47 + 0.9) return;
+      if (p && d < p.w + width * 0.5 + 0.9) return;
       if (cell(x, z).buildings.some(poly => inside(poly, x, z))) return;
       if (osm.water.some(poly => inside(poly, x, z))) return;
       if (p && p.s > 1125 && p.s < 1165 && d < 16) return;
@@ -125,7 +125,7 @@
         for (let dz = -12; dz <= 12; dz += 12)
           if (cell(x + dx, z + dz).trees.some(([u, v]) => (x-u)**2 + (z-v)**2 < 16)) return;
       cell(x, z).trees.push([x, z]);
-      const y = ground === null ? land.high(x, z) - 0.25 : ground;
+      const y = ground === null || (p && d < 30) ? land.high(x, z) - 0.25 : ground;
       const rotation = rand() * Math.PI;
       const shade = 0.84 + rand() * 0.24;
       // Two perpendicular, double-sided cutouts share the same root and pivot.
@@ -167,5 +167,5 @@
       }
     }
   }
-  AP.trees = { materials, landscape, paint };
+  AP.trees = { materials, landscape, paint, inside };
 })();

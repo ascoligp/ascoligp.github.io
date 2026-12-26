@@ -79,7 +79,7 @@
       B = batches(m);
     neighbourhood(B, land, building);
     city(B, land, building, tr, model);
-    if (model) AP.model.build(model, m, scene);
+    if (model) AP.model.build(model, m, scene, land);
     await loading(72, "Mura e giardini", "Walls and gardens");
     landscape(B, land, building, tr, model ? model.trees : []);
     await loading(85, "Asfalto e corsia box", "Asphalt and pit lane");
@@ -232,6 +232,16 @@
         if (d === 1) {
           camera.position.copy(offset(p, r.lat, 1.34, 0.37));
           target.y += 0.21;
+        } else {
+          // Limit the look into a hairpin so the rear wheels stay clear of
+          // the side panels. Leave room below them for the touch controls.
+          const dx = user.position.x - camera.position.x, dz = user.position.z - camera.position.z;
+          const scale = Math.hypot(target.x - camera.position.x, target.z - camera.position.z) /
+            Math.max(1, Math.hypot(dx, dz));
+          const follow = clamp(Math.abs(p.k) * 9, 0, 0.82);
+          target.x = lerp(target.x, camera.position.x + dx * scale, follow);
+          target.z = lerp(target.z, camera.position.z + dz * scale, follow);
+          if (innerHeight <= 570) target.y -= 0.85;
         }
         if (s.hit) {
           camera.position.y += Math.sin(s.t * 129) * s.hit * 0.095;
