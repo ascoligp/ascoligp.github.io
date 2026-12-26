@@ -82,10 +82,11 @@
     if (model) AP.model.build(model, m, scene, land, building, flat);
     city(B, land, building, tr, model, flat);
     await loading(72, "Mura e giardini", "Walls and gardens");
-    landscape(B, land, building, tr, model ? model.trees : []);
+    const canopyHeight = landscape(B, land, building, tr, model ? model.trees : []);
     await loading(85, "Asfalto e corsia box", "Asphalt and pit lane");
     const lamps = roads(B, tr, scene);
     B.flush(scene);
+    const shadow = AP.sector.sunlight(renderer, scene, sky);
     const users = new Map(), bots = AP.grid.map(makeRival);
     const ghost = makeRival({ number: "", team: { color: "#82f6ff", accent: "#fff", name: "Ghost" } });
     const glass = new T.MeshBasicMaterial({ color: 0x7deeff, transparent: true, opacity: 0.26,
@@ -134,6 +135,7 @@
     const overcast = new T.Color();
     function condition(w, run) {
       const warm = w === 1, clouds = run?.clouds ?? +(w === 2), water = run?.water ?? clouds;
+      if (shadow) shadow.value = (warm ? 0.53 : 0.46) * (1 - 0.82 * clouds);
       const key = warm ? -2 : Math.round(clouds * 200) * 201 + Math.round(water * 200);
       if (key === curWeather) return;
       curWeather = key;
@@ -183,6 +185,31 @@
         camera.position
           .copy(pivot)
           .add(new V(Math.sin(a) * Math.cos(el) * r, Math.sin(el) * r, Math.cos(a) * Math.cos(el) * r));
+        // The orbit can pass under the uphill side of a switchback.
+        // Leave the entire near plane above the terrain and water.
+        if (!all) {
+          const eye = camera.position;
+          const clearance = Math.max(2, camera.aspect);
+          eye.y = Math.max(eye.y, land.waterLevel+clearance);
+          // Lift the orbit above foreground crowns. Keep the driver's
+          // cameras at their usual heights.
+          for (let i=0;i<6;i++) {
+            const t=1-i*0.08;
+            const y=canopyHeight(lerp(pivot.x,eye.x,t),lerp(pivot.z,eye.z,t));
+            const weight=1-AP.smooth(i/6);
+            const target=pivot.y+(y+clearance-pivot.y)/t;
+            eye.y=Math.max(eye.y,lerp(eye.y,target,weight));
+          }
+          // Keep the focus visible when there is a second slope between
+          // the eye and the chosen point on the lower road.
+          for (let distance=4;distance<r;distance+=3) {
+            const t=distance/r;
+            const y=land.high(lerp(pivot.x,eye.x,t),lerp(pivot.z,eye.z,t));
+            eye.y=Math.max(eye.y,pivot.y+(y+0.38-pivot.y)/t);
+          }
+          for (const x of [-clearance,0,clearance]) for (const z of [-clearance,0,clearance])
+            eye.y = Math.max(eye.y, land.high(eye.x+x,eye.z+z)+clearance);
+        }
         camera.lookAt(pivot);
         camera.fov = all ? 46 : 57;
         camera.far = Math.max(7800, r + 5200);

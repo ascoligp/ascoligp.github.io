@@ -63,6 +63,28 @@
   function facade(i) {
     return tex(512, 512, (c, w, h) => {
       stone(c, w, h, ["#ead8bc", "#e3c3a1", "#d8cbb8", "#e5cdb2", "#f4e5cf"][i], i === 4 ? 32 : 16);
+      // UV repeats span two bays and two floors. Keep the church stone bare.
+      if (i < 4) for (const x of [128,384]) for (const y of [128,384]) {
+        c.fillStyle = "#392e274a";
+        c.fillRect(x-48,y-66,106,153);
+        c.fillStyle = "#eee1cb";
+        c.fillRect(x-43,y-68,86,139);
+        c.fillStyle = x===y ? "#44474a" : "#605852";
+        c.fillRect(x-35,y-59,70,120);
+        c.fillStyle = "#c2ac94";
+        c.fillRect(x-2,y-59,4,120);
+        c.fillRect(x-35,y-19,70,4);
+        const shutter = ["#4c5449","#674d3e","#56544e","#475448"][i];
+        for (const side of [-1,1]) {
+          const left = x + (x===y && i%2 ? 18 : 59)*side - 16;
+          c.fillStyle = shutter;
+          c.fillRect(left,y-60,32,122);
+          c.fillStyle = "#201d192e";
+          for (let j=-54;j<60;j+=6) c.fillRect(left+3,y+j,26,2);
+        }
+        c.fillStyle = "#f4e3cd";
+        c.fillRect(x-52,y+66,104,10);
+      }
       grit(c, w, h, 26);
     });
   }
@@ -291,6 +313,7 @@
         for (let j = 0; j < 5; j++) c.fillRect(55 + j * 76, 93, 61, 61);
       }),
     );
+    AP.sector.materials(mk);
     return m;
   }
   function section(name, all, m, x, z) {

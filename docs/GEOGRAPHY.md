@@ -2,7 +2,7 @@
 
 The 3,525.89 m lap follows Corso Mazzini past the tree in Piazza Cecco d’Ascoli before the turn onto Via Dino Angelini. The hairpin adds 39.60 m. The track file includes resampled points, street boundaries and the relocated pit entry distance. Records and ghosts use a separate storage key for this layout.
 
-Porta Gemina has two travertine arches beside the existing building. The seven-metre street passes on the right through the gap in the walls. The walls meet the height of the Porta Romana bastion. Roofs on extruded footprints and bare slabs use low tile hips. Along Via Porta Tufilla the upper bank rises to the Lungotronto deck while the river verge slopes gently away from the track.
+Porta Gemina has two travertine arches beside the existing building. The seven-metre street passes on the right through the gap in the walls. The walls meet the height of the Porta Romana bastion. Generic roofs use low tile hips on both extruded outlines and horizontal caps from the packed city, including caps with a tile texture. Along Via Porta Tufilla the upper bank rises to the Lungotronto deck while the river verge slopes gently away from the track.
 
 ## What the sources establish
 
@@ -15,7 +15,7 @@ Porta Gemina has two travertine arches beside the existing building. The seven-m
 | Ground and skyline | EU-DEM surface elevations, Sentinel-2A colour | Surface heights can include roofs and trees. Smoothed race grades, lowered terrain under roads and varying mesh density are game adaptations. |
 | Box lane, fences, kerbs and race furniture | Game design | Fictional placement. Pit access uses Via Dante Alighieri and Viale Alcide De Gasperi. |
 
-The live track sampler reshapes the first left at Piazza Matteotti, the right at Piazza Sant’Agostino and the pit entry and exit. The four inside openings use separate runoff widths. The DEM is adjusted locally at runtime to remove the decks from the two river channels. At km 1.027 the narrow bridge deck meets the track level. The shoulders and retaining walls follow the road samples along Via Porta Tufilla. Ponte Nuovo includes the road vault in its southern abutment. The bridge deck and adjoining Lungotronto meet at the elevation of the circuit at km 1.20. The first hairpins descend to within 0.9 m of the underpass by km 0.52. The road falls gently to 9.6 m below the deck at km 1.0845. Both river channels follow the water polygons with a bed at least 10 m below the underpass near the confluence. Deck heights, arch radii and retaining walls are visual estimates. The 18 radial footprints of the Roman theatre south of Via Dino Angelini are low travertine walls about 1.3 m high. They replace the roofed structures in both the procedural and packed city.
+The live track sampler reshapes the first left at Piazza Matteotti, the right at Piazza Sant’Agostino and the pit entry and exit. The four inside openings use separate runoff widths. The DEM is adjusted locally at runtime to remove the decks from the two river channels. At km 1.027 the narrow bridge deck meets the track level. The shoulders and retaining walls follow the road samples along Via Porta Tufilla. Ponte Nuovo includes the road vault in its southern abutment. The bridge deck and adjoining Lungotronto meet at the elevation of the circuit at km 1.20. The first hairpins descend to within 0.9 m of the underpass by km 0.52. The road falls gently to 9.6 m below the deck at km 1.0845. Both river channels follow the OSM polygons. Their shared surface uses the previous terrain sample at the river under Ponte Nuovo opposite km 1.09 (110.32 m in game coordinates). The bed sits 2.4 m below it. These are rendering choices and do not describe surveyed river depths. The bank transitions retain a shelf for Via Porta Tufilla. The sector uses a finer interpolated mesh, with trees and roadside plinths anchored to the triangles. Deck heights, arch radii and retaining walls are visual estimates. The 18 radial footprints of the Roman theatre south of Via Dino Angelini are low travertine walls about 1.3 m high. They replace the roofed structures in both the procedural and packed city.
 
 All distances are in metres. Local east X = (longitude − 13.581379) × 81680. South Z = (42.853849 − latitude) × 111100. This linear approximation is intended for the city. Runtime points store [X, Z, height]. The Three.js scene uses [X, height, Z]. WGS84 GeoJSON always orders longitude before latitude.
 
@@ -28,6 +28,20 @@ The optional rebuild writes three WGS84 layers under the ignored `modeling/` dir
 - `facades.geojson` contains wall segments at least 1.5 m long with a clear view of their midpoint within 50 m. The endpoints and dimensions use game coordinates. Heights include estimates. Building indices refer to the current osm.json only.
 
 The visibility test uses the original building outlines and mapped walls at least 1.5 m high. It samples edges of areas every 5 m or less and projects shop pins at most 5 m to the nearest facade. It searches within 32 m for street details and 85 m for large landmarks and photo subjects. It cannot determine whether a business still exists, whether a sign faces the camera, or whether foliage, traffic, terrain or race barriers obscure a view. Check the linked sources before modeling. Panorama availability varies.
+
+## First sector and roof generation
+
+[sector.js](../src/render/sector.js) holds the landmark models, the OSM building indices replaced in both versions of the city, and the `shops` inventory. Each shop entry records its OSM node, generic caption, pin in local X/Z, adjusted sign location, direction in radians and panel width. The mill and the market have dedicated models. Verify current occupancy and permissions separately before replacing captions with real trading names. The opposite banks, housing, hairpin facades and industrial terraces interpret the supplied views. Heights, colours, shutter placement and planting are estimates.
+
+After changing building outlines, regenerate [roofs.json](../public/geo/roofs.json) from the repository root. This optional step uses the [CGAL straight skeleton wrapper](https://github.com/StrandedKitty/straight-skeleton) offline.
+
+```sh
+npm install --no-save --package-lock=false --ignore-scripts straight-skeleton@3.0.0
+node tools/geo/roofs.cjs
+npm run verify
+```
+
+Each row follows the corresponding OSM building. The eave vertices refer to the original footprint. Interior nodes encode local X, Z and wavefront distance in millimetres. Each face links one eave to its ridges and valleys. The game triangulates each face separately at a common pitch per roof, capped at 2.7 m rise. Custom convex additions use the equivalent intersection of inward roof planes. Dedicated church, industrial and photo-textured roofs retain their own geometry. Ponte Maggiore uses the imported spans and the same stone, pavement and road textures as the rest of the city. The four material slots in model.js refer to the current city.bin export. Check their ordering when repacking the city.
 
 ## Optional geodata pipeline
 

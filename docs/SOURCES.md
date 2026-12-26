@@ -30,6 +30,15 @@ Contains modified Copernicus Sentinel data 2025.
 
 [Sentinel-2 L2A COGs](https://registry.opendata.aws/sentinel-2-l2a-cogs/) via Element 84, [scene record](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_33TUH_20250809_0_L2A) and [Copernicus Sentinel terms](https://cds.climate.copernicus.eu/licences/ec-sentinel). Acquired 9 August 2025, tile 33TUH, RGB 10 m. The data directory contains the first 32 KiB of the [TCI TIFF](https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/T/UH/2025/8/S2A_33TUH_20250809_0_L2A/TCI.tif) in sent.bin and its compressed tile columns 7–8 in row_4.bin and row_5.bin. These are source imagery ranges. The game uses the cropped, reprojected JPEG. The [in-game notice](../public/geo/credits.txt) gives the geographic extent.
 
+## First-sector visual references
+
+The model uses original geometry and procedural materials. The supplied aerial views guided the massing around the two hairpins, the riverbanks, gardens and the district across the Castellano. Additional reference pages and photographs used for visual checks follow below.
+
+- [Musei Civici, Forte Malatesta](https://www.ascolimusei.it/siti-museali/forte-malatesta/) and [Ponte di Cecco](https://visitascoli.it/punti-interesse/gli-antichi-ponti-di-ascoli-piceno-il-ponte-di-cecco/).
+- [Comune di Ascoli, Santa Maria Intervineas](https://www.comune.ap.it/flex/cm/pages/ServeBLOB.php/L/IT/IDPagina/1287/UT/systemPrint), [bell tower](https://dynamic-media-cdn.tripadvisor.com/media/photo-o/13/f6/82/05/il-campanile-con-vista.jpg), [Santi Pietro e Paolo](https://www.marcheoutdoor.it/PuntiDiInteresse/Dettagli/chiesa_dei_santi_pietro_e_paolo_) and [San Vittore](https://www.museionline.info/images/chiese/chsanvittoreap.jpg).
+- [Santa Maria del Carmine](https://it.wikipedia.org/wiki/Chiesa_di_Santa_Maria_del_Carmine_(Ascoli_Piceno)), [facade](https://dynamic-media-cdn.tripadvisor.com/media/photo-o/18/7e/f3/36/vista-complessiva.jpg), [Porta Tufilla](https://upload.wikimedia.org/wikipedia/commons/1/11/Porta_Tufilla_Ascoli_Piceno.jpg) and [monument to Cecco](https://dynamic-media-cdn.tripadvisor.com/media/photo-o/12/c9/0f/4a/monumento-a-cecco-d-ascoli.jpg).
+- [Mulino Santa Chiara](https://www.anticomolinosantachiara.it/dove-siamo/) and [restaurant location on the Corso](https://accademiaitalianadellacucina.it/it/ristoranti/ristorante/30126-ruspante). Commercial signs are illustrative category labels. See the [inventory notes](GEOGRAPHY.md#first-sector-and-roof-generation).
+
 ## Sestieri and bridges
 
 The [Federazione Italiana Giochi Storici](https://www.feditgiochistorici.it/ascolipiceno/ita_def.asp) lists the colours of the six sestieri. The liveries and car numbers are original to the game.

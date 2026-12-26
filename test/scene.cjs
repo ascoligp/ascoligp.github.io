@@ -71,6 +71,7 @@ for (const m of [
   "render/geometry",
   "render/landmarks",
   "render/trees",
+  "render/sector",
   "render/city",
   "render/model",
   "render/circuit",
@@ -78,8 +79,36 @@ for (const m of [
 ])
   file("src/" + m + ".js");
 let tr = AP.trackFrom(file("geo/track.json"));
+file("geo/osm.json").roofs = file("geo/roofs.json");
 const crossing = tr.at(tr.tufilla.crossing);
 const land = AP.city.landBuilder(file("geo/land.json"), file("geo/osm.json"), {}, new THREE.Scene(), tr);
+// Both rivers meet under the bridges without a step at the confluence.
+let surfaces = 0;
+AP.sector.rivers({ push(material, vertices, tint, shade, uv, indices) {
+  assert.equal(material, "river");
+  assert(indices.length && vertices.every(p => p[1] === 110.32));
+  surfaces++;
+} }, file("geo/osm.json"), land.waterLevel);
+assert(surfaces >= 2 && surfaces === file("geo/osm.json").water.length);
+for (const [x,z] of [[-197,-390],[344,0],[180,-318]])
+  assert(Math.abs(land.high(x,z) - (land.waterLevel-2.4)) < 0.001);
+assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shops.length);
+const sector = new THREE.Scene(), batches = AP.geometry.batches({});
+AP.sector.build(batches, land, file("geo/osm.json"), tr);
+AP.city.neighbourhood(batches, land, file("geo/osm.json"));
+AP.landmarks.streetLights(batches, tr, land, file("geo/osm.json"));
+batches.flush(sector);
+// Each freestanding light starts below the terrain and reaches the shaft.
+const fixtures = [];
+AP.landmarks.streetLights({ box(p,w,h,d) { fixtures.push({p,w,h,d}); } }, tr, land, file("geo/osm.json"));
+assert(fixtures.length > 500 && fixtures.length % 5 === 0);
+for (let i=0;i<fixtures.length;i+=5) {
+  const [foot, shaft, arm, cover, glass] = fixtures.slice(i,i+5);
+  assert(foot.p.y <= land.high(foot.p.x, foot.p.z));
+  const joins = (a,b) => Math.abs(a.p.x-b.p.x) <= (a.w+b.w)/2 &&
+    Math.abs(a.p.z-b.p.z) <= (a.w+b.w)/2 && a.p.y+a.h >= b.p.y && b.p.y+b.h >= a.p.y;
+  assert(joins(foot,shaft) && joins(shaft,arm) && joins(arm,cover) && joins(cover,glass));
+}
 // The narrow bridge's wearing course meets Via Porta Tufilla. The larger
 // crossing beyond it still clears the road through its own arch.
 const lane = tr.at(tr.tufilla.oldBridge);
@@ -112,6 +141,24 @@ assert.equal(panels.length, 4);
 for (const panel of panels) {
   assert(panel.some(p => p[1] > 11 && p[1] < 12));
   assert(panel.some(p => p[1] === 10));
+}
+// Every straight-skeleton face starts and ends at its own eave.
+const roofs = file("geo/roofs.json");
+assert.equal(roofs.length, buildings.length);
+for (const [id,[nodes,faces]] of roofs.entries()) {
+  const ring = buildings[id][2];
+  assert.equal(faces.length,ring.length);
+  assert(nodes.length && nodes.every(([x,z,d]) => d>=0 && Number.isFinite(x+z+d)));
+  const points = [...ring,...nodes.map(([x,z]) => [x/1000,z/1000])];
+  const area = outline => Math.abs(THREE.ShapeUtils.area(outline.map(p => new THREE.Vector2(...p))));
+  let covered = 0;
+  for (const face of faces) {
+    const a=face[0], b=face.at(-1);
+    assert(a<ring.length && b<ring.length);
+    assert(Math.abs(a-b)===1 || Math.abs(a-b)===ring.length-1);
+    covered += area(face.map(i => points[i]));
+  }
+  assert(Math.abs(covered-area(ring))<0.08, "Roof area for building " + id);
 }
 const ruins = file("geo/osm.json").buildings.filter(([, , poly]) =>
   poly.length === 4 && poly.every(([x, z]) => AP.landmarks.inTheatre(x, z)));
@@ -162,13 +209,18 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const world = await makeWorld({}, tr, osm, land, {}, () => {}, city);
   world.render({ run, count: 2 }, { weather: 0, camera: 0 });
   const modelled = drawn.children.filter((o) => o.name.startsWith("city-"));
+  const maggiore = modelled.filter(o => o.name === "city-maggiore");
+  assert(maggiore.length && maggiore.every(o => o.material.name === "stone"));
+  assert(!modelled.some(o => /^city-@2[3456]$/.test(o.name)));
+  assert(maggiore.some(o => o.geometry.attributes.position.array.some((v,i) =>
+    i%3===1 && v < 107.92)), "Ponte Maggiore must meet the riverbed");
   assert(modelled.length > 20 && modelled.every((o) => o.userData.chunk && o.material));
   assert.equal(new Set(drawn.children.map(o => o.material?.name).filter(n => /^bay\d+$/.test(n))).size, 12);
   for (const name of ["drs", "drsEnd"]) assert(drawn.children.some(o => o.material?.name === name));
   // Test faces, including long walls with both ends outside the road. Sweep
   // a 3.8 m high box along the track and pit lane in local road coordinates.
   const triangle = new THREE.Triangle(), box = new THREE.Box3();
-  for (const mesh of modelled) {
+  for (const mesh of [...modelled, ...sector.children]) {
     const { attributes, index, boundingSphere } = mesh.geometry;
     const centre = boundingSphere.center, r = boundingSphere.radius + 9;
     const nearby = tr.nodes.concat(tr.pit.nodes).filter(p => Math.hypot(p.x - centre.x, p.z - centre.z) < r);
@@ -177,7 +229,7 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
     const bounds = new THREE.Box3();
     for (let i = 0; i < index.count; i += 3) {
       vertices.forEach((v, j) => v.fromBufferAttribute(attributes.position, index.array[i + j]));
-      assert(!vertices.every(v => AP.landmarks.inTheatre(v.x, v.z)), "Old theatre extrusion left in city");
+      if (mesh.name.startsWith("city-")) assert(!vertices.every(v => AP.landmarks.inTheatre(v.x, v.z)), "Old theatre extrusion left in city");
       bounds.setFromPoints(vertices).expandByScalar(9);
       for (const p of nearby) {
         if (!bounds.containsPoint(p)) continue;
@@ -192,6 +244,16 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
       }
     }
   }
+  // The packed tiled caps used to bypass hipRoof. All remaining tile
+  // triangles in the packed meshes must belong to pitched roofs.
+  for (const {geometry} of modelled.filter(o => o.name === "city-tile")) {
+    const pos = geometry.attributes.position, indices = geometry.index.array;
+    for (let i=0;i<indices.length;i+=3) {
+      const y = pos.getY(indices[i]);
+      assert(y !== pos.getY(indices[i+1]) || y !== pos.getY(indices[i+2]), "Horizontal tile cap");
+    }
+  }
+  assert(count(drawn, o => o.material?.name === "tile" && !o.name) > 4000);
   const faces = count(drawn, (o) => o.name.startsWith("city-"));
   assert(faces > 100000 && faces < 450000, "Modelled city has " + faces + " triangles");
   assert(count(drawn, walls) < before * 0.8, "Modelled buildings still drawn as outlines");
