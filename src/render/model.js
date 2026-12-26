@@ -130,7 +130,7 @@
     const maggiore = city.omit.includes("maggiore") && city.materials.some(([name])=>name==="@26");
     const bridge = new Set(maggiore ? ["@23","@24","@25","@26"] : []);
     const deck = AP.geometry.batches(materials);
-    let crossBuilt = false;
+    let crossBuilt = false, duomoCross = false;
     city.images.forEach((bytes, i) => {
       if (bridge.has("@"+i) || surfaces.has("@"+i)) return;
       materials["@" + i] = relief(bytes, i>=36 ? materials.intonaco : materials.stone);
@@ -155,12 +155,12 @@
         index = new (part.vertices > 65535 ? Uint32Array : Uint16Array)(part.indices);
       const masonry = bridge.has(part.name);
       const surface = surfaces.get(part.name);
-      const name = masonry ? "stone" : surface || part.name;
+      const name = masonry ? "stone" : part.name === "tile" ? "coppi" : surface || part.name;
       const span = spans[name] || (name === "coppi" || name === "lastricato" ? 4 : 1);
       const own = name[0] === "@";
       let v = 0, k = 0;
       for (const [hex, i, j, quads, triangles, start, first] of part.groups) {
-        color.set(masonry ? 0xe9dfca : surface === "plain" ? 0x564738 : surface ? 0xfff4e7 : hex);
+        color.set(name === "coppi" ? 0xfff4e7 : masonry ? 0xe9dfca : surface === "plain" ? 0x564738 : surface ? 0xfff4e7 : hex);
         const x0 = (i + 0.5) * cell, z0 = (j + 0.5) * cell;
         let px = 0, py = 0, pz = 0;
         for (let r = start; r < start + quads + triangles; r++) {
@@ -185,6 +185,18 @@
           const w = r < start + quads ? 0.5 : 1 / 3;
           const x = ax + (ex + fx) * w, z = az + (ez + fz) * w;
           if (AP.landmarks.inTheatre(x, z) || AP.landmarks.inRomanSite(x, z) || AP.sector.replaced(x, z, osm)) continue;
+          // The Duomo's steeple ends in a vertical alpha card. This export
+          // has no alpha. Anchor solid bronze at the fitted spire instead.
+          if (part.name === "plain" && Math.abs(x+247.79)<0.15 &&
+              Math.abs(z-47.95)<0.64 && Math.min(ay,ay+ey,ay+fy)>199.85) {
+            if (!duomoCross) {
+              const foot = {x:-247.79,y:199.88,z:47.95+(land ? 3.4 : 0),dx:1,dz:-0.095};
+              deck.box(foot,0.17,3.32,0.17,0x35463f);
+              deck.box({...foot,y:201.98},1.87,0.16,0.17,0x35463f);
+              duomoCross = true;
+            }
+            continue;
+          }
           // Replace the opaque rectangular cutout above the bell tower
           // of SS. Vincenzo e Anastasio with a slender bronze cross.
           if (part.name === "plain" && Math.abs(x+620.21)<0.02 &&

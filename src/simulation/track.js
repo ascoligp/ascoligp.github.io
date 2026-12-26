@@ -64,7 +64,10 @@
     return true;
   }
   const pitRules = { stop: (id) => 139 + id * 10, offset: 2.25, release: 310, limit: 60 / 3.6 };
-  const drsZones = [[2500, 2898], [3368, 245]];
+  const drsLines = [2500, 3368];
+  // Pit distances are measured from the cathedral. At the end of the
+  // solid line the car is still on the right of Corso Vittorio Emanuele.
+  const pitExit = { start: 480, line: 545, parallel: 552, join: 260, offset: 4.12, width: 2.25 };
   const sectors = [{ start: 0 }, { start: 1200 }, { start: 2340 }];
   const sectorColors = { neutral: "#dce3ed", slower: "#ffda32", personal: "#39e88d", fastest: "#ff49d2" };
   function trackFrom(data) {
@@ -122,7 +125,7 @@
         if (!loop && (s < 45 || (s > 72 && s < 120) || s > 480)) {
           // Two tangent curves along the cathedral and onto Viale De Gasperi.
           const entry = s < 45, bend = s < 120;
-          const t = entry ? s / 45 : bend ? (s - 72) / 48 : (s - 480) / (length - 480), u = 1 - t;
+          const t = entry ? s / 45 : bend ? (s - 72) / 48 : (s - pitExit.start) / (pitExit.parallel - pitExit.start), u = 1 - t;
           const bezier = (a, b, c, d) => u ** 3 * a + 3 * t * u * u * b + 3 * t * t * u * c + t ** 3 * d;
           if (entry) {
             x = bezier(points[0][0], -181, -170.4, -171.866);
@@ -131,12 +134,20 @@
             x = bezier(-175.28, -178.65, -174.4, -153.059);
             z = bezier(57.85, 83, 83.18, 87.119);
           } else {
-            // Match the racing surface and tangent before the two strips overlap.
-            const end = points.at(-1);
-            x = bezier(170.15, 194, 215, end[0]);
-            z = bezier(41.04, 13.2, -14.91, end[1]);
-            const main = path.at(data.exit + x - end[0]);
-            y = lerp(y, main.y, smooth((s - 511) / 30));
+            const station = pitExit.join - (length - s);
+            const first = path.at(pitExit.join - (length - pitExit.parallel));
+            const apron = 8.72;
+            if (s < pitExit.parallel) {
+              x = bezier(170.15,188,first.x-19,first.x-first.dz*apron);
+              z = bezier(41.04,20,first.z+apron+0.9,first.z+first.dx*apron);
+              y = lerp(y,path.at(x).y,smooth((s-512)/30));
+            } else {
+              const p = path.at(station);
+              const shift = lerp(apron,pitExit.offset,smooth((s-pitExit.parallel)/(length-pitExit.parallel-5)));
+              x = p.x-p.dz*shift;
+              z = p.z+p.dx*shift;
+              y = p.y;
+            }
           }
         }
         return [x, z, y];
@@ -155,7 +166,7 @@
           dz = b[1] - a[1],
           l = Math.hypot(dx, dz),
           s = i * ds;
-        let w = loop ? 4.7 : 3.85;
+        let w = loop ? 4.7 : lerp(3.85,pitExit.width,smooth((s-490)/52));
         if (loop) {
           let widths = [
             [0, 6.6],
@@ -253,14 +264,18 @@
       return { nodes, at, L, n, ds, point };
     }
     const path = makePath(data.points, data.length, true),
-      pit = makePath(data.pit, data.pitLength, false);
+      // Resample the extra distance at the original pit spacing so the
+      // numbered boxes and limiter remain at their surveyed locations.
+      spacing = data.pitLength / (data.pit.length-1),
+      extended = data.pit.concat(Array(6).fill(data.pit.at(-1))),
+      pit = makePath(extended, spacing*(extended.length-1), false);
     function street(s) {
       let name = "Corso Vittorio Emanuele";
       s = mod(s, path.L);
       for (let n of data.names) if (n[0] <= s) name = n[1];
       return name;
     }
-    return { ...path, pit, tufilla, entry: data.entry, exit: data.exit, street, names: data.names };
+    return { ...path, pit, tufilla, entry: data.entry, exit: pitExit.join, street, names: data.names };
   }
   function limits(tr, wet, exitSpeed) {
     const g = wet ? 0.69 : 1,
@@ -279,5 +294,5 @@
     if (s >= 1142 && s <= 1152) return false;
     return side < 0 ? s < 3277 || s > 3303 : s < 3268 || s > 3335;
   }
-  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsZones };
+  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
 })(globalThis);

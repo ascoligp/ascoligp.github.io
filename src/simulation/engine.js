@@ -1,4 +1,4 @@
-(function ({ clamp, mod, lerp, smooth, limits, pitRules, drsZones, sectors }) {
+(function ({ clamp, mod, lerp, smooth, limits, pitRules, drsLines, pitExit, sectors }) {
   const raceLaps = (value) => clamp(Math.round(Number(value) || 3), 1, 12);
   // Top speed of each gear in km/h, at the limiter. Each top is less than 1 / 0.62 times the one
   // before, so a shift at the limiter lands inside the useful band of the next gear.
@@ -68,7 +68,7 @@
         Object.assign(car, {
           s: cfg.mode ? slot.s : 0, lat: cfg.mode ? slot.lat : 0,
           pit: -1, pitTime: 0, served: false, pitVisits: 0, freshAt: 0, merging: false,
-          drs: 0, flap: 0, drsZone: -1, tow: 0, wake: 0, dirty: 0,
+          drs: 0, flap: 0, drsAt: -1, tow: 0, wake: 0, dirty: 0,
           lapStart: 0, completed: 0, best: Infinity, finish: null,
           crossings: [], splits: [], nextSector: 0,
           damage: 0, body: null,
@@ -148,13 +148,14 @@
     // needs a completed lap and a car less than a second ahead on entering the zone.
     updateDrs(p) {
       this.updateAero(p);
-      const m = mod(p.s, this.tr.L);
-      const zone = this.wet || p.s < 0 ? -1 : drsZones.findIndex(([a, b]) => (a < b ? m >= a && m < b : m >= a || m < b));
-      if (zone !== p.drsZone) {
-        p.drsZone = zone;
-        p.drs = +(zone >= 0 && (!this.race || (p.completed > 0 && this.gapAhead(p) < 1)));
+      // Only a new activation line grants DRS. Crossing the lap line or
+      // rolling off the throttle does not close an already open flap.
+      if (p.drsAt >= 0 && p.s >= p.drsAt && p.pit < 0 &&
+          drsLines.some(s => s > mod(p.drsAt,this.tr.L) && s <= mod(p.s,this.tr.L))) {
+        p.drs = +(!this.race || (p.completed > 0 && this.gapAhead(p) < 1));
       }
-      if (p.brakes) p.drs = Math.min(p.drs, 1);
+      p.drsAt = p.s;
+      if (p.brakes || this.wet || p.pit >= 0) p.drs = 0;
       else if (p.drs && p !== this.player) p.drs = 2;
     }
     toggleDrs() {
@@ -225,7 +226,7 @@
       const origin = Math.floor(prev / L) * L + entry;
       if (!this.race || prev < 0 || p.completed + 1 >= this.laps || prev >= origin || p.s < origin) return;
       Object.assign(p, { pit: 0, origin, entryLat: p.lat, served: false, pitTime: 0,
-        yaw: 0, steer: 0, drs: 0, drsZone: -1, tow: 0, dirty: 0, wake: 0 });
+        yaw: 0, steer: 0, drs: 0, drsAt: -1, tow: 0, dirty: 0, wake: 0 });
       if (p === this.player) this.pitRequest = false;
     }
     drivePit(p, dt) {
@@ -266,6 +267,8 @@
       p.s = p.origin + (p.pit / tr.pit.L) * (tr.L - tr.entry + tr.exit);
       if (p.pit >= tr.pit.L) {
         p.pit = -1;
+        p.lat += pitExit.offset;
+        p.drsAt = p.s;
         p.merging = true;
         p.clearAt = p.s + 15;
       }
@@ -309,7 +312,16 @@
       if (pit) p.pit = Math.max(pitRules.release, next);
       else p.s = next;
       const side = Math.sign(p.lat), extra = pit ? 0 : AP.runoff(mod(next,this.tr.L),side);
-      const bound = (pit ? q.w : path.at(next).w) - 1.16;
+      const bound = path.at(next).w - 1.16;
+      // The solid line guides the exit without a wall impact. Allow
+      // steering while keeping both axles clear of the paint on the left.
+      if (pit && next >= pitExit.line) {
+        const room = Math.max(0,bound-0.09-1.76*Math.abs(Math.sin(p.yaw)));
+        if (p.lat < -room || (!room && p.yaw < 0)) {
+          p.yaw = Math.max(0,p.yaw);
+          p.lat = Math.max(p.lat,-room);
+        }
+      }
       const contact = Math.abs(p.lat) > bound + extra;
       if (contact) p.lat = side * (bound + extra - 0.04);
       if (extra && prev > (this.cutUntil ?? -1) && AP.offTrack(path,p)) {

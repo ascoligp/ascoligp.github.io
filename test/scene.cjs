@@ -71,6 +71,7 @@ for (const m of [
   "render/geometry",
   "render/landmarks",
   "render/trees",
+  "render/arringo",
   "render/centro",
   "render/sector",
   "render/city",
@@ -97,6 +98,13 @@ assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shop
 const sector = new THREE.Scene(), batches = AP.geometry.batches({});
 AP.sector.build(batches, land, file("geo/osm.json"), tr);
 assert.equal(AP.centro.shops.length,13);
+assert.equal(AP.arringo.shops.length,28);
+for (const pin of AP.arringo.shops) assert(AP.sector.shops.includes(pin));
+const coping = [];
+AP.landmarks.romana({...AP.geometry.batches({}),box(p,w,h) {
+  if (w===2.62 && h===0.38) coping.push(p.y+h);
+}},land,tr,file("geo/osm.json"));
+assert(coping.length>10 && coping.every(y=>Math.abs(y-168.7)<1e-5));
 const towerRing = file("geo/osm.json").buildings.find(b => b[3] === "Torre campanaria")[2];
 const tx = towerRing.reduce((sum,v)=>sum+v[0],0)/towerRing.length;
 const tz = towerRing.reduce((sum,v)=>sum+v[1],0)/towerRing.length+2;
@@ -140,7 +148,7 @@ for (const s of [610, 700, 810, 950, 1020]) {
 }
 const panels = [];
 AP.city.hipRoof({ push(name, vertices) {
-  assert.equal(name, "tile");
+  assert.equal(name, "coppi");
   panels.push(vertices);
 } }, [[0, 0], [20, 0], [20, 8], [0, 8]], 10, 0xffffff);
 assert.equal(panels.length, 4);
@@ -228,7 +236,8 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
     i%3===1 && v < 107.92)), "Ponte Maggiore must meet the riverbed");
   assert(modelled.length > 20 && modelled.every((o) => o.userData.chunk && o.material));
   assert.equal(new Set(drawn.children.map(o => o.material?.name).filter(n => /^bay\d+$/.test(n))).size, 12);
-  for (const name of ["drs", "drsEnd"]) assert(drawn.children.some(o => o.material?.name === name));
+  assert.equal(count(drawn, o => o.material?.name === "drs"), AP.drsLines.length*4);
+  assert(!drawn.children.some(o => ["drsEnd","tile"].includes(o.material?.name)));
   // Test faces, including long walls with both ends outside the road. Sweep
   // a 3.8 m high box along the track and pit lane in local road coordinates.
   const triangle = new THREE.Triangle(), box = new THREE.Box3();
@@ -267,7 +276,7 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
       assert(y !== pos.getY(indices[i+1]) || y !== pos.getY(indices[i+2]), "Horizontal tile cap");
     }
   }
-  assert(count(drawn, o => o.material?.name === "tile" && !o.name) > 4000);
+  assert(count(drawn, o => o.material?.name === "coppi" && !o.name) > 4000);
   const faces = count(drawn, (o) => o.name.startsWith("city-"));
   assert(faces > 100000 && faces < 450000, "Modelled city has " + faces + " triangles");
   assert(count(drawn, walls) < before * 0.8, "Modelled buildings still drawn as outlines");

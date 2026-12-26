@@ -117,25 +117,6 @@
       }),
     );
     for (let k = 0; k < 5; k++) mk("wall" + k, facade(k));
-    mk(
-      "tile",
-      tex(256, 256, (c, w, h) => {
-        for (let x = 0; x < w; x += 16) {
-          let grad = c.createLinearGradient(x, 0, x + 16, 0);
-          grad.addColorStop(0, "#88442b");
-          grad.addColorStop(0.4, "#e99863");
-          grad.addColorStop(0.81, "#e28d56");
-          grad.addColorStop(1, "#6f3a29");
-          c.fillStyle = grad;
-          c.fillRect(x, 0, 16, h);
-        }
-        for (let y = 0; y < h; y += 32) {
-          c.fillStyle = "#592f2177";
-          c.fillRect(0, y, w, 3);
-        }
-        grit(c, w, h, 38);
-      }),
-    );
     // Reclaimed pantiles. Shade the curved barrel independently of the
     // patches of pale lime, fired clay and darkened joints in each course.
     mk("coppi", tex(256, 256, (c,w,h) => {
@@ -266,8 +247,15 @@
     mk("redAd", banner("ASCOLI GP", "#e82622", "#ffffff", 3.7));
     mk("gantry", banner("ASCOLI GP", "#111722", "#ffffff", 4.5));
     mk("pitEnd", banner("END 60", "#06834c", "#fff", 1.8));
-    mk("drs", banner("DRS", "#097c60", "#fff"));
-    mk("drsEnd", banner("DRS ×", "#333845", "#fff"));
+    mk("drs", tex(512,256,(c,w,h) => {
+      c.fillStyle = "#fff";
+      c.fillRect(0,0,w,h);
+      c.fillStyle = "#080808";
+      c.textBaseline = "middle";
+      c.textAlign = "center";
+      c.font = "900 194px Arial, sans-serif";
+      c.fillText("DRS",w/2,h*0.55,w-40);
+    },false));
     for (const { id, number, team } of AP.grid)
       mk("bay" + id, banner(number + "  " + team.name.toUpperCase(), team.color,
         team.color === "#ffcb16" || team.color === "#f7f5ea" ? "#101116" : "#fff"));

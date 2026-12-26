@@ -70,6 +70,24 @@ exit.step(1 / 90, { stop: true });
 assert(exit.shift(1));
 exit.step(1 / 90, { stop: true, right: true });
 assert(exit.player.v < AP.pitRules.limit && exit.player.steer > 0 && exit.player.pit >= AP.pitRules.release);
+// Try to turn across the white line throughout the manual pit exit.
+const merge = new AP.Session(tr, { mode: 1, assist: 2, laps: 3 });
+const m = merge.player;
+Object.assign(m,{pit: AP.pitExit.line+1, origin: tr.entry, served: true, v: 19,
+  lat: -1.08, yaw: -0.07, s: tr.L+215, completed: 1});
+let lastLat;
+for (let i=0; i<400 && m.pit>=0; i++) {
+  lastLat=m.lat;
+  merge.step(1/90,{left:true,go:true});
+  if (m.pit>=0) {
+    const inner=m.lat-1.02-1.76*Math.abs(Math.sin(m.yaw));
+    assert(inner >= -tr.pit.at(m.pit).w+0.22-1e-6);
+  }
+}
+assert.equal(m.pit,-1);
+assert(m.merging && Math.abs(m.lat-lastLat-AP.pitExit.offset)<0.1);
+assert(Math.abs(m.s-tr.L-tr.exit)<1e-5);
+assert.equal(merge.penalty,0);
 assert(Math.abs(AP.gap({ s: tr.L - 2 }, { s: 3 }, tr.L) - 5) < 0.001);
 for (const wet of [0, 2]) {
   let s = race(wet),

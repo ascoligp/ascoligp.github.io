@@ -29,9 +29,13 @@
           let a = aw * side,
             b = bw * side;
           let open = pit
-            ? s < 48 || s > path.L - 55
+            ? s < 48 || (side < 0 ? s >= AP.pitExit.line : s > path.L - 9)
             : side === 1 &&
-              ((s > tr.entry - 4 && s < tr.entry + 48) || (s > tr.exit - 60 && s < tr.exit + 6));
+              ((s > tr.entry - 4 && s < tr.entry + 48) || (s >= tr.exit - 44 && s < tr.exit - 9));
+          if (pit && side < 0 && s >= AP.pitExit.line) {
+            // Continue over the main asphalt until the driver is free to merge.
+            stripe(p,q,a,a+0.22,b,b+0.22,0.066,0xffffff);
+          }
           const runA = pit ? 0 : AP.runoff(s, side), runB = pit ? 0 : AP.runoff(t, side);
           const outer = a+side*runA, end = b+side*runB;
           if (runA || runB) {
@@ -108,6 +112,11 @@
                 at(p, a + cap(p) * side, 1.04),
                 ad ? 0xf9f6ec : faceCol,
               );
+              // The pit lane looks onto the back of the advertising boards.
+              if (ad && side > 0 && s < 245) {
+                const u = a + cap(p), v = b + cap(q);
+                quad("plain",at(p,u,-0.36),at(q,v,-0.36),at(q,v,1.04),at(p,u,1.04),0xbcbec1);
+              }
               if (
                 !pit &&
                 (s < 245 ||
@@ -152,16 +161,15 @@
     }
     paintRoad(tr);
     paintRoad(tr.pit, true);
-    for (const zone of AP.drsZones) {
-      for (const [end, s] of zone.entries()) {
-        const p = tr.at(s), edge = -p.w - 0.6;
-        const color = end ? 0xf6f6ed : 0x37efac;
-        stripe(tr.at(s - 0.26), tr.at(s + 0.26), -p.w, p.w, -p.w, p.w, 0.05, color);
-        stripe(tr.at(s - 4.5), tr.at(s - 1), -2.2, 2.2, -2.2, 2.2, 0.045, 0xffffff,
-          end ? "drsEnd" : "drs");
-        box(adj(p, edge - 1), 0.1, 2.4, 0.1, 0x282e34);
-        quad(end ? "drsEnd" : "drs", at(p, edge - 2, 1.4), at(p, edge, 1.4),
-          at(p, edge, 2.4), at(p, edge - 2, 2.4));
+    for (const s of AP.drsLines) {
+      const p = tr.at(s);
+      stripe(tr.at(s-0.18), tr.at(s+0.18), -p.w,p.w,-p.w,p.w,0.038,0xffffff);
+      for (const side of [-1,1]) {
+        const r = side*(p.w+0.83);
+        box(adj(p,r,-1.2),0.09,3.54,0.09,0x353639);
+        box(adj(p,r,1.52),1.52,0.78,0.08,0x252525);
+        quad("drs",at(p,r-0.74,1.54,-0.05),at(p,r+0.74,1.54,-0.05),
+          at(p,r+0.74,2.28,-0.05),at(p,r-0.74,2.28,-0.05));
       }
     }
     function gate(s) {
@@ -193,11 +201,25 @@
     const { release, offset } = AP.pitRules;
     const mark = (s, t, l, r, color, h = 0.01) =>
       stripe(tr.pit.at(s), tr.pit.at(t), l, r, l, r, h, color);
-    mark(133, 255, 0.42, 0.55, 0xf4f3ea);
+    for (let i=133;i<255;i+=2) mark(i,i+2,0.42,0.55,0xf4f3ea);
     for (const { id, team } of AP.grid) {
       const stop = AP.pitRules.stop(id), p = tr.pit.at(stop - 5), q = tr.pit.at(stop + 5);
-      box(adj(p, 8.4, -2, 5), 8, 7.15, 10.2, 0x434956);
-      quad("garage", at(p, 4.34, -0.1), at(q, 4.34, -0.1), at(q, 4.34, 3.2), at(p, 4.34, 3.2));
+      // Recessed garages follow the local slope. The slab and lighting
+      // valance span each individual bay, above the pit crew apron.
+      const centre = tr.pit.at(stop);
+      box(adj(centre, 9.18, -6.5), 7.8, 11.6, 10.12, 0x434956);
+      box(adj(centre, 8.47, 5.09), 9.5, 0.31, 10.16, 0xc3c6c6);
+      box(adj(centre, 4.77, 3.08), 1.26, 0.19, 9.96, team.color);
+      box(adj(centre, 4.33, 2.98), 0.12, 0.1, 8.9, 0xfff6df);
+      for (const f of [-4.84,4.84]) {
+        box(adj(centre,4.86,-0.52,f),1.4,5.75,0.27,0xd7d8d6);
+        box(adj(centre,4.1,-0.18,f),0.15,3.37,0.27,team.accent);
+      }
+      for(let j=0;j<3;j++)
+        box(adj(centre,8.1+1.3*j,5.4,2.1),1.1,0.47,2.9,0x939fa1);
+      box(adj(centre,7.46,5.41,-2.14),0.79,0.64,3.59,0x596268);
+      stripe(p,q,3.76,5.42,3.76,5.42,-0.04,0xb7b8b7,"strada");
+      quad("garage", at(q, 5.21, -0.1), at(p, 5.21, -0.1), at(p, 5.21, 3.2), at(q, 5.21, 3.2));
       quad("bay" + id, at(q, 4.31, 3.2), at(p, 4.31, 3.2), at(p, 4.31, 5.1), at(q, 4.31, 5.1));
       mark(stop - 4.4, stop + 4.4, offset - 1.5, offset + 1.5, team.color, -0.01);
       for (const sign of [-1, 1]) {
@@ -231,7 +253,7 @@
     }
     for (let s = 4; s < 211; s += 19.5) flag(s, -1);
     for (let s of [
-      872, 1080, 1210, 1325, 1470, 1490, 1520, 1910, 2055, 2283, 2448, 2670, 2860, 3015, 3130, 3200, 3300,
+      872, 1080, 1210, 1325, 1470, 1490, 1520, 1910, 2055, 2283, 2448, 2670, 2860, 3015, 3130, 3300,
       3420, 3470, 3500,
     ])
       if (AP.hasBarrier(s, 1) && !AP.runoff(s,1)) flag(s, 1);

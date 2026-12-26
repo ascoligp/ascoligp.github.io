@@ -48,6 +48,15 @@ The supplied satellite views guide the streetscape. Building footprints and shop
 - [Sant’Agostino facade](https://media-cdn.tripadvisor.com/media/photo-s/0c/46/a3/24/la-facciata-di-cola-dell.jpg), [Palazzo Sgariglia](https://www.picenooggi.it/files/2013/01/Palazzo-Sgariglia-fonte-ItalCantieri.jpg) and [Piazza San Tommaso](https://www.ilrestodelcarlino.it/ascoli/cronaca/la-nuova-piazza-san-tommaso-e394af19).
 - [Santa Maria del Buon Consiglio](https://beniabbandonati.cultura.gov.it/beni/chiesa-di-s-maria-del-buon-consiglio/), [Crocifisso dell’Icona](https://www.regione.marche.it/Regione-Utile/Ricostruzione-Marche/News-ed-eventi/post/99718) and [historic washhouses](https://m.cronachepicene.it/2024/12/26/quattro-passi-in-citta-alla-ricerca-di-antichi-lavatoi-e-fontane/504799/).
 
+## Porta Romana, third sector and pit approach
+
+The views supplied by the player and the local OSM extract guide the building footprints and sightlines. These references inform the modelled details.
+
+- [Angelo Custode facade](https://commons.wikimedia.org/wiki/File%3AAscoli_Piceno_-_Chiesa_dell%27Angelo_Custode.jpg) and [municipal description](https://www.comune.ap.it/flex/cm/pages/ServeBLOB.php/L/IT/IDPagina/1264/UT/systemPrint).
+- [Santa Croce](https://catalogo.beniculturali.it/detail/ArchitecturalOrLandscapeHeritage/1100221715-bene-componente) and [San Giuliano](https://pietreparlanti.comune.ap.it/poi/179).
+- [Piazza Roma](https://www.agenziademanio.it/export/sites/demanio/download/varie/Ascoli-Piceno_07_Piazza-Roma.pdf) and [war memorial](https://catalogo.beniculturali.it/detail/HistoricOrArtisticProperty/1100264225).
+- [Piazza Arringo](https://www.agenziademanio.it/export/sites/demanio/download/varie/Ascoli-Piceno_06_Piazza-Arringo.pdf) and [municipal reference](https://www.comune.ap.it/flex/cm/pages/ServeBLOB.php/L/IT/IDPagina/178/UT/systemPrint).
+
 ## Sestieri and bridges
 
 The [Federazione Italiana Giochi Storici](https://www.feditgiochistorici.it/ascolipiceno/ita_def.asp) lists the colours of the six sestieri. The liveries and car numbers are original to the game.

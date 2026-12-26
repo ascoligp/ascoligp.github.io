@@ -106,6 +106,9 @@
       target = Math.min(target, safe, d < margin ? Math.max(0, other.v + (d - margin) * 1.6) : Infinity);
       if (d > 10 && d < 32 && !approach) target = Math.min(safe, target * 1.012);
     }
+    // Leave the return lane free beside the monument before Matteotti.
+    const approachExit = mod(r.s,tr.L);
+    if (approachExit > 193 && approachExit < tr.exit+5) right = Math.min(right,0.42);
     lane = clamp(left <= right ? clamp(lane, left, right) : r.lat, -bound, bound);
     const rate = clamp((lane - r.lat) * 3.15, -4.6, 4.6) * Math.min(1, Math.max(escape ? 2.5 : 0, r.v) / 6);
     const engine = (11.2 - 0.064 * r.v - 0.00075 * session.drag(r) * r.v * r.v) * session.grip(r) * r.power * (1 - 0.25 * water) - q.grade * 9;
@@ -113,6 +116,7 @@
     r.stepping = dt * rate;
     r.nextV = t < r.reaction ? 0 : clamp(r.v + dv, 0, 86);
     r.brakes = dv < -0.03;
+    if (r.brakes) r.drs = 0;
     r.steer = clamp(q.k * 12 + rate * 0.09, -1, 1);
     r.yaw = Math.atan2(rate, Math.max(14, r.v));
   }

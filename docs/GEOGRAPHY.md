@@ -2,7 +2,7 @@
 
 The 3,525.89 m lap follows Corso Mazzini past the tree in Piazza Cecco d’Ascoli before the turn onto Via Dino Angelini. The hairpin adds 39.60 m. The track file includes resampled points, street boundaries and the relocated pit entry distance. Records and ghosts use a separate storage key for this layout.
 
-Porta Gemina has two travertine arches beside the existing building. The seven-metre street passes on the right through the gap in the walls. The walls meet the height of the Porta Romana bastion. Generic roofs use low tile hips on both extruded outlines and horizontal caps from the packed city, including caps with a tile texture. Along Via Porta Tufilla the upper bank rises to the Lungotronto deck while the river verge slopes gently away from the track.
+Porta Gemina has two travertine arches beside the existing building. The seven-metre street passes on the right through the gap in the walls. The wall and round bastion share the adjacent building’s eave height (168.70 m including the coping, footprint 919 in the current export). The Angelo Custode facade follows the church beside the hairpin, footprint 875 labelled Auditorium San Leonardo in the local extract. Generic roofs use low tile hips on both extruded outlines and horizontal caps from the packed city, including caps with a tile texture. Along Via Porta Tufilla the upper bank rises to the Lungotronto deck while the river verge slopes gently away from the track.
 
 ## What the sources establish
 
@@ -14,6 +14,14 @@ Porta Gemina has two travertine arches beside the existing building. The seven-m
 | Landmarks | Named features | Porta Tufilla has a widened passage for the full racing surface. The bell tower at Santa Maria Intervineas stands 3 m north of its original location. The export shifts it 5 m and the game recovers 2 m by bringing the wall up to the barrier. |
 | Ground and skyline | EU-DEM surface elevations, Sentinel-2A colour | Surface heights can include roofs and trees. Smoothed race grades, lowered terrain under roads and varying mesh density are game adaptations. |
 | Box lane, fences, kerbs and race furniture | Game design | Fictional placement. Pit access uses Via Dante Alighieri and Viale Alcide De Gasperi. |
+
+## Via Dino Angelini, Piazza Arringo and the pits
+
+`src/render/arringo.js` adds Santa Croce, San Giuliano, the courthouse, Santa Maria della Carità, the memorial in Piazza Roma, the loggia of Palazzo dell’Arengo, the bishop’s palace and the gardens. The 28 additional sign records preserve OSM node IDs, projected positions and separate facade anchors. Only generic categories appear. Dimensions, colours and reliefs are visual estimates based on the aerial views and references in SOURCES.md. All generic roof slots now sample the same coppi material, including the legacy tile groups in city.bin.
+
+The pit exit curves towards the monument from pit station 480 m. A solid line begins near 545 m. The car follows a parallel taper to a point 4.12 m right of the main centreline at lap station 260 m. Steering guidance protects the left edge of the exit lane and the AI favours the far side of the straight. The corridor is a game adaptation of the garden approach. DRS activation lines are at 2500 and 3368 m.
+
+## Road and terrain
 
 The live track sampler reshapes the first left at Piazza Matteotti, the right at Piazza Sant’Agostino and the pit entry and exit. Twenty inside kerbs in sectors one and two use individual widths and tapered ends. Each barrier follows the outer edge of the paving. The DEM is adjusted locally at runtime to remove the decks from the two river channels. At km 1.027 the narrow bridge deck meets the track level. The shoulders and retaining walls follow the road samples along Via Porta Tufilla. Ponte Nuovo includes the road vault in its southern abutment. The bridge deck and adjoining Lungotronto meet at the elevation of the circuit at km 1.20. The first hairpins descend to within 0.9 m of the underpass by km 0.52. The road falls gently to 9.6 m below the deck at km 1.0845. Both river channels follow the OSM polygons. Their shared surface uses the previous terrain sample at the river under Ponte Nuovo opposite km 1.09 (110.32 m in game coordinates). The bed sits 2.4 m below it. These are rendering choices and do not describe surveyed river depths. The bank transitions retain a shelf for Via Porta Tufilla. The sector uses a finer interpolated mesh, with trees and roadside plinths anchored to the triangles. Deck heights, arch radii and retaining walls are visual estimates. The 18 radial footprints of the Roman theatre south of Via Dino Angelini are low travertine walls about 1.3 m high. They replace the roofed structures in both the procedural and packed city.
 

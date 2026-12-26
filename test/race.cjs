@@ -29,8 +29,8 @@ for (const [main, pit] of [
   [tr.entry, 0],
   [tr.exit, tr.pit.L],
 ]) {
-  const a = tr.at(main),
-    b = tr.pit.at(pit);
+  const a = tr.at(main), b = tr.pit.at(pit);
+  if (pit) { a.x -= a.dz*AP.pitExit.offset; a.z += a.dx*AP.pitExit.offset; }
   assert(Math.hypot(a.x - b.x, a.z - b.z, a.y - b.y) < 0.2);
 }
 const osm = require("../public/geo/osm.json");
@@ -260,7 +260,7 @@ assert.equal(drsAt({ mode: 0, weather: 2 }).toggleDrs(), 0);
 assert.equal(drsAt({ mode: 1 }, 30, 0).player.drs, 0);
 assert.equal(drsAt({ mode: 1 }, 30, 1).player.drs, 1);
 assert.equal(drsAt({ mode: 1 }, 150, 1).player.drs, 0);
-// The open flap adds speed on the straight. The brake closes it and the end of the zone removes it.
+// A fixed endpoint never closes the flap. Only the next line grants another activation.
 const shut = drsAt({ mode: 0 }), flap = drsAt({ mode: 0 });
 assert.equal(flap.toggleDrs(), 2);
 flap.step(1 / 90, { go: true });
@@ -269,12 +269,25 @@ assert(flap.player.flap > 0 && flap.player.flap < 1);
 for (let i = 0; i < 270; i++) for (const session of [shut, flap]) session.step(1 / 90, { go: true });
 assert(flap.player.s < 2898 && flap.player.v > shut.player.v + 1);
 assert.equal(flap.player.flap, 1);
+flap.player.s = 2940;
+flap.step(1/90,{});
+assert.equal(flap.player.drs,2);
 flap.step(1 / 90, { stop: true });
 assert(flap.player.flap > 0 && flap.player.flap < 1);
-assert.equal(flap.player.drs, 1);
-flap.player.s = 2940;
+assert.equal(flap.player.drs, 0);
 flap.step(1 / 90, {});
 assert.equal(flap.toggleDrs(), 0);
+
+// The second activation survives the timing line, including a lap change.
+flap.player.s = AP.drsLines[1] + 1;
+flap.updateDrs(flap.player);
+assert.equal(flap.toggleDrs(),2);
+flap.player.s = tr.L + 3;
+flap.updateDrs(flap.player);
+assert.equal(flap.player.drs,2);
+flap.wet = true;
+flap.updateDrs(flap.player);
+assert.equal(flap.player.drs,0);
 
 // Aerodynamics: the player follows a rival 10 m ahead, or drives alone without `lat`.
 const behind = (s, v, lat, steps) => {
