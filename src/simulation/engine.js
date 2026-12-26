@@ -308,25 +308,21 @@
       }
       if (pit) p.pit = Math.max(pitRules.release, next);
       else p.s = next;
-      const side = Math.sign(p.lat), extra = pit ? 0 : AP.runoff(mod(prev, this.tr.L), side);
-      const bound = q.w - 1.16;
-      if (extra && Math.abs(p.lat) > q.w + 0.12 && prev > (this.cutUntil ?? -1)) {
+      const side = Math.sign(p.lat), extra = pit ? 0 : AP.runoff(mod(next,this.tr.L),side);
+      const bound = (pit ? q.w : path.at(next).w) - 1.16;
+      const contact = Math.abs(p.lat) > bound + extra;
+      if (contact) p.lat = side * (bound + extra - 0.04);
+      if (extra && prev > (this.cutUntil ?? -1) && AP.offTrack(path,p)) {
         this.penalty += 3;
         this.invalid = true;
         this.lastCut = this.t;
         this.cutUntil = prev + 40;
       }
-      if (Math.abs(p.lat) > bound + extra) {
-        p.lat = side * (bound + extra - 0.04);
-        if (p.yaw * p.v * side > 0) {
-          if (!extra) {
-            // The wall meets the front corner on its side. It closes at the lateral speed plus the speed lost.
-            const a = Math.abs(p.yaw), lateral = p.v * Math.sin(a);
-            this.contact(p, [side * 0.99, 0.3, -2.3], [-side * Math.cos(a), 0, Math.sin(a)],
-              lateral + this.impact(assist === 0 ? 0.75 : 0.54));
-          }
-          p.yaw = extra ? 0 : -0.095 * side;
-        }
+      if (contact && p.yaw * p.v * side > 0) {
+        const a = Math.abs(p.yaw), lateral = p.v * Math.sin(a);
+        this.contact(p, [side * 0.99, 0.3, -2.3], [-side * Math.cos(a), 0, Math.sin(a)],
+          lateral + this.impact(assist === 0 ? 0.75 : 0.54));
+        p.yaw = -0.095 * side;
       }
       if (!pit && this.pitRequest) this.enterPit(p, prev);
       this.checkMerge(p);

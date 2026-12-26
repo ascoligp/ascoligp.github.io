@@ -71,6 +71,7 @@ for (const m of [
   "render/geometry",
   "render/landmarks",
   "render/trees",
+  "render/centro",
   "render/sector",
   "render/city",
   "render/model",
@@ -95,6 +96,11 @@ for (const [x,z] of [[-197,-390],[344,0],[180,-318]])
 assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shops.length);
 const sector = new THREE.Scene(), batches = AP.geometry.batches({});
 AP.sector.build(batches, land, file("geo/osm.json"), tr);
+assert.equal(AP.centro.shops.length,13);
+const towerRing = file("geo/osm.json").buildings.find(b => b[3] === "Torre campanaria")[2];
+const tx = towerRing.reduce((sum,v)=>sum+v[0],0)/towerRing.length;
+const tz = towerRing.reduce((sum,v)=>sum+v[1],0)/towerRing.length+2;
+AP.landmarks.campanile(batches,{x:tx,y:land.streetLevel(tx,tz),z:tz,dx:1,dz:0});
 AP.city.neighbourhood(batches, land, file("geo/osm.json"));
 AP.landmarks.streetLights(batches, tr, land, file("geo/osm.json"));
 batches.flush(sector);
@@ -212,6 +218,12 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const maggiore = modelled.filter(o => o.name === "city-maggiore");
   assert(maggiore.length && maggiore.every(o => o.material.name === "stone"));
   assert(!modelled.some(o => /^city-@2[3456]$/.test(o.name)));
+  const monument = i => modelled.find(o => o.name === "city-@" + i)?.material.name;
+  assert.equal(monument(15),"coppi");
+  for (const id of [16,17,20]) assert.equal(monument(id),"stone");
+  assert.equal(monument(19),"relief-stone");
+  assert.equal(monument(22),"lastricato");
+  assert(modelled.every(o => !o.material.name.startsWith("@")));
   assert(maggiore.some(o => o.geometry.attributes.position.array.some((v,i) =>
     i%3===1 && v < 107.92)), "Ponte Maggiore must meet the riverbed");
   assert(modelled.length > 20 && modelled.every((o) => o.userData.chunk && o.material));
@@ -222,7 +234,7 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const triangle = new THREE.Triangle(), box = new THREE.Box3();
   for (const mesh of [...modelled, ...sector.children]) {
     const { attributes, index, boundingSphere } = mesh.geometry;
-    const centre = boundingSphere.center, r = boundingSphere.radius + 9;
+    const centre = boundingSphere.center, r = boundingSphere.radius + 12;
     const nearby = tr.nodes.concat(tr.pit.nodes).filter(p => Math.hypot(p.x - centre.x, p.z - centre.z) < r);
     if (!nearby.length) continue;
     const vertices = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -230,12 +242,14 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
     for (let i = 0; i < index.count; i += 3) {
       vertices.forEach((v, j) => v.fromBufferAttribute(attributes.position, index.array[i + j]));
       if (mesh.name.startsWith("city-")) assert(!vertices.every(v => AP.landmarks.inTheatre(v.x, v.z)), "Old theatre extrusion left in city");
-      bounds.setFromPoints(vertices).expandByScalar(9);
+      bounds.setFromPoints(vertices).expandByScalar(12);
       for (const p of nearby) {
         if (!bounds.containsPoint(p)) continue;
-        const w = p.w - 0.2;
-        box.min.set(-w, 0.04, -0.92);
-        box.max.set(w, 3.8, 0.92);
+        const pit = tr.pit.nodes[p.i] === p;
+        const left = pit ? 0 : AP.runoff(p.s,-1), right = pit ? 0 : AP.runoff(p.s,1);
+        const w = p.w - (left || right ? 0.02 : 0.2);
+        box.min.set(-w - left, 0.04, -0.92);
+        box.max.set(w + right, 3.8, 0.92);
         triangle.set(...vertices.map(v => {
           const dx = v.x - p.x, dz = v.z - p.z, along = dx * p.dx + dz * p.dz;
           return new THREE.Vector3(dz * p.dx - dx * p.dz, v.y - p.y - p.grade * along, along);

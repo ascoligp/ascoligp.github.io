@@ -151,17 +151,47 @@ console.log(
 // The widened apex and the paved inside edge share a single cut event per corner.
 for (const [s, side, width] of [[293, -1, 6], [1175, -1, 5], [1850, 1, 6], [2339, -1, 5.2]]) {
   const q = tr.at(s);
-  assert(q.w >= width && !AP.hasBarrier(s, side) && AP.hasBarrier(s, -side));
+  assert(q.w >= width && AP.hasBarrier(s, side) && AP.hasBarrier(s, -side));
   assert(AP.runoff(s, side) > 1.3);
 }
 // The two original facade edges must meet at the surveyed Corso Mazzini corner.
 assert(osm.buildings.some(([, , pts]) => pts.some(([x, z]) => x === -685.2 && z === -124.3)));
-for (let s = 1840; s <= 1867; s++) assert(!AP.hasBarrier(s, 1));
+for (let s = 1840; s <= 1867; s++) assert(AP.hasBarrier(s, 1));
 assert(AP.runoff(1850, 1) > 3);
 assert.equal(new AP.Session(tr, { mode: 1, laps: 99 }).laps, 12);
 assert.equal(new AP.Session(tr, { mode: 1, laps: -1 }).laps, 1);
 const cut = new AP.Session(tr, { mode: 0, assist: 0 });
+// A wheel can still touch the inside white line with the centre of
+// the car beyond it. Both yaw directions must keep that lap valid.
+for (const [s,side] of [[292,-1],[1326,1],[1580,1],[1660,1],[1850,1]]) {
+  const edge = tr.at(s).w;
+  assert(!AP.offTrack(tr,{s,lat:side*(edge+0.9),yaw:0}));
+  for (const yaw of [-0.5,0.5]) assert(!AP.offTrack(tr,{s,lat:side*(edge+1.3),yaw}));
+  assert(AP.offTrack(tr,{s,lat:side*(edge+AP.runoff(s,side)-1.17),yaw:0}));
+}
+// On a straight, at 0.994 m beyond the edge only the last two mm of
+// the inboard rear tyre overlap the road. Move another 4 mm and all
+// four contact patches are clear, on either side.
+const pointOnStraight = i => ({x:i*2,z:0,dx:1,dz:0,w:5,i});
+const testRoad = {at:()=>pointOnStraight(0),point:pointOnStraight};
+for (const side of [-1,1]) {
+  assert(!AP.offTrack(testRoad,{s:0,lat:side*5.994,yaw:0}));
+  assert(AP.offTrack(testRoad,{s:0,lat:side*5.998,yaw:0}));
+  assert(!AP.offTrack(testRoad,{s:0,lat:side*6.75,yaw:side*Math.PI/2}));
+  assert(AP.offTrack(testRoad,{s:0,lat:side*6.76,yaw:side*Math.PI/2}));
+}
+// The inner barrier must never double back on itself at tight turns.
+for (const p of tr.nodes) for (const side of [-1,1]) {
+  if (!AP.runoff(p.s,side)) continue;
+  const q = tr.point(p.i+1);
+  const a = side*(p.w+AP.runoff(p.s,side)), b = side*(q.w+AP.runoff(q.s,side));
+  assert((q.x-p.x-q.dz*b+p.dz*a)*p.dx + (q.z-p.z+q.dx*b-p.dx*a)*p.dz > 0, "Fold at " + p.s);
+}
 Object.assign(cut.player, { s: 292, lat: -6.65, v: 10 });
+cut.step(1/90,{});
+assert.equal(cut.penalty,0);
+assert(!cut.invalid);
+Object.assign(cut.player, { s: 292, lat: -7.94, v: 10 });
 for (let i = 0; i < 10; i++) cut.step(1 / 90, {});
 assert.equal(cut.penalty, 3);
 assert.equal(cut.hit, 0);

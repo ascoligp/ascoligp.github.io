@@ -39,6 +39,15 @@ The model uses original geometry and procedural materials. The supplied aerial v
 - [Santa Maria del Carmine](https://it.wikipedia.org/wiki/Chiesa_di_Santa_Maria_del_Carmine_(Ascoli_Piceno)), [facade](https://dynamic-media-cdn.tripadvisor.com/media/photo-o/18/7e/f3/36/vista-complessiva.jpg), [Porta Tufilla](https://upload.wikimedia.org/wikipedia/commons/1/11/Porta_Tufilla_Ascoli_Piceno.jpg) and [monument to Cecco](https://dynamic-media-cdn.tripadvisor.com/media/photo-o/12/c9/0f/4a/monumento-a-cecco-d-ascoli.jpg).
 - [Mulino Santa Chiara](https://www.anticomolinosantachiara.it/dove-siamo/) and [restaurant location on the Corso](https://accademiaitalianadellacucina.it/it/ristoranti/ristorante/30126-ruspante). Commercial signs are illustrative category labels. See the [inventory notes](GEOGRAPHY.md#first-sector-and-roof-generation).
 
+## Second sector
+
+The supplied satellite views guide the streetscape. Building footprints and shop pins come from the local OpenStreetMap extract. The following references informed the new geometry and colours.
+
+- [Auditorium Neroni](https://www.fondazionecarisap.it/fondazione/auditorium/) and [entrance on Rua del Cassero](https://www.italia.it/it/marche/ascoli-piceno/auditorium-emidio-neroni).
+- [San Pietro Martire](https://pietreparlanti.comune.ap.it/poi/181), [SS. Vincenzo e Anastasio](https://www.marcheoutdoor.it/PuntiDiInteresse/Dettagli/chiesa_ss_vincenzo_e_anastasio) and [Sant’Onofrio](https://upload.wikimedia.org/wikipedia/commons/8/8a/510AscoliPSOnofrio.JPG).
+- [Sant’Agostino facade](https://media-cdn.tripadvisor.com/media/photo-s/0c/46/a3/24/la-facciata-di-cola-dell.jpg), [Palazzo Sgariglia](https://www.picenooggi.it/files/2013/01/Palazzo-Sgariglia-fonte-ItalCantieri.jpg) and [Piazza San Tommaso](https://www.ilrestodelcarlino.it/ascoli/cronaca/la-nuova-piazza-san-tommaso-e394af19).
+- [Santa Maria del Buon Consiglio](https://beniabbandonati.cultura.gov.it/beni/chiesa-di-s-maria-del-buon-consiglio/), [Crocifisso dell’Icona](https://www.regione.marche.it/Regione-Utile/Ricostruzione-Marche/News-ed-eventi/post/99718) and [historic washhouses](https://m.cronachepicene.it/2024/12/26/quattro-passi-in-citta-alla-ricerca-di-antichi-lavatoi-e-fontane/504799/).
+
 ## Sestieri and bridges
 
 The [Federazione Italiana Giochi Storici](https://www.feditgiochistorici.it/ascolipiceno/ita_def.asp) lists the colours of the six sestieri. The liveries and car numbers are original to the game.

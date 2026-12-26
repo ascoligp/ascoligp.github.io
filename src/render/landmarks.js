@@ -127,7 +127,7 @@
     const iron = 0x343737;
     for (const [start,end] of [[0,1326],[1550,1551],[2378,2980],[3308,3511]]) {
       for (let s=start;s<end;s+=28.8) for (const side of [-1,1]) {
-        if (!AP.hasBarrier(s,side) || Math.abs(s-tr.tufilla.crossing)<11 ||
+        if (AP.runoff(s,side) || !AP.hasBarrier(s,side) || Math.abs(s-tr.tufilla.crossing)<11 ||
           Math.abs(s-tr.tufilla.oldBridge)<5 || (s>1120 && s<1167)) continue;
         const p=tr.at(s), q=adj(p,side*(p.w+0.85));
         const {p:near,d}=land.nearest(q.x,q.z);

@@ -43,14 +43,39 @@
     }
   }
 
-  // A monument wears its photo as soon as the browser has decoded it, and its shading
-  // alone until then.
-  function photo(bytes) {
-    const material = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true });
+  // Texture slots in the shipped Warehouse export. Use the same metric
+  // courses as the game for plain surfaces, preserving the original UVs
+  // only where windows, arches, clock faces or reliefs live in the image.
+  const surfaces = new Map([
+    [0,"stone"], [1,"rubble"], [2,"coppi"], [4,"stone"], [6,"stone"], [11,"stone"],
+    [13,"lastricato"], [14,"coppi"], [15,"coppi"], [16,"stone"], [17,"stone"],
+    [18,"plain"], [20,"stone"], [22,"lastricato"], [32,"stone"], [33,"lastricato"],
+    [34,"coppi"], [35,"coppi"]
+  ].map(([i,m]) => ["@"+i,m]));
+
+  function relief(bytes, base) {
+    const material = new T.MeshBasicMaterial({ name: "relief-"+base.name, side: T.DoubleSide, vertexColors: true });
     if (typeof Image === "undefined") return material;
     const image = new Image(), url = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
     image.onload = () => {
-      const texture = new T.Texture(image);
+      // Keep dark recesses and pale mouldings, suppress baked lighting
+      // and use the local stone/plaster for the rest of the colour.
+      const canvas = document.createElement("canvas");
+      const w = canvas.width = image.width, h = canvas.height = image.height;
+      const ctx = canvas.getContext("2d", {willReadFrequently:true});
+      ctx.drawImage(image,0,0);
+      const detail = ctx.getImageData(0,0,w,h);
+      ctx.drawImage(base.map.image,0,0,w,h);
+      const wall = ctx.getImageData(0,0,w,h).data;
+      const rgb = detail.data;
+      for (let i=0;i<rgb.length;i+=4) {
+        const l = 0.3*rgb[i]+0.59*rgb[i+1]+0.11*rgb[i+2];
+        const shade = AP.clamp(0.17+l/190,0.2,1.21);
+        const mix = AP.smooth((l-40)/110)*0.46+0.27;
+        for (let j=i;j<i+3;j++) rgb[j] = AP.lerp(rgb[j],wall[j]*shade,mix);
+      }
+      ctx.putImageData(detail,0,0);
+      const texture = new T.CanvasTexture(canvas);
       texture.colorSpace = T.SRGBColorSpace;
       texture.wrapS = texture.wrapT = T.RepeatWrapping;
       texture.anisotropy = 4;
@@ -59,6 +84,7 @@
       material.needsUpdate = true;
       URL.revokeObjectURL(url);
     };
+    image.onerror = () => URL.revokeObjectURL(url);
     image.src = url;
     return material;
   }
@@ -77,6 +103,12 @@
         position[i + 2] -= 1.5 * smooth(Math.min(x - 180, 230 - x) / 12);
       if (x > -306 && x < -265 && z < -344 && z > -370)
         position[i + 2] -= 2 * smooth(Math.min(x + 306, -265 - x) / 8);
+      // Draw the projecting sills and ledges in against the two walls
+      // that back directly onto the inside paving.
+      if (x < -465 && x > -479 && z < -346 && z > -360)
+        position[i + 2] += 0.88 * smooth(Math.min(-465-x,x+479,-346-z,z+360) / 4);
+      if (x > 227 && x < 237 && z > -193 && z < -176)
+        position[i] -= 0.94 * smooth(Math.min(x-227,237-x,z+193,-176-z) / 3);
       if (x < -330 || x > 320 || z > 0 || z < -385) continue;
       const { p, d } = land.nearest(x, z);
       if (p?.lowering && d < 30) {
@@ -98,9 +130,10 @@
     const maggiore = city.omit.includes("maggiore") && city.materials.some(([name])=>name==="@26");
     const bridge = new Set(maggiore ? ["@23","@24","@25","@26"] : []);
     const deck = AP.geometry.batches(materials);
+    let crossBuilt = false;
     city.images.forEach((bytes, i) => {
-      if (bridge.has("@"+i)) return;
-      materials["@" + i] = photo(bytes);
+      if (bridge.has("@"+i) || surfaces.has("@"+i)) return;
+      materials["@" + i] = relief(bytes, i>=36 ? materials.intonaco : materials.stone);
     });
     // One mesh for each texture in each cell, as the batches of geometry.js.
     const parts = new Map();
@@ -121,10 +154,13 @@
         tint = new Float32Array(part.vertices * 3),
         index = new (part.vertices > 65535 ? Uint32Array : Uint16Array)(part.indices);
       const masonry = bridge.has(part.name);
-      const span = masonry ? 6 : spans[part.name] || 1, own = !masonry && part.name[0] === "@";
+      const surface = surfaces.get(part.name);
+      const name = masonry ? "stone" : surface || part.name;
+      const span = spans[name] || (name === "coppi" || name === "lastricato" ? 4 : 1);
+      const own = name[0] === "@";
       let v = 0, k = 0;
       for (const [hex, i, j, quads, triangles, start, first] of part.groups) {
-        color.set(masonry ? 0xe9dfca : hex);
+        color.set(masonry ? 0xe9dfca : surface === "plain" ? 0x564738 : surface ? 0xfff4e7 : hex);
         const x0 = (i + 0.5) * cell, z0 = (j + 0.5) * cell;
         let px = 0, py = 0, pz = 0;
         for (let r = start; r < start + quads + triangles; r++) {
@@ -149,6 +185,18 @@
           const w = r < start + quads ? 0.5 : 1 / 3;
           const x = ax + (ex + fx) * w, z = az + (ez + fz) * w;
           if (AP.landmarks.inTheatre(x, z) || AP.landmarks.inRomanSite(x, z) || AP.sector.replaced(x, z, osm)) continue;
+          // Replace the opaque rectangular cutout above the bell tower
+          // of SS. Vincenzo e Anastasio with a slender bronze cross.
+          if (part.name === "plain" && Math.abs(x+620.21)<0.02 &&
+              Math.abs(z+405.98)<0.6 && Math.min(ay,ay+ey,ay+fy)>167.49) {
+            if (!crossBuilt) {
+              const foot = {x:-620.21,y:167.46,z:-405.98,dx:1,dz:0};
+              deck.box(foot,0.12,1.91,0.12,0x374940);
+              deck.box({...foot,y:168.7},1.13,0.12,0.12,0x374940);
+              crossBuilt = true;
+            }
+            continue;
+          }
           // The exporter removed the bridge's ironwork but kept its
           // blue glass panes. The replacement lanterns include their posts.
           if (maggiore && hex === "#a8c9f7" && x>285 && x<440 && z>-50 && z<4) continue;
@@ -230,7 +278,7 @@
       geometry.setAttribute("color", new T.BufferAttribute(tint.subarray(0, v * 3), 3));
       geometry.setIndex(new T.BufferAttribute(index.subarray(0, k), 1));
       geometry.computeBoundingSphere();
-      const mesh = new T.Mesh(geometry, materials[masonry ? "stone" : part.name] || materials.plain);
+      const mesh = new T.Mesh(geometry, materials[name] || materials.plain);
       mesh.userData.chunk = true;
       mesh.name = masonry ? "city-maggiore" : "city-" + part.name;
       scene.add(mesh);

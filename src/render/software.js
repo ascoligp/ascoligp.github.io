@@ -270,10 +270,19 @@
             const rise = tr.tufilla.bankRise;
             polygon([project(p, w - 2), project(q, b - 2), project(q, b - 2, rise(q)), project(p, w - 2, rise(p))], "#b9a284");
           }
+          const r0 = path === tr ? AP.runoff(roadS,side) : 0;
+          const r1 = path === tr ? AP.runoff(mod(q.s,tr.L),side) : 0;
+          const outer=w+side*r0, end=b+side*r1;
+          if (r0 || r1) {
+            polygon([u,v,project(q,end),project(p,outer)],"#baa99b");
+            polygon([u,v,project(q,b+side*Math.min(1.05,r1)),project(p,w+side*Math.min(1.05,r0))],
+              p.i%2 ? "#cd3030" : "#fff8ec");
+          }
           if (path === tr ? AP.hasBarrier(roadS, side) : side < 0 || p.s < 132 || p.s > 257)
-            polygon([u, v, project(q, b, 1.1), project(p, w, 1.1)], turn ? "#dd3425" : "#e9ebea");
+            polygon([project(p,outer),project(q,end),project(q,end,1.1),project(p,outer,1.1)],turn ? "#dd3425" : "#e9ebea");
           polygon(
-            [project(p, w * 0.89), project(p, w * 0.94), project(q, b * 0.94), project(q, b * 0.89)],
+            [project(p, w - side * (r0 ? 0.16 : 0.34)), project(p, w - side * (r0 ? 0 : 0.18)),
+              project(q, b - side * (r1 ? 0 : 0.18)), project(q, b - side * (r1 ? 0.16 : 0.34))],
             "#fffefa",
           );
         }

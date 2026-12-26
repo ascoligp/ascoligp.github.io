@@ -7,10 +7,11 @@
   const { arch, bridge } = AP.landmarks;
   // Trimmed survey outlines by Via Carducci, Via Ariosto and the lower road.
   const descent = [718, 723, 732, 753, 755, 769, 770];
-  const buildings = new Set([...descent, 215, 564, 636, 675, 702, 725, 791, 798, 854, 870, 1073, 1083]);
+  const buildings = new Set([...AP.centro.buildings, ...descent, 215, 564, 636, 675, 702, 725, 791, 798, 854, 870, 1073, 1083]);
   // The packed faces have no outline IDs. Test their centroids in the
   // corresponding blocks, including the cornices outside the wall lines.
   function replaced(x, z, osm) {
+    if (x < -400 && AP.centro.replaced(osm,x,z)) return true;
     if (x < -400) return x > -446 && x < -403 && z > -352 && z < -324;
     if (x < 119 || x > 447 || z < -231 || z > 145) return false;
     if (osm && x > 221 && x < 270 && z > -155 && z < -47 && descent.some(id => {
@@ -36,6 +37,7 @@
   // Keep the original pins separate from facade anchors. Only the generic
   // label is painted. Entries are [OSM node, category, X, Z, facade X, Z, heading, width].
   const shops = [
+    ...AP.centro.shops,
     [682395288, "KEBAB", 15.3, 11.3, 15, 7.24, -1.61, 4.2],
     [1869409253, "MODA", 27.2, 10.9, 27, 6.78, -1.61, 4.3],
     [639620111, "GASTRONOMIA", 36.2, 10.5, 35, 6.47, -1.61, 5.2],
@@ -49,7 +51,7 @@
     [5045525297, "RISTORANTE", -254.8, -327.3, -252, -329.65, -1.59, 6.4],
     [4454831591, "ANIMALI", 428.2, -205.2, 424, -198.4, 1.57, 11],
   ];
-  const labels = [...new Set([...shops.map(s => s[1]), "MOLINO", "MARKET", "CECCO D'ASCOLI"])];
+  const labels = [...new Set([...shops.map(s => s[1]), "TEATRO", "MOLINO", "MARKET", "CECCO D'ASCOLI"])];
   function materials(mk) {
     mk("shopSigns", tex(1024, 128 * labels.length, c => {
       labels.forEach((s, i) => {
@@ -135,6 +137,17 @@
       path(poly, 9, "#536042");
       path(poly, 3, "#817e65");
     }
+    // Paved squares and enclosed gardens. Keep the warm tint of the
+    // limestone between the detailed street meshes and in the cloisters.
+    for (const [x,z,w,h,fill] of [
+      [-695,-370,72,88,"#b8aa96"],[-676,-332,19,19,"#867b5d"],
+      [-660,-433,69,55,"#cebea6"],[-784,-184,90,64,"#bfa992"],
+      [-781,-174,28,30,"#8d885d"],[-885,-232,47,47,"#ccbaa2"],
+      [-1186,-149,33,33,"#576542"],[-1178,-83,85,72,"#656639"]
+    ]) {
+      c.fillStyle=fill;
+      c.fillRect(x,z,w,h);
+    }
     // Paved commercial frontage above the wooded Castellano escarpment.
     c.fillStyle = "#aba69b";
     c.fillRect(350,-264,104,101);
@@ -149,15 +162,15 @@
     c.fillRect(58,8,90,42);
     c.fillRect(207,-1,50,31);
     for (const [w, kind, line] of osm.roads) {
-      if (!line.some(([x,z]) => x > -490 && x < 560 && z > -580 && z < 185)) continue;
+      if (!line.some(([x,z]) => x > -1260 && x < 560 && z > -580 && z < 185)) continue;
       if (w >= 4) path(line,w,"#8d8982");
     }
     for (const [w, kind, line] of osm.roads) {
-      if (!line.some(([x,z]) => x > -490 && x < 600 && z > -580 && z < 180)) continue;
+      if (!line.some(([x,z]) => x > -1260 && x < 600 && z > -580 && z < 180)) continue;
       if (kind === "footway" || kind === "path") path(line, 2.2, "#c7b89a");
     }
     for (const [, , poly] of osm.buildings) {
-      if (poly[0][0] < -480 || poly[0][0] > 570 || poly[0][1] > 180 || poly[0][1] < -590) continue;
+      if (poly[0][0] < -1260 || poly[0][0] > 570 || poly[0][1] > 180 || poly[0][1] < -590) continue;
       path([...poly, poly[0]], 5, "#312e322c");
       path([...poly, poly[0]], 2, "#25252b4a");
     }
@@ -202,7 +215,7 @@
         const d = s * depth/2;
         triangle(at(p,-w/2,h,d),at(p,w/2,h,d),at(p,0,h+rise,d),color);
         const edge = s * (w/2 + 0.28), half = depth/2 + 0.27;
-        quad("tile",at(p,edge,h,-half),at(p,edge,h,half),at(p,0,h+rise,half),at(p,0,h+rise,-half),
+        quad(p.x < -390 ? "coppi" : "tile",at(p,edge,h,-half),at(p,edge,h,half),at(p,0,h+rise,half),at(p,0,h+rise,-half),
           tile, s > 0 ? 1 : 0.71, depth/4,w/8);
       }
     }
@@ -462,7 +475,7 @@
       block(p,0,8.4,0,width*0.58,4.78,length);
       gable(p,width*0.58,length,13.18,2.45);
       for(const s of [-1,1]) {
-        quad("tile",at(p,s*w,8.4,-half),at(p,s*w,8.4,half),at(p,s*w*0.56,10.4,half),
+        quad(p.x < -390 ? "coppi" : "tile",at(p,s*w,8.4,-half),at(p,s*w,8.4,half),at(p,s*w*0.56,10.4,half),
           at(p,s*w*0.56,10.4,-half),tile,s===1?1:0.79,length/4,1.5);
         const flank=turn(adj(p,s*w),s*Math.PI/2);
         for(let x=-half+3;x<half;x+=5.2) windowArch(adj(flank,x,5,0.06),0.38,1.3);
@@ -489,7 +502,7 @@
       }
     }
     basilica(point(139,154.6,123,Math.PI-0.095),19,26,true);
-    basilica(point(-424.6,135.2,-337.3,Math.PI+0.22),15,32,false);
+    basilica(point(-424.6,135.2,-337.3,Math.PI+0.22),18.1,33.5,false);
     // Santi Pietro e Paolo, Campo Parignano. Plain rectangular nave,
     // circular west light, three lancets and a separate domed sacristy.
     const parish = point(217,land.high(217,-531),-530,Math.PI);
@@ -631,11 +644,12 @@
       for(const y of [0.43,0.79]) block(bench,0,y,y===0.43?0:-0.23,2,0.15,y===0.43?0.56:0.1,0x73432a,"plain");
       for(const s of [-1,1]) block(bench,s*0.81,-0.2,0,0.1,0.65,0.38,dark,"plain");
     }
+    AP.centro.build(B,land,osm,tr,{point,turn,block,panel,triangle,hip,gable,ring,windowArch,cross,facade,sign});
     for (const [id,label,,,x,z,angle,w] of shops) {
       const base = id===4454831591 ? land.high(417,-215) : land.streetLevel(x,z);
       const p=point(x,base,z,angle);
       sign(adj(p,0,3.52),label,w,Math.min(1.16,w*0.17));
-      if (["BAR","PIZZERIA","TRATTORIA","GASTRONOMIA"].includes(label)) {
+      if (["BAR","PIZZERIA","TRATTORIA","GASTRONOMIA"].includes(label) && id!==6621456063) {
         const color=label==="TRATTORIA"?0x367988:0x9b4435;
         for(let i=0;i<9;i++) {
           const a=w*(i/9-0.5),b=a+w/9;
@@ -650,9 +664,9 @@
   function sunlight(renderer, scene, sky) {
     if (!renderer.capabilities?.isWebGL2) return;
     const T = THREE, res = 2048;
-    const camera = new T.OrthographicCamera(-580,580,545,-545,1,1600);
-    camera.position.set(312,694,-320);
-    camera.lookAt(12,134,-160);
+    const camera = new T.OrthographicCamera(-800,800,1020,-1020,1,1700);
+    camera.position.set(130,974,-405);
+    camera.lookAt(-320,134,-165);
     const target = new T.WebGLRenderTarget(res,res,{
       depthTexture: new T.DepthTexture(res,res,T.UnsignedIntType),
       minFilter: T.NearestFilter, magFilter: T.NearestFilter

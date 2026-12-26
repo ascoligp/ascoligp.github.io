@@ -1,0 +1,361 @@
+// The old town from the Lungotronto to Piazza Cecco d'Ascoli.
+// Coordinates are east / south in the bundled OSM survey.
+(function () {
+  "use strict";
+  const { at, adj } = AP.geometry;
+  const pi = Math.PI;
+  const buildings = [227,269,273,287,290,312,321,338,352,370,530,573,833,875];
+  const shops = [
+    [4552133933,"MARKET",-448.1,-322.9,-447.84,-317.44,-0.08,4.5],
+    [13272828383,"OFFICINA",-585.8,-393.3,-586.18,-393.32,4.54,4.8],
+    [6621456063,"GASTRONOMIA",-596.8,-384.1,-598.12,-389.26,4.29,4.1],
+    [637948353,"OSTERIA",-611.5,-368.4,-612.91,-369.05,2.79,4.45],
+    [6713342463,"RISTORANTE",-613.7,-328.1,-616.01,-328.62,3.47,4.3],
+    [6698245217,"CARTOLERIA",-675.7,-264.3,-683.53,-262.99,3.04,4.5],
+    [5013014325,"ENOTECA",-681.7,-233.6,-680.85,-233.81,3.09,3.8],
+    [1865888790,"RISTORANTE",-693.1,-230.7,-692.58,-231.28,6.24,4.8],
+    [672567313,"BAR",-657.1,-135.7,-663.48,-138.12,3.08,4.1],
+    [11964712959,"PARRUCCHIERE",-804,-119,-803.37,-120.03,1.5,4.8],
+    [672562999,"BAR",-1122.5,-126.8,-1123.25,-123.15,1.87,4.3],
+    [12769279917,"RISTORANTE",-1124.1,-100,-1122.93,-97.14,3.29,3.8],
+    [1611180910,"MACELLERIA",-1123.5,-90.2,-1124.05,-89.42,3.26,4.4],
+  ];
+
+  // Packed geometry includes the same facades, projections and roof caps.
+  // Limit removal to the church plots, without deleting the neighbouring blocks.
+  const masks = new WeakMap();
+  function replaced(osm,x,z) {
+    if (!osm || x > -500 || x < -1170 || z > -37 || z < -433) return false;
+    if (!masks.has(osm)) masks.set(osm, buildings.map(id => {
+      const poly=osm.buildings[id][2], xs=poly.map(p=>p[0]), zs=poly.map(p=>p[1]);
+      return [poly,Math.min(...xs)-1.2,Math.max(...xs)+1.2,Math.min(...zs)-1.2,Math.max(...zs)+1.2];
+    }));
+    return masks.get(osm).some(([poly,l,r,t,b]) => {
+      if(x<l || x>r || z<t || z>b) return false;
+      if(AP.trees.inside(poly,x,z)) return true;
+      return poly.some(([a,b],i) => {
+        const [u,v]=poly[(i+1)%poly.length], dx=u-a, dz=v-b;
+        const f=AP.clamp(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1),0,1);
+        return (a+f*dx-x)**2+(b+f*dz-z)**2 < 0.95**2;
+      });
+    });
+  }
+
+  function build(B,land,osm,tr,kit) {
+    const {point,turn,block,panel,triangle,hip,gable,ring,windowArch,cross,facade,sign}=kit;
+    const stone=0xffefda, trim=0xfff8ec, grey=0xb59f8b, glass=0x343737, oak=0x603829;
+    function oculus(p,r,spokes=8) {
+      const n=spokes*2;
+      const v=(i,d,z)=>at(p,r*d*Math.cos(2*pi*i/n),r*d*Math.sin(2*pi*i/n),z);
+      for(let i=0;i<n;i++) {
+        triangle(v(i,1,0),v(i+1,1,0),at(p),glass,"plain");
+        B.quad("stone",v(i,1,0.07),v(i+1,1,0.07),v(i+1,1.23,0.07),v(i,1.23,0.07),trim,i%2?1:0.87);
+        if(i%2===0) B.quad("plain",v(i-0.09,1,0.1),v(i+0.09,1,0.1),v(i+0.35,0.11,0.1),v(i-0.35,0.11,0.1),grey);
+      }
+    }
+    function pediment(p,w,h) {
+      triangle(at(p,-w/2),at(p,w/2),at(p,0,h),trim);
+      triangle(at(p,-w*0.39,0.16,0.02),at(p,w*0.39,0.16,0.02),at(p,0,h*0.8,0.02),grey);
+      block(p,0,-0.23,0,w+0.32,0.23,0.46,trim);
+    }
+    function portal(p,w,h,arch=true) {
+      if(arch) windowArch(p,w/2,h,oak);
+      else panel(p,0,0,0,w,h,oak);
+      for(const s of [-1,1]) {
+        block(p,s*(w/2+0.29),0,0,0.4,h+0.08,0.38,trim);
+        block(p,s*(w/2+0.29),h,0,0.64,0.22,0.49,trim);
+        for(let i=0;i<3;i++) {
+          const y=i*h/3+0.12;
+          panel(p,s*w/4,y,0.04,w*0.415,h/3-0.24,0x462e23);
+          panel(p,s*w/4,y+0.1,0.06,w*0.34,h/3-0.44,oak);
+        }
+      }
+      if(!arch) pediment(adj(p,0,h+0.29,0.2),w+1.4,w*0.38);
+    }
+    function belfry(p,w,h) {
+      block(p,0,-9,0,w,h+9,w,stone);
+      block(p,0,h-4,0,w+0.31,0.3,w+0.31,trim);
+      for(let i=0;i<4;i++) {
+        const q=adj(turn(p,i*pi/2),0,0,w/2-0.37);
+        for(const s of [-1,1]) block(q,s*w*0.39,h,0,w*0.22,4.7,0.74);
+        AP.landmarks.arch(B,q,0,h+3,w*0.28,h+4.7,0.74,0.19);
+        for(let j=6;j<h-4;j+=5) panel(q,0,j,0.4,0.27,1.22,glass);
+      }
+      block(p,0,h+4.7,0,w+0.57,0.29,w+0.57);
+      hip(p,w+0.63,w+0.63,h+5);
+    }
+    function cloister(p,count,spacing) {
+      for(let j=0;j<count;j++) {
+        const x=(j-(count-1)/2)*spacing;
+        AP.landmarks.arch(B,p,x,2.65,spacing/2-0.23,5.08,0.79,0.15);
+        for(const s of [-1,1]) {
+          block(p,x+s*(spacing/2-0.115),-4,0,0.23,9.08,0.79,stone);
+          block(p,x+s*(spacing/2-0.115),2.49,0,0.44,0.19,1,trim);
+        }
+      }
+      block(p,0,5.08,0,count*spacing+0.24,0.32,1.2,trim);
+    }
+
+    // Via Tamburini. The OSM rings for the former churches and today's
+    // auditorium overlap. Give them one volume and a six-column portico.
+    const hall=point(-517.8,138.6,-365.37,pi+0.18);
+    block(hall,0,-10,0,22,23.5,23,0xf2d5b9,"brick");
+    gable(hall,22,23,13.5,2.7);
+    const porch=adj(hall,0,0,13.64);
+    block(porch,0,-6,0,20.72,6.4,5.5);
+    for(let i=-2.5;i<3;i++) {
+      const p=adj(porch,i*3.65,0,1.6);
+      ring(p,0.34,0.86,0.59,0.86,trim);
+      ring(p,0.93,0.6,8.48,0.49,stone);
+      ring(p,9.41,0.54,0.46,0.9,trim);
+      block(p,0,9.87,0,1.91,0.35,1.91);
+    }
+    block(porch,0,10.22,0,21.5,1.64,5.3);
+    pediment(adj(porch,0,11.86,2.67),21.7,3.6);
+    portal(adj(hall,0,0.4,11.53),3.7,5.7,false);
+
+    const riverside = turn(adj(hall,11.06),pi/2);
+    for(let i=-2;i<=2;i++) {
+      const q=adj(riverside,i*4.44);
+      block(q,0,-6,0,0.54,19.5,0.43,stone);
+      if (i<2) windowArch(adj(q,2.22,5.64,0.11),0.69,4.18);
+    }
+    block(riverside,0,1.4,0,23,0.52,0.38,stone);
+    block(riverside,0,12.96,0,23.44,0.54,0.62,trim);
+
+    // Piazza Ventidio Basso. The survey already includes the textured
+    // Romanesque facade of SS. Vincenzo e Anastasio and its bell tower.
+    const onofrio=point(-565.2,143.5,-416.7,pi/2+0.28);
+    block(onofrio,0,-12,0,10.5,25.9,23,stone);
+    gable(onofrio,10.5,23,13.9,1.72);
+    const small=adj(onofrio,0,0,11.55);
+    portal(small,2.36,4.3,false);
+    panel(small,0,10,0.05,1.54,2.2,glass);
+    cross(adj(small,0,15.55));
+    // San Pietro Martire: three polygonal apses facing the square,
+    // buttresses, closed Gothic lights and the high travertine plinth.
+    const church=point(-663.8,153,-375.9,0.378);
+    block(church,0,-12,0,25.9,27.5,55,stone);
+    block(church,0,15.5,0,14.4,3.45,55);
+    gable(church,14.4,55,18.95,2.1);
+    for(const s of [-1,1]) {
+      const side=turn(adj(church,s*13),s*pi/2);
+      B.quad("coppi",at(church,s*13,15.5,-27.5),at(church,s*13,15.5,27.5),
+        at(church,s*7,17,27.5),at(church,s*7,17,-27.5),0xd6c6c1,s===1?0.98:0.78,14,1.6);
+      block(side,0,2.2,0,55,0.31,0.47,trim);
+      for(let i=-4;i<=4;i++) {
+        block(side,i*6.37,0,0,0.46,15.55,0.37,stone);
+        if(i!==4) windowArch(adj(side,i*6.37+3.18,7.6,0.07),0.81,4.72,0xa39584);
+      }
+    }
+    for(const s of [-1,0,1]) {
+      const r=s?3.74:6.14, h=s?13.85:18.9;
+      const apse=adj(church,s*9.18,0,27.3);
+      ring(apse,-13,r,h+13,r,stone,"stone",8);
+      ring(apse,2.3,r+0.23,0.29,r+0.23,trim,"stone",8);
+      ring(apse,h-0.35,r+0.19,0.35,r+0.19,grey,"stone",8);
+      ring(apse,h,r+0.2,2.4,0,0xe2c4ae,"coppi",8);
+      for(let i=-2;i<2;i++) {
+        const w=adj(turn(apse,(i+0.5)*pi/4),0,5,r*0.924+0.06);
+        for(const x of [-0.52,0.52]) windowArch(adj(w,x),0.35,h-8,glass);
+      }
+    }
+    portal(turn(adj(church,-13.1,0,16.3),-pi/2),3.02,5,false);
+    belfry(adj(church,10,0,20),4.5,20.5);
+    portal(turn(adj(church,0,0,-27.6),pi),3.6,6);
+
+    // Marucci block. Preserve both streets on the angled OSM corner
+    // and leave the centre open to the sky on the Via delle Torri side.
+    function wing(x,z,u,v,depth,base,h,rows,wall) {
+      const w=Math.hypot(u-x,v-z), angle=Math.atan2(v-z,u-x)+pi/2;
+      const front=point((x+u)/2,base,(z+v)/2,angle);
+      const body=adj(front,0,0,-depth/2);
+      block(body,0,-9,0,w,h+9,depth,wall,"intonaco");
+      for(const s of [-1,1]) {
+        const f=turn(adj(body,0,0.12,s*(depth/2+0.07)),s===1?0:pi);
+        facade(adj(f,0,1.1),w,rows,Math.floor(w/3.29),(h-1.42)/rows,glass);
+        for(let i=1;i<=rows;i++) block(f,0,i*(h-0.18)/rows,0,w,0.25,0.37,trim);
+      }
+      hip(body,w,depth,h+0.19,0xe9d5c4);
+    }
+    wing(-645.9,-289.4,-627.3,-334.3,14,155.48,13.4,3,0xe1caba);
+    wing(-689.6,-289.3,-645.9,-289.4,11,155.74,13.14,3,0xb57d6a);
+    wing(-627.3,-334.3,-653.2,-345.7,15,155.24,13.58,3,0xf4ddce);
+    wing(-654,-344,-686,-344,15,154.84,12.9,3,0xf4ddce);
+    wing(-690.7,-369.4,-691.5,-306,13,154.64,13,3,0xdac6b9);
+    wing(-678,-305,-650,-305,7,155.52,12.98,3,0xe6d6c6);
+    cloister(point(-678,155,-317,0),5,4.14);
+    cloister(point(-669,154.8,-347,pi),5,3.8);
+
+    // The survey maps the towers separately inside the old school plot.
+    // Red brick on Via delle Torri, pale stone on the San Pietro side.
+    for(const [id,x,z,w,d,y,col,mat] of [
+      [290,-686.44,-291.46,6.21,4.52,155.7,0xba7965,"brick"],
+      [312,-652.55,-344.4,5.17,4.32,154.84,stone,"stone"]
+    ]) {
+      const t=point(x,y,z,pi/2+0.02), h=osm.buildings[id][0];
+      block(t,0,7,0,w,h-7,d,col,mat);
+      for(const s of [-1,1]) {
+        const face=turn(adj(t,0,0,s*(d/2+0.04)),s<0?pi:0);
+        const flank=turn(adj(t,s*(w/2+0.04)),s*pi/2);
+        for(let base=16.7;base<h-2;base+=4.5) {
+          windowArch(adj(face,0,base),0.52,1.65,glass);
+          panel(flank,0,base,0,0.39,1.46,glass);
+        }
+      }
+      block(t,0,h-0.65,0,w+0.22,0.27,d+0.22,trim);
+      block(t,0,h,0,w+0.48,0.24,d+0.48,grey);
+      hip(t,w+0.16,d+0.16,h+0.24);
+    }
+
+    // Facade of the Teatro dei Filarmonici, Via delle Torri.
+    const theatre=point(-694.62,157.15,-268,-0.047);
+    block(theatre,0,-5,-0.25,12.6,17.4,1.35,stone);
+    for(const x of [-4,0,4]) {
+      windowArch(adj(theatre,x,0,0.49),1.12,2.69,oak);
+      windowArch(adj(theatre,x,6.65,0.49),0.84,2.18);
+      block(theatre,x,6.41,0.5,2.5,0.19,0.67,trim);
+    }
+    for(const x of [-6,-2,2,6]) block(theatre,x,0,0.54,0.32,12.24,0.31);
+    block(theatre,0,11.94,0.43,13,0.31,0.76,trim);
+    sign(adj(theatre,0,4.87,0.69),"TEATRO",6.4,1.04);
+
+    // Sant'Agostino and the courtyards behind the long southern flank.
+    const ago=point(-724.4,158.4,-136.02,-0.099);
+    block(ago,0,-8,0,15.92,24,59.2,stone);
+    gable(ago,15.92,59.2,16,2.1);
+    const front=adj(ago,0,0,29.67);
+    block(front,0,-4,0,16.3,22.58,0.69,stone);
+    block(front,0,18.43,0,16.87,0.31,1.02,trim);
+    for(const x of [-7.97,-3.39,3.39,7.97]) block(front,x,-1,0.42,0.26,19.5,0.26);
+    for(const x of [-5.59,0,5.59]) oculus(adj(front,x,x?10.3:13.6,0.44),x?1:1.75,12);
+    portal(adj(front,0,0,0.51),3.34,4.8);
+    for (let i=0;i<16;i++) {
+      const curve=(j,r)=>at(front,r*Math.cos(j*pi/16),4.98+r*Math.sin(j*pi/16),0.58);
+      B.quad("stone",curve(i,2.25),curve(i+1,2.25),curve(i+1,2.62),curve(i,2.62),trim,i%2?1:0.72);
+    }
+    const south=turn(adj(ago,8.04),pi/2);
+    for(let i=-4;i<=4;i++) {
+      block(south,i*6.79,-2,0,0.55,17.9,0.44,trim);
+      if(i<4) windowArch(adj(south,i*6.79+3.4,9.12,0.04),0.57,4.2);
+    }
+    block(south,0,1.5,0,59.4,0.35,0.48);
+    portal(adj(south,-16.93,0,0.05),2.52,4.3);
+    belfry(adj(ago,-5.27,0,-27),5.12,20);
+    const clo=point(-765.6,158,-160,1.51);
+    for(const s of [-1,1]) {
+      cloister(turn(adj(clo,0,0,s*11.7),s<0?pi:0),6,4.04);
+      cloister(turn(adj(clo,s*12.2),s*pi/2),6,3.95);
+    }
+    // Rusticated arch and radial fanlight on the Corso.
+    const palace=point(-750.6,158.9,-111.93,-1.647);
+    block(palace,0,-2,-0.24,6.5,11.3,1.42);
+    portal(adj(palace,0,0,0.55),3.53,4.33);
+    for(let j=0;j<14;j++) {
+      const v=(i,r)=>at(palace,r*Math.cos(i*pi/14),4.3+r*Math.sin(i*pi/14),0.74);
+      B.quad("stone",v(j,1.82),v(j+1,1.82),v(j+1,2.77),v(j,2.77),trim,j%2?0.83:1);
+      triangle(v(j,1.72),v(j+1,1.72),at(palace,0,4.3,0.69),glass,"plain");
+      triangle(v(j,1.72),v(j+0.1,1.72),at(palace,0,4.3,0.76),grey);
+    }
+    for(const s of [-1,1]) for(let j=0;j<8;j++)
+      block(palace,s*2.39,j*0.54,0.59,1.02,0.52,0.36);
+
+    const thomas=point(-826,156.61,-210.65,pi-0.037);
+    block(thomas,0,-7,0,17.85,17.6,36);
+    block(thomas,0,10.6,0,10.3,3.91,36);
+    gable(thomas,10.3,36,14.51,2.06);
+    for(const s of [-1,1]) {
+      B.quad("coppi",at(thomas,s*9,10.6,-18),at(thomas,s*9,10.6,18),
+        at(thomas,s*5,12,18),at(thomas,s*5,12,-18),0xeacbba,0.92,9,1);
+      windowArch(adj(thomas,s*6.68,0,18.06),0.81,3.36,oak);
+    }
+    portal(adj(thomas,0,0,18.06),2.92,4.3);
+    oculus(adj(thomas,0,10.7,18.08),1.64,12);
+    belfry(adj(thomas,-10.65,0,14.8),5.1,19.2);
+
+    // Corso Mazzini: two orders of pilasters, volutes and a raised attic.
+    const advice=point(-961.35,158.8,-86.34,-pi/2-0.04);
+    block(advice,0,-6,0,13.4,21.5,31.1);
+    gable(advice,13.4,31.1,15.5,2);
+    const end=adj(advice,0,0,15.61);
+    for(const x of [-6.25,-2.68,2.68,6.25]) {
+      block(end,x,0,0,0.71,8.44,0.45);
+      block(end,x,8,0,1.03,0.42,0.62,trim);
+    }
+    for(const s of [-1,1]) {
+      block(end,s*3.93,8.7,0,0.65,6.73,0.44);
+      oculus(adj(end,s*5.48,10.1,0.14),0.82,6);
+    }
+    block(end,0,8.42,0,14,0.41,0.74,trim);
+    pediment(adj(end,0,15.56,0.28),9.36,2.11);
+    portal(adj(end,0,0,0.12),3.24,4.76,false);
+    windowArch(adj(end,0,10.4,0.12),1.06,2.82);
+    cross(adj(end,0,17.65));
+    // Sant'Andrea, rounded east end and slit windows to the road.
+    const andrea=point(-992.5,158.8,-92.68,-0.061);
+    block(andrea,0,-7,0,13.12,20.6,21.42,stone);
+    gable(andrea,13.12,21.42,13.6,2.33);
+    ring(adj(andrea,0,0,10),-7,5.9,17.8,5.9,stone,"stone",12);
+    ring(adj(andrea,0,0,10),10.8,6.12,1.68,0,0xdac6ba,"coppi",12);
+    for(let i=-2;i<=2;i++) {
+      const q=turn(adj(andrea,-6.61,0,i*4.38),-pi/2);
+      block(q,0,-1,0,0.51,14.64,0.38,trim);
+      if(i!==2) windowArch(adj(q,-2.2,7.52,0.04),0.46,2.54);
+    }
+    // Arcade and lawn within the historic school block.
+    const school=point(-984.8,158.26,-65.7,0);
+    block(school,0,-3.1,0,39,3.18,30,0x647849,"plain");
+    for(const s of [-1,1]) cloister(turn(adj(school,0,0,s*13.4),s<0?pi:0),8,4.36);
+
+    // Santissimo Crocifisso dell'Icona, at the turn beyond the island.
+    const icona=point(-1136.04,159,-53.8,-pi/2);
+    block(icona,0,-9,0,18.8,21.3,27.56);
+    gable(icona,18.8,27.56,12.3,2.13);
+    const drum=adj(icona,0,0,-4.78);
+    ring(drum,11.2,7.35,7.69,7.35,stone,"stone",8);
+    ring(drum,18.89,7.6,0.38,7.6,trim,"stone",8);
+    ring(drum,19.27,7.66,3.25,1.58,0xeccab4,"coppi",8);
+    ring(drum,22.52,1.66,2.93,1.66,stone,"stone",8);
+    ring(drum,25.45,1.85,1.19,0,0xe6b59b,"coppi",8);
+    for(let i=0;i<8;i++) {
+      const side=turn(drum,(i+0.5)*pi/4);
+      oculus(adj(side,0,16.54,6.86),0.91,6);
+      panel(side,0,23.1,1.56,0.53,1.64,glass);
+    }
+    cross(adj(drum,0,26.64));
+    block(icona,-11.8,-6,-3.7,5.2,15.71,13.7);
+    hip(adj(icona,-11.8,0,-3.7),5.2,13.7,9.71);
+    for(const s of [-1,1]) {
+      const wall=turn(adj(icona,s*9.44),s*pi/2);
+      for(let j=-1;j<2;j++) windowArch(adj(wall,j*7,7.7,0.04),0.84,2);
+    }
+    portal(adj(icona,0,0,13.86),3.1,5,false);
+    oculus(adj(icona,0,9.32,13.86),1.12);
+    const leonardo=point(-1156.32,159.26,-124.14,pi/2+0.56);
+    block(leonardo,0,-6,0,16.68,18.3,12.2,stone);
+    gable(leonardo,16.68,12.2,12.3,2.45);
+    portal(adj(leonardo,0,0,6.22),2.64,4.72);
+    windowArch(adj(leonardo,0,7.5,6.24),0.94,2.37);
+    // Recessed washhouse beside Viale Treviri and the bust in the garden.
+    const wash=point(-1176,158.7,-115.8,1.34);
+    block(wash,0,-5,0,12,4.11,4.95,stone);
+    block(wash,0,-0.87,0,11.5,0.1,3.88,0xaabdc1,"river");
+    cloister(adj(wash,0,-0.8,1.96),3,3.76);
+    block(wash,0,4.58,0,12,0.42,5.4);
+    hip(wash,12,5.4,5);
+    // Benches, planters and low stone kerbs around the piazzas.
+    for(const [x,z,a] of [[-860,-191,0],[-858,-214,0],[-882,-204,pi/2],
+      [-635,-393,0.38],[-628,-388,0.38],[-697,-152,1.48],[-1171,-85,1.4]]) {
+      const p=point(x,land.streetLevel(x,z),z,a);
+      block(p,0,-2,0,0.64,2.52,3.26,stone);
+      block(p,0,0.52,0,0.84,0.12,3.48,trim);
+      for(const f of [-2.46,2.46]) block(p,0,-2,f,0.27,2.94,0.27,0x645e55,"plain");
+    }
+    const bust=point(-1139,land.high(-1139,-71),-71,0);
+    block(bust,0,-2,0,1.27,3.62,1.12);
+    ring(bust,1.62,0.52,0.51,0.28,glass,"plain");
+    ring(bust,2.13,0.24,0.47,0.21,glass,"plain");
+    ring(bust,2.6,0.21,0.13,0,glass,"plain");
+  }
+  AP.centro={buildings,shops,replaced,build};
+})();
