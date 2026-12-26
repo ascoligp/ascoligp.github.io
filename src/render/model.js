@@ -63,7 +63,28 @@
     return material;
   }
 
-  function build(city, materials, scene) {
+  // The packed survey predates the wider racing corridor. Keep the cathedral
+  // facade and the end of Ponte Maggiore clear, including their photo meshes.
+  function fit(position, land) {
+    const { smooth } = AP;
+    for (let i = 0; i < position.length; i += 3) {
+      const x = position[i], z = position[i + 2];
+      if (x > -275 && x < -205 && z > 18 && z < 64)
+        position[i + 2] += 3.4 * smooth(Math.min(x + 275, -205 - x, 64 - z) / 12);
+      if (x > 282 && x < 330 && z > -55 && z < -5)
+        position[i] += 6 * smooth(Math.min(x - 282 - 5 * smooth((-z - 14) / 10), 330 - x, z + 55, -5 - z) / 6);
+      if (x > 180 && x < 230 && z < -18 && z > -32)
+        position[i + 2] -= 1.5 * smooth(Math.min(x - 180, 230 - x) / 12);
+      if (x > -306 && x < -265 && z < -344 && z > -370)
+        position[i + 2] -= 2 * smooth(Math.min(x + 306, -265 - x) / 8);
+      if (x < -330 || x > 320 || z > 0 || z < -385) continue;
+      const { p, d } = land.nearest(x, z);
+      if (p?.lowering && d < 30)
+        position[i + 1] -= p.lowering * smooth((30 - d) / 20);
+    }
+  }
+
+  function build(city, materials, scene, land) {
     const { data, faces, step, cell, height, mapping, mapped } = city;
     const column = (i) => data.subarray(i * faces, (i + 1) * faces);
     const [cx, cy, cz, ux, uy, uz, wx, wy, wz] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(column);
@@ -140,6 +161,7 @@
           }
         }
       }
+      if (land) fit(position, land);
       const geometry = new T.BufferGeometry();
       geometry.setAttribute("position", new T.BufferAttribute(position, 3));
       geometry.setAttribute("uv", new T.BufferAttribute(uv, 2));

@@ -186,13 +186,12 @@
     const field = run.order();
     return (
       '<details class="classification"' + (run.qualifying ? " open" : "") + '><summary>' +
-      (run.qualifying ? txt("Griglia di partenza", "Starting grid") : txt("Classifica al momento dell’arrivo", "Standings at the finish")) + '</summary><ol>' +
+      (run.qualifying ? txt("Griglia di partenza", "Starting grid") : txt("Classifica finale", "Race results")) + '</summary><ol>' +
       field
         .map((d) => {
           const me = d === run.player;
-          const time = run.qualifying ? fmt(d.best) : d.finish
-            ? fmt(d.finish)
-            : "−" + Math.ceil(tr.L * run.laps - d.s) + " m";
+          const time = run.qualifying ? fmt(d.best) : !d.finish ? "DNF" :
+            d === field[0] ? fmt(d.finish) : "+" + (d.finish - field[0].finish).toFixed(3) + " s";
           return (
             '<li style="--paint:' +
             d.team.color +
@@ -276,7 +275,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica nella piazzola della tua auto. Al segnale END 60 riprendi la guida. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. In a race, request a stop before leaving Piazza Arringo. Service is automatic in your numbered bay. Take control at END 60. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -366,10 +365,12 @@
     c.lineJoin = "round";
     c.lineCap = "round";
     const xy = (p) => [(p.x + 418) * sc + w / 2, (p.z + 138) * sc + h / 2];
-    function road(path, stroke, width) {
+    function road(path, stroke, width, from = 0, to = path.L) {
       c.beginPath();
-      for (let i = 0; i < path.n; i += 2) c.lineTo(...xy(path.nodes[i]));
-      if (path === tr) c.closePath();
+      c.moveTo(...xy(path.at(from)));
+      for (let i = Math.ceil(from / path.ds); i < path.n && path.nodes[i].s < to; i += 2)
+        c.lineTo(...xy(path.nodes[i]));
+      c.lineTo(...xy(path.at(to)));
       c.strokeStyle = stroke;
       c.lineWidth = width;
       c.stroke();
@@ -389,9 +390,28 @@
       road(tr, "#101623cf", 14);
       road(tr.pit, "#6be4fd", 4);
     }
-    road(tr, "#f9fbfc", live ? 7 : 6.5);
+    AP.sectors.forEach(({ start, color }, i) => {
+      road(tr, color, live ? 8 : 7, start, AP.sectors[i + 1]?.start);
+      if (live) {
+        const label = $("split" + i), time = run.player.splits[i];
+        label.style.color = color;
+        label.textContent = "S" + (i + 1) + "  " + (time == null ? "—" : time.toFixed(3));
+      }
+    });
+    for (const { start } of AP.sectors) dot(tr.at(start), 5, "#fff", "#101520");
+    if (live) for (const [from, to] of AP.drsZones) {
+      for (const s of [from, to]) {
+        const p = tr.at(s), [x, y] = xy(p);
+        c.beginPath();
+        c.moveTo(x - p.dz * 11, y + p.dx * 11);
+        c.lineTo(x + p.dz * 11, y - p.dx * 11);
+        c.strokeStyle = s === from ? "#52ffed" : "#ffffff";
+        c.lineWidth = 5;
+        c.stroke();
+      }
+    }
     if (live && run) {
-      for (let b of run.rivals) if (!b.finish) dot(run.sampleFor(b), 8, b.team.color, "#101520");
+      for (let b of run.rivals) if (!b.finish) dot(run.sampleFor(b), 8, b.team.color, b.team.color === "#101116" ? "#ced3df" : "#101520");
       const replay = run.ghost;
       if (replay) dot(tr.at(replay.s), 9, "#79eeff", "#142531");
       dot(run.sample, 13, run.player.team.color, "#ffffff");
@@ -493,6 +513,7 @@
         action("menu", txt("Menu principale", "Main menu")) + "</div>", "menu");
       return;
     }
+    run.classify();
     const pb = record(run.time);
     show(
       txt("Arrivo · " + run.position + "° posto", "Finish · P" + run.position),
@@ -563,7 +584,7 @@
   function shift(direction) {
     if (state !== "drive" || !cfg.gearbox || count > 0) return;
     const p = run.player;
-    if (!run.shift(direction) && direction < 0 && p.gear > 1 && p.pit < 0) message(txt("Giri troppo alti", "Revs too high"));
+    if (!run.shift(direction) && direction < 0 && p.gear > 1 && !run.onLimiter) message(txt("Giri troppo alti", "Revs too high"));
   }
   function pit() {
     if (state !== "drive" || !run.race) return;
@@ -977,10 +998,8 @@
       tele.told = true;
     }
     tele.ready = ready;
-    const ahead = cfg.mode && p.pit < 0 && p.v > 5 ? run.gapAhead(p) : Infinity;
-    $("gapBox").hidden = !(ahead < 10);
-    $("gapBox").classList.toggle("tow", p.tow > 0.15);
-    $("gap").textContent = "+" + ahead.toFixed(2);
+    $("gapBox").hidden = run.t >= run.gapUntil;
+    if (!$("gapBox").hidden) $("gap").textContent = "+" + run.sectorGap.toFixed(3) + " s";
     const elapsed = run.time - run.lapStart;
     $("timer").textContent = fmt(run.qualifying ? 600 - run.t : run.race ? run.time : elapsed);
     $("lap").textContent = (run.qualifying ? txt("QUALIFICHE", "QUALIFYING") :
@@ -1018,7 +1037,7 @@
     if (p.pit >= 0) {
       warn = run.pitTime > 0
         ? txt("Sosta  ·  ", "Pit stop  ·  ") + run.pitTime.toFixed(1) + " s"
-        : p.pit < AP.pitRules.release ? "BOX  ·  60 km/h" : txt("Uscita box", "Pit exit");
+        : run.onLimiter ? "BOX  ·  60 km/h" : txt("Uscita box · Guida tu", "Pit exit · Take control");
     } else if (run.pitRequest && p.s >= 0 && tr.entry - mod(p.s, tr.L) < 330) {
       warn = txt("Ingresso automatico ai box", "Automatic pit entry");
     } else if (count <= 0) {

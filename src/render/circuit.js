@@ -58,7 +58,7 @@
               0xf5f2e4,
             );
 
-            quad("plain", at(p, a, h + 0.04), at(q, b, h + 0.04), at(q, b, -2.8), at(p, a, -2.8), 0x6b655a);
+            quad("plain", at(p, a, h + 0.04), at(q, b, h + 0.04), at(q, b, -16), at(p, a, -16), 0x6b655a);
             if (!pit && !AP.hasBarrier(s, side)) continue;
             let ad =
               (s < 245 ||
@@ -134,6 +134,18 @@
     }
     paintRoad(tr);
     paintRoad(tr.pit, true);
+    for (const zone of AP.drsZones) {
+      for (const [end, s] of zone.entries()) {
+        const p = tr.at(s), edge = -p.w - 0.6;
+        const color = end ? 0xf6f6ed : 0x37efac;
+        stripe(tr.at(s - 0.26), tr.at(s + 0.26), -p.w, p.w, -p.w, p.w, 0.05, color);
+        stripe(tr.at(s - 4.5), tr.at(s - 1), -2.2, 2.2, -2.2, 2.2, 0.045, 0xffffff,
+          end ? "drsEnd" : "drs");
+        box(adj(p, edge - 1), 0.1, 2.4, 0.1, 0x282e34);
+        quad(end ? "drsEnd" : "drs", at(p, edge - 2, 1.4), at(p, edge, 1.4),
+          at(p, edge, 2.4), at(p, edge - 2, 2.4));
+      }
+    }
     function gate(s) {
       const p = tr.at(s);
       for (let side of [-1, 1]) box(adj(p, (p.w + 0.3) * side, -1.2), 0.55, 7.15, 0.85, 0x222934);
@@ -160,34 +172,27 @@
     }
     let lights = gate(17);
     stripe(tr.at(-0.58), tr.at(0.58), -6.5, 6.5, -6.5, 6.5, 0.034, 0xffffff, "check", 11, 1);
-    for (let i = 0; i < 12; i++) {
-      const p = tr.pit.at(134 + i * 10),
-        q = tr.pit.at(144 + i * 10);
-      box(adj(p, 8.4, -2, 5), 8, 7.15, 10.2, 0x434956);
-      quad("garage", at(p, 4.34, -0.1), at(q, 4.34, -0.1), at(q, 4.34, 3.2), at(p, 4.34, 3.2));
-      // Viewed from the lane, the far end of each right-hand bay is on the left.
-      quad("boxAd", at(q, 4.31, 3.2), at(p, 4.31, 3.2), at(p, 4.31, 5.1), at(q, 4.31, 5.1));
-    }
-    const { stop, release, offset } = AP.pitRules;
+    const { release, offset } = AP.pitRules;
     const mark = (s, t, l, r, color, h = 0.01) =>
       stripe(tr.pit.at(s), tr.pit.at(t), l, r, l, r, h, color);
-    const yellow = 0xffdf31;
     mark(133, 255, 0.42, 0.55, 0xf4f3ea);
-    mark(stop - 4.6, stop + 4.6, offset - 1.65, offset + 1.65, 0x156c84, -0.01);
-    for (const sign of [-1, 1]) {
-      const edge = offset + sign * 1.55, end = stop + sign * 4.4;
-      mark(stop - 4.6, stop + 4.6, edge - 0.09, edge + 0.09, yellow);
-      mark(end - 0.12, end + 0.12, offset - 1.55, offset + 1.55, yellow);
-      for (let j = 0; j < 3; j++) {
-        const s = stop - 8 - j * 2;
-        stripe(tr.pit.at(s), tr.pit.at(s + 1), offset + sign, offset + sign + 0.28,
-          offset, offset + 0.28, 0.015, yellow);
+    for (const { id, team } of AP.grid) {
+      const stop = AP.pitRules.stop(id), p = tr.pit.at(stop - 5), q = tr.pit.at(stop + 5);
+      box(adj(p, 8.4, -2, 5), 8, 7.15, 10.2, 0x434956);
+      quad("garage", at(p, 4.34, -0.1), at(q, 4.34, -0.1), at(q, 4.34, 3.2), at(p, 4.34, 3.2));
+      quad("bay" + id, at(q, 4.31, 3.2), at(p, 4.31, 3.2), at(p, 4.31, 5.1), at(q, 4.31, 5.1));
+      mark(stop - 4.4, stop + 4.4, offset - 1.5, offset + 1.5, team.color, -0.01);
+      for (const sign of [-1, 1]) {
+        const edge = offset + sign * 1.48, end = stop + sign * 4.4;
+        mark(stop - 4.4, stop + 4.4, edge - 0.09, edge + 0.09, team.accent);
+        mark(end - 0.12, end + 0.12, offset - 1.55, offset + 1.55, 0xffffff);
       }
+      mark(stop + 2.65, stop + 2.85, offset - 0.9, offset + 0.9, 0xffffff);
     }
     mark(release - 0.22, release + 0.22, -3.8, 3.8, 0x76ed94);
     const sign = tr.pit.at(release);
-    box(adj(sign, 3.97), 0.12, 2.8, 0.12, 0x23252a);
-    quad("pitEnd", at(sign, 3.17, 1.55), at(sign, 4.77, 1.55), at(sign, 4.77, 2.64), at(sign, 3.17, 2.64));
+    box(adj(sign, 4.8), 0.12, 2.8, 0.12, 0x23252a);
+    quad("pitEnd", at(sign, 4, 1.55), at(sign, 5.6, 1.55), at(sign, 5.6, 2.64), at(sign, 4, 2.64));
     function flag(s, side) {
       const p = tr.at(s),
         r = side * (p.w + 0.8);

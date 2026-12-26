@@ -17,7 +17,7 @@ const settle = (session, key) => { for (let i = 0; i < 180; i++) session.step(1 
 // A wall on the right at a closing speed near 40 m/s crumples the right front corner for good. The left side
 // and the survival cell keep their shape, and a faster hit leaves more.
 const wall = (v) => {
-  const session = new AP.Session(tr, { mode: 0, assist: 2, weather: 0 });
+  const session = new AP.Session(tr, { mode: 1, damage: 3, assist: 2, weather: 0 });
   Object.assign(session.player, { s: 2600, v, lat: tr.at(2600).w - 1.3, yaw: 0.4 });
   for (let i = 0; i < 9 && !session.hit; i++) session.step(1 / 90, {});
   assert(session.hit && session.player.body.awake);
@@ -30,8 +30,13 @@ assert(moved(hit, (x, y, z) => x > 0.4 && z < -1.5) > 0.05);
 assert(moved(hit, (x) => x < -0.4) < 0.02);
 assert.equal(moved(hit, cell), 0);
 assert(moved(harder) > moved(hit) + 0.05 && moved(harder) <= reach + 1e-9);
-// Nose to tail in a race with damage off: the nose of the rear car and the tail of the front car give way.
-const shunt = new AP.Session(tr, { mode: 1, assist: 2, laps: 3 });
+// Both cars deform only when damage is enabled.
+const intact = new AP.Session(tr, { mode: 1, damage: 0 });
+for (const car of intact.cars) {
+  intact.contact(car, [0.99, 0.3, -2.3], [-1, 0, 0.2], 40);
+  assert.equal(car.body, null);
+}
+const shunt = new AP.Session(tr, { mode: 1, damage: 3, assist: 2, laps: 3 });
 for (const r of shunt.rivals) r.s = 1200;
 const [front] = shunt.rivals, rear = shunt.player;
 Object.assign(front, { s: 2505.4, v: 20, lat: 0, reaction: 0 });

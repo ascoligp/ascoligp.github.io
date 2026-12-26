@@ -84,7 +84,7 @@ const depth = (p) => p.y - land.high(p.x, -390);
 assert(Math.abs(depth(crossing) - depth(tr.at(1010))) < 0.15);
 assert(Math.abs(crossing.y + tr.tufilla.bankRise(crossing) - tr.at(1200).y) < 0.01);
 assert(crossing.y + tr.tufilla.spring + tr.tufilla.radius < tr.at(1200).y - 0.9);
-for (let s = 1010; s <= 1200; s++) {
+for (let s = 270; s <= 1200; s++) {
   const p = tr.at(s);
   for (const r of [-p.w, 0, p.w])
     assert(land.high(p.x - p.dz * r, p.z + p.dx * r) < p.y, "Terrain crosses road at " + s);
@@ -118,13 +118,41 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   world.render({ run, count: 2 }, { weather: 0, camera: 0 });
   const modelled = drawn.children.filter((o) => o.name.startsWith("city-"));
   assert(modelled.length > 20 && modelled.every((o) => o.userData.chunk && o.material));
+  assert.equal(new Set(drawn.children.map(o => o.material?.name).filter(n => /^bay\d+$/.test(n))).size, 12);
+  for (const name of ["drs", "drsEnd"]) assert(drawn.children.some(o => o.material?.name === name));
+  // Test faces, including long walls with both ends outside the road. Sweep
+  // a 3.8 m high box along the track and pit lane in local road coordinates.
+  const triangle = new THREE.Triangle(), box = new THREE.Box3();
+  for (const mesh of modelled) {
+    const { attributes, index, boundingSphere } = mesh.geometry;
+    const centre = boundingSphere.center, r = boundingSphere.radius + 9;
+    const nearby = tr.nodes.concat(tr.pit.nodes).filter(p => Math.hypot(p.x - centre.x, p.z - centre.z) < r);
+    if (!nearby.length) continue;
+    const vertices = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const bounds = new THREE.Box3();
+    for (let i = 0; i < index.count; i += 3) {
+      vertices.forEach((v, j) => v.fromBufferAttribute(attributes.position, index.array[i + j]));
+      bounds.setFromPoints(vertices).expandByScalar(9);
+      for (const p of nearby) {
+        if (!bounds.containsPoint(p)) continue;
+        const w = p.w - 0.2;
+        box.min.set(-w, 0.04, -0.92);
+        box.max.set(w, 3.8, 0.92);
+        triangle.set(...vertices.map(v => {
+          const dx = v.x - p.x, dz = v.z - p.z, along = dx * p.dx + dz * p.dz;
+          return new THREE.Vector3(dz * p.dx - dx * p.dz, v.y - p.y - p.grade * along, along);
+        }));
+        assert(!box.intersectsTriangle(triangle), mesh.name + " on road at " + p.s);
+      }
+    }
+  }
   const faces = count(drawn, (o) => o.name.startsWith("city-"));
   assert(faces > 100000 && faces < 450000, "Modelled city has " + faces + " triangles");
   assert(count(drawn, walls) < before * 0.8, "Modelled buildings still drawn as outlines");
   console.log("Modelled city", { meshes: modelled.length, faces, outlines: [before, count(drawn, walls)] });
   // Deformation: a hit on the right front corner moves the bodywork and the wheel there and nothing at the
   // rear. No vertex is lost, and a repair gives the first shape back.
-  const crash = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 }), p = crash.player;
+  const crash = new AP.Session(tr, { mode: 1, weather: 0, assist: 0, damage: 3 }), p = crash.player;
   const show = () => world.render({ run: crash, count: 2 }, { weather: 0, camera: 0 });
   show();
   const car = drawn.children.find((o) => o.visible && o.name === "CT27 • " + p.team.name + " " + p.number);

@@ -139,6 +139,10 @@
             <b id="timer">0:00.000</b>
             <small id="best"></small>
             <small id="fps" hidden></small>
+            <div id="gapBox" hidden>
+              <span data-en="GAP">DISTACCO</span>
+              <b id="gap"></b>
+            </div>
           </div>
           <div id="notice"></div>
           <nav id="inTools"></nav>
@@ -148,7 +152,8 @@
           <span id="hint"></span>
         </div>
         <div id="hudLeft">
-          <canvas id="liveMap" width="510" height="310"></canvas>
+          <canvas id="liveMap" width="510" height="220"></canvas>
+          <div id="splits"><span id="split0"></span><span id="split1"></span><span id="split2"></span></div>
           <div class="local">
             <svg><use href="#place" /></svg>
             <span id="street"></span>
@@ -189,10 +194,6 @@
               <div id="tyreBar"><div></div></div>
             </div>
             <span id="damage" hidden></span>
-            <div id="gapBox">
-              <span data-en="GAP">DISTACCO</span>
-              <b id="gap"></b>
-            </div>
           </div>
           <span id="sector"></span>
         </div>

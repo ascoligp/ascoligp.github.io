@@ -5,8 +5,56 @@ assert.equal(AP.teams.length, 6);
 for (const t of AP.teams) assert.equal(AP.grid.filter((d) => d.team === t).length, 2);
 assert.equal(new Set(AP.grid.map((d) => d.number)).size, 12);
 assert.equal(new Set(AP.grid.map((d) => d.team.color)).size, 6);
+assert.equal(AP.teams[2].color, "#101116");
+assert.equal(AP.teams[2].accent, "#16b85e");
+assert.equal(AP.teams[5].color, "#15a14d");
+assert.equal(AP.teams[5].accent, "#d91930");
+assert.equal(new Set(AP.grid.map(car => AP.pitRules.stop(car.id))).size, 12);
+for (const car of AP.grid) {
+  const session = new AP.Session(tr, { mode: 1, car: car.id, assist: 0 });
+  const p = session.player;
+  assert.equal(session.position, 12);
+  Object.assign(p, { s: tr.entry, lat: 0 });
+  session.enterPit(p, tr.entry - 1);
+  for (let i = 0; i < 2000 && !p.pitTime; i++) session.drivePit(p, 1 / 90);
+  assert.equal(p.pit, AP.pitRules.stop(car.id));
+  assert.equal(p.lat, AP.pitRules.offset);
+}
 assert.equal(new AP.Session(tr, { mode: 0, weather: 0, assist: 0 }).rivals.length, 0);
 const race = (weather) => new AP.Session(tr, { mode: 1, weather, assist: 0 });
+const grid = () => race(0).order().map(p => p.id).join(",");
+assert(new Set(Array.from({ length: 5 }, grid)).size > 1);
+
+// The gap uses the previous passage at this line, independent of car speeds.
+const clock = race(0), driver = clock.player;
+function pass(p, s, t) {
+  p.s = s;
+  clock.t = t;
+  clock.timing(p);
+}
+pass(clock.rivals[2], 1200, 29);
+pass(clock.rivals[1], 1200, 31.25);
+pass(driver, 1199, 32);
+assert.equal(clock.gapUntil, 0);
+pass(driver, 1200, 33);
+assert.equal(clock.sectorGap, 1.75);
+assert.equal(clock.gapUntil, 38);
+pass(driver, 2340, 65);
+assert.equal(clock.gapUntil, 0);
+pass(driver, tr.L, 96);
+assert.deepEqual(driver.splits, [33, 32, 31]);
+pass(driver, tr.L + 1200, 128);
+assert.deepEqual(driver.splits, [32]);
+
+// Brake, steering and sequential shifting become live at the limiter line.
+const exit = new AP.Session(tr, { mode: 1, assist: 2, gearbox: 1 });
+Object.assign(exit.player, { pit: AP.pitRules.release - 0.1, origin: tr.entry,
+  served: true, entryLat: 0, v: AP.pitRules.limit });
+assert(!exit.shift(1));
+exit.step(1 / 90, { stop: true });
+assert(exit.shift(1));
+exit.step(1 / 90, { stop: true, right: true });
+assert(exit.player.v < AP.pitRules.limit && exit.player.steer > 0 && exit.player.pit >= AP.pitRules.release);
 assert(Math.abs(AP.gap({ s: tr.L - 2 }, { s: 3 }, tr.L) - 5) < 0.001);
 for (const wet of [0, 2]) {
   let s = race(wet),
@@ -62,7 +110,7 @@ for (let i = 0; i < 800 * 90 && !longRace.finished; i++) {
   longRace.step(1 / 90, { go: true });
   if (p.pitTime > 0) {
     stopped++;
-    assert.equal(p.pit, AP.pitRules.stop);
+    assert.equal(p.pit, AP.pitRules.stop(p.id));
     assert.equal(p.lat, AP.pitRules.offset);
     assert.equal(p.v, 0);
   }
@@ -87,3 +135,6 @@ Object.assign(penaltyRace.rivals[0], { s: tr.L - 22, v: 35, reaction: 0 });
 penaltyRace.step(1 / 90, { go: true });
 assert(penaltyRace.finished && penaltyRace.position === 2);
 assert.equal(penaltyRace.time, 3 + 1 / 90);
+penaltyRace.classify();
+assert(penaltyRace.order().every(d => d.finish > 0));
+assert.equal(penaltyRace.position, 2);

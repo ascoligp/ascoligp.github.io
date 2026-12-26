@@ -60,25 +60,36 @@
         i = b * n + a;
       return lerp(lerp(H[i], H[i + 1], u), lerp(H[i + n], H[i + n + 1], u), v);
     }
-    // In this stretch the road runs west. Follow its elevation along each
-    // north-south DEM column, keeping the channel as deep as at km 1.01.
-    const { approach, junction } = tr.tufilla;
-    const start = tr.at(approach), end = tr.at(junction);
-    const riverZ = -390, depth = start.y - high(start.x, riverZ);
-    for (let i = 0; i < n; i++) {
-      const x = X[i];
-      if (x >= start.x || x <= end.x) continue;
-      let s = approach + start.x - x;
-      for (let step = 0; step < 3; step++) {
-        const p = tr.at(s);
-        s += (x - p.x) / p.dx;
+    // Follow both river polygons round the confluence. Feather the cut into
+    // the banks and leave the bridge decks at their own surveyed heights.
+    const bed = tr.tufilla.floor - 10;
+    for (let j = 0; j < k; j++) for (let i = 0; i < n; i++) {
+      const x = X[i], z = Z[j], index = j * n + i;
+      const blend = AP.smooth(Math.min(x + 350, 412 - x, z + 510, -z - 40) / 75);
+      if (blend) {
+        let bank = 36;
+        for (const poly of osm.water) {
+          if (AP.trees.inside(poly, x, z)) { bank = 0; break; }
+          for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+            const [u, v] = poly[a], dx = poly[b][0] - u, dz = poly[b][1] - v;
+            const t = clamp(((x - u) * dx + (z - v) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+            bank = Math.min(bank, Math.hypot(x - u - dx * t, z - v - dz * t));
+          }
+        }
+        const cut = blend * AP.smooth((36 - bank) / 28);
+        H[index] = lerp(H[index], Math.min(H[index], bed), cut);
       }
-      const p = tr.at(s), channelDrop = high(x, riverZ) - (p.y - depth);
-      for (let j = 0; j < k; j++) {
-        const z = Z[j], index = j * n + i;
-        const channel = AP.smooth((46 - Math.abs(z - riverZ)) / 30) * AP.smooth((junction - s) / 70);
-        const bank = AP.smooth((20 - Math.abs(z - p.z)) / 9);
-        H[index] -= Math.max(channel * channelDrop, bank * Math.max(0, H[index] - p.y + 0.9));
+    }
+    // Clip every cell touched by a road strip. At the hairpins the same
+    // cell can border two streets several metres apart in elevation.
+    for (const p of tr.nodes.concat(tr.pit.nodes)) {
+      const col = idx(X, p.x), row = idx(Z, p.z);
+      for (let j = row - 2; j <= row + 3; j++) for (let i = col - 2; i <= col + 3; i++) {
+        const dx = X[i] - p.x, dz = Z[j] - p.z;
+        const along = dx * p.dx + dz * p.dz, across = dz * p.dx - dx * p.dz;
+        if (Math.abs(along) > 10 || Math.abs(across) > p.w + 10) continue;
+        const index = j * n + i;
+        H[index] = Math.min(H[index], p.y + p.grade * along - 0.75);
       }
     }
     const terrainTex = tex(
@@ -152,7 +163,8 @@
       const q = nearest(x, z);
       if (!q.p) return h + 0.09;
       const t = clamp((q.d - q.p.w - 5) / 19, 0, 1);
-      return lerp(q.p.y - 0.13, h + 0.09, t * t * (3 - 2 * t));
+      const grade = q.p.grade * ((x - q.p.x) * q.p.dx + (z - q.p.z) * q.p.dz);
+      return lerp(q.p.y + grade - 0.25, h + 0.09, t * t * (3 - 2 * t));
     }
     return { high, nearest, streetLevel };
   }
@@ -171,6 +183,9 @@
         // Exclude the flat road polygons now carried on the three bridge decks.
         const x = (pts[0][0] + pts[1][0] + pts[2][0]) / 3;
         const z = (pts[0][2] + pts[1][2] + pts[2][2]) / 3;
+        // The inside paving in Piazza Matteotti folds across the two
+        // different grades of the hairpin. The runoff already covers it.
+        if (x > 278 && x < 290 && z < -20 && z > -29) continue;
         if (z < -352 && z > -436 && (Math.abs(x + 191 + (z + 347) * 0.045) < 10 ||
           Math.abs(x + 134 + (z + 351) * 0.2) < 6)) continue;
         if (x > 300 && x < 396 && Math.abs(z + 18 + (x - 300) * 0.052) < 10) continue;

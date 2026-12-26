@@ -18,18 +18,35 @@
       if (side === dir && s > a && s < b) return extra * smooth(Math.min(s - a, b - s) / 7);
     return 0;
   }
-  const pitRules = { stop: 159, offset: 2.35, release: 310, limit: 60 / 3.6 };
+  const pitRules = { stop: (id) => 139 + id * 10, offset: 2.25, release: 310, limit: 60 / 3.6 };
+  const drsZones = [[2460, 2858], [3328, 245]];
+  const sectors = [
+    { start: 0, color: "#ffda32" },
+    { start: 1200, color: "#39e88d" },
+    { start: 2340, color: "#ff49d2" },
+  ];
   function trackFrom(data) {
-    // Keep the upper street at the 1.20 km junction. Dip the racing surface
-    // below it, with level transitions into the original elevation profile.
-    const crossing = 1084.5, approach = 1010, junction = 1200;
+    const crossing = 1084.5, approach = 520, junction = 1200;
     function elevation(s) {
       const u = s * data.points.length / data.length, i = Math.floor(u);
       return lerp(data.points[i][2], data.points[i + 1][2], u - i);
     }
-    const deck = elevation(junction), drop = elevation(crossing) + 9.6 - deck;
+    const deck = elevation(junction), floor = deck - 9.6;
+    // Keep the original slopes at Matteotti and Lungotronto. Between them
+    // the hairpins lose the height, leaving a gentle fall towards the arch.
+    function profile(s, y) {
+      if (s < 270 || s > junction) return y;
+      if (s < approach) {
+        const t = (s - 270) / (approach - 270);
+        return lerp(elevation(270), floor + 0.9, smooth(t)) -
+          (approach - 270) * t * (1 - t) * (0.084 * (1 - t) - 0.003 * t);
+      }
+      if (s <= crossing) return floor + 0.9 * (1 - smooth((s - approach) / (crossing - approach)));
+      const t = (s - crossing) / (junction - crossing);
+      return lerp(floor, deck, smooth(t)) - 0.046 * (junction - crossing) * t * t * (1 - t);
+    }
     const tufilla = {
-      crossing, approach, junction, deck, radius: 6.4, spring: 2.15,
+      crossing, approach, junction, deck, floor, radius: 6.4, spring: 2.15,
       bankRise(p) {
         return (deck - p.y) * smooth((p.s - 870) / 195) * smooth((1170 - p.s) / 60);
       },
@@ -39,9 +56,7 @@
       const ds = length / (points.length - (loop ? 0 : 1));
       return points.map(([x, z, y], i) => {
         const s = i * ds;
-        if (loop && s > approach && s < junction)
-          y -= drop * smooth((s - approach) / (crossing - approach)) *
-            smooth((junction - s) / (junction - crossing));
+        if (loop) y = profile(s, y);
         if (loop && s > 246 && s < 305) {
           // A ten metre radius sweeps through 120 degrees in Piazza Matteotti.
           if (s < 282) {
@@ -62,16 +77,25 @@
           x -= 0.35 * Math.exp(-(((s - 1850) / 6) ** 2));
           z -= 2.9 * smooth((s - 1822) / 23) * smooth((1874 - s) / 13);
         }
-        if (!loop && s > 480) {
-          // Cubic Hermite exit with a tangent parallel to Corso Vittorio Emanuele.
-          const t = (s - 480) / (length - 480), u = 1 - t;
-          const end = points.at(-1);
+        if (!loop && (s < 45 || (s > 72 && s < 120) || s > 480)) {
+          // Two tangent curves along the cathedral and onto Viale De Gasperi.
+          const entry = s < 45, bend = s < 120;
+          const t = entry ? s / 45 : bend ? (s - 72) / 48 : (s - 480) / (length - 480), u = 1 - t;
           const bezier = (a, b, c, d) => u ** 3 * a + 3 * t * u * u * b + 3 * t * t * u * c + t ** 3 * d;
-          x = bezier(170.15, 194, 215, end[0]);
-          z = bezier(41.04, 13.2, -14.91, end[1]);
-          // Match the racing surface before the two strips overlap.
-          const main = path.at(data.exit + x - end[0]);
-          y = lerp(y, main.y, smooth((s - 511) / 30));
+          if (entry) {
+            x = bezier(points[0][0], -181, -170.4, -171.866);
+            z = bezier(points[0][1], 10.2, 15, 31.069);
+          } else if (bend) {
+            x = bezier(-175.28, -178.65, -174.4, -153.059);
+            z = bezier(57.85, 83, 83.18, 87.119);
+          } else {
+            // Match the racing surface and tangent before the two strips overlap.
+            const end = points.at(-1);
+            x = bezier(170.15, 194, 215, end[0]);
+            z = bezier(41.04, 13.2, -14.91, end[1]);
+            const main = path.at(data.exit + x - end[0]);
+            y = lerp(y, main.y, smooth((s - 511) / 30));
+          }
         }
         return [x, z, y];
       });
@@ -147,7 +171,11 @@
             w = lerp(a[1], b[1], (s - a[0]) / (b[0] - a[0]));
           } else w = 6.6;
         }
-        return { x, z, y, dx: dx / l, dz: dz / l, grade: (b[2] - a[2]) / l, w, s, i };
+        // The packed city already follows the former dip under Ponte Nuovo.
+        const dip = smooth((s - 1010) / (crossing - 1010)) * smooth((junction - s) / (junction - crossing));
+        const lowering = loop && s > 270 && s < junction ?
+          data.points[i][2] - (elevation(crossing) - floor) * dip - y : 0;
+        return { x, z, y, dx: dx / l, dz: dz / l, grade: (b[2] - a[2]) / l, w, s, i, lowering };
       });
       function point(j) {
         return nodes[idx(j)];
@@ -192,14 +220,15 @@
     }
     return { ...path, pit, tufilla, entry: data.entry, exit: data.exit, street, names: data.names };
   }
-  function limits(tr, wet) {
+  function limits(tr, wet, exitSpeed) {
     const g = wet ? 0.69 : 1,
       N = tr.n;
     const cap = tr.nodes.map((p, i) => {
       const k = Math.max(...[-2, -1, 0, 1, 2].map((j) => Math.abs(tr.point(i + j).k)));
       return Math.min(87, Math.sqrt((18.8 * g) / Math.max(k, 0.0001)) + 0.6);
     });
-    for (let i = 2 * N - 1; i >= 0; i--)
+    if (exitSpeed != null) cap[N - 1] = Math.min(cap[N - 1], exitSpeed);
+    for (let i = exitSpeed == null ? 2 * N - 1 : N - 2; i >= 0; i--)
       cap[i % N] = Math.min(cap[i % N], Math.sqrt(cap[(i + 1) % N] ** 2 + 2 * tr.ds * 13.2 * g));
     return cap;
   }
@@ -209,5 +238,5 @@
     if (s >= 1142 && s <= 1152) return false;
     return side < 0 ? s < 3237 || s > 3263 : s < 3228 || s > 3295;
   }
-  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, pitRules, hasBarrier };
+  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, pitRules, hasBarrier, sectors, drsZones };
 })(globalThis);

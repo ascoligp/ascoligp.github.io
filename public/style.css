@@ -632,6 +632,16 @@ progress::-webkit-progress-value {
   width: clamp(150px, 18vw, 290px);
   filter: drop-shadow(0 1px 4px #000b);
 }
+#splits {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 5px;
+  padding: 5px 8px;
+  background: #070c16db;
+  font: 700 13px/1.2 Race;
+  font-variant-numeric: tabular-nums;
+}
 .local {
   display: flex;
   align-items: center;
@@ -835,16 +845,18 @@ progress::-webkit-progress-value {
 #tyres.worn + #tyreBar div {
   background: #ffba44;
 }
-#gapBox {
-  margin-left: auto;
-  text-align: right;
+#timing #gapBox {
+  margin-top: 5px;
+  color: #58e9b0;
+  white-space: nowrap;
 }
-#gapBox span {
-  display: block;
-  margin-bottom: 0.4em;
+#timing #gapBox span {
+  font-size: 10px;
 }
-#gapBox.tow b {
-  color: var(--green);
+#timing #gap {
+  display: inline;
+  margin-left: 4px;
+  font-size: 16px;
 }
 #sector {
   display: block;
@@ -1074,13 +1086,8 @@ progress::-webkit-progress-value {
     bottom: 100px;
   }
   #speedo {
-    font-size: 7.4px;
-  }
-  #sector {
-    font-size: 1.5em;
-  }
-  #drs {
-    padding: 0.75em 1em 0.7em;
+    font-size: 8px;
+    padding: 8px;
   }
   #inTools .round {
     height: 35px;
@@ -1277,21 +1284,34 @@ progress::-webkit-progress-value {
   #hero .primary {
     min-height: 44px;
   }
+}
+@media (pointer: coarse), (max-width: 860px), (max-height: 570px) {
   #speedo {
-    width: auto;
+    width: clamp(94px, 25vw, 120px);
+    padding: 7px;
+    font-size: 8px;
   }
-  .revs b,
-  .gforce {
-    display: none;
-  }
+  .gforce, .revs b, .dial small, #sector { display: none; }
+  .gauges { margin: 3px 0; justify-content: center; }
+  .dial { width: 76px; height: 70px; }
+  .dial strong { font-size: 29px; }
+  .dial b { font-size: 18px; }
   .telemetry {
-    flex-wrap: wrap;
-    gap: 0.8em;
+    flex-direction: column;
+    align-items: stretch;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    gap: 4px;
+    text-align: center;
+    font-size: 11px;
   }
-  #wear {
-    order: 1;
-    flex-basis: 100%;
-  }
+  #drs { font-size: 16px; height: 40px; }
+  #hudLeft { width: clamp(100px, 30vw, 146px); gap: 4px; }
+  #hudLeft #liveMap { width: 100%; }
+  #splits { flex-direction: column; font-size: 12px; gap: 1px; }
+  .local { font-size: 12px; gap: 3px; }
+  .local svg { display: none; }
 }
 @media (max-height: 570px) and (orientation: landscape) {
   :root {
@@ -1350,9 +1370,12 @@ progress::-webkit-progress-value {
   #sector {
     display: none;
   }
-  #liveMap {
-    width: 107px;
-  }
+  #hudLeft { width: min(22vw, 140px); }
+  #speedo { width: 114px; }
+  .dial { flex-direction: row; gap: 5px; height: 30px; width: auto; }
+  .dial svg { display: none; }
+  .dial span { font-size: 9px; }
+  #drs { height: 36px; }
   .local {
     font-size: 13px;
   }
@@ -1514,6 +1537,26 @@ progress::-webkit-progress-value {
     min-width: 78px;
     height: 52px;
   }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  .pit-call { top: 52px; height: 40px; }
+  #hudLeft .local { display: none; }
+  #hudLeft #liveMap { max-width: 115px; }
+  #speedo, #hudLeft { bottom: max(75px, calc(60px + env(safe-area-inset-bottom))); }
+}
+@media (max-height: 660px) and (orientation: portrait) {
+  #speedo { font-size: 7px; padding: 5px; }
+  .dial { height: 44px; flex-direction: row; gap: 4px; }
+  .dial svg, #hudLeft .local { display: none; }
+  #hudLeft { gap: 2px; }
+  #notice { top: 123px; }
+}
+@media (max-width: 360px) and (orientation: portrait) {
+  #hudLeft { width: 25vw; }
+  #speedo { width: 25vw; padding: 4px; }
+  .dial { width: 100%; }
+  .telemetry { font-size: 10px; }
+  #notice { top: 128px; }
 }
 .classification {
   font-variant-numeric: tabular-nums;

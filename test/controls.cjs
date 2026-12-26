@@ -182,5 +182,6 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   frames(4500);
   assert(els.inside.innerHTML.includes("Finish"));
   assert.equal(els.inside.innerHTML.match(/<li /g).length, 12);
+  assert.equal(els.inside.innerHTML.match(/\+\d+\.\d{3} s<\/b>/g).length, 11);
   console.log("Controls, tour, time trial and 12-car race OK");
 });

@@ -3,10 +3,10 @@
   const teams = [
     ["Porta Tufilla", "#e32232", "#101116", 27],
     ["Borgo Solestà", "#ffcb16", "#134cba", 11],
-    ["Porta Maggiore", "#12934f", "#101116", 31],
+    ["Porta Maggiore", "#101116", "#16b85e", 31],
     ["Piazzarola", "#f7f5ea", "#d81930", 41],
     ["Porta Romana", "#154cbd", "#eb1c30", 51],
-    ["Sant’Emidio", "#d91930", "#15a14d", 61],
+    ["Sant’Emidio", "#15a14d", "#d91930", 61],
   ].map(([name, color, accent, n]) => ({ name, color, accent, numbers: [n, n + 1] }));
   const grid = teams.flatMap((team, t) => team.numbers.map((number, seat) => {
     const id = t * 2 + seat;

@@ -2,6 +2,10 @@ const assert = require("node:assert/strict");
 for (const name of ["track", "field", "engine"]) require("../src/simulation/" + name + ".js");
 const tr = AP.trackFrom(require("../public/geo/track.json"));
 assert(tr.L > 3486 && tr.L < 3487);
+assert(tr.at(380).grade < -0.09);
+for (let s = 520; s <= 1084; s++)
+  assert(Math.abs(tr.at(s).y - tr.at(1080).y) < 1);
+for (const p of tr.pit.nodes) if (p.s < 120) assert(Math.abs(p.k) < 0.07);
 assert(tr.at(1147).w > 4.05);
 assert(tr.at(3261).k < -0.02 && tr.at(3271).k > 0.02);
 for (const side of [-1, 1]) {
