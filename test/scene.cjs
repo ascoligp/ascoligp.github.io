@@ -94,6 +94,25 @@ AP.landmarks.bridges({
   },
 }, tr, land);
 assert(foundDeck);
+const buildings = file("geo/osm.json").buildings;
+assert(!AP.landmarks.romanSite(buildings[919][2]), "The house beside Porta Gemina must stay");
+assert(AP.landmarks.romanSite(buildings.find(b => b[3] === "Porta Gemina")[2]));
+for (const s of [610, 700, 810, 950, 1020]) {
+  const p = tr.at(s);
+  const height = d => land.high(p.x - p.dz * d, p.z + p.dx * d);
+  assert(Math.abs(height(-p.w - 17.5) - tr.tufilla.deck) < 0.45);
+  assert(height(p.w + 6) < height(p.w + 1) && height(p.w + 6) > p.y - 1);
+}
+const panels = [];
+AP.city.hipRoof({ push(name, vertices) {
+  assert.equal(name, "tile");
+  panels.push(vertices);
+} }, [[0, 0], [20, 0], [20, 8], [0, 8]], 10, 0xffffff);
+assert.equal(panels.length, 4);
+for (const panel of panels) {
+  assert(panel.some(p => p[1] > 11 && p[1] < 12));
+  assert(panel.some(p => p[1] === 10));
+}
 const ruins = file("geo/osm.json").buildings.filter(([, , poly]) =>
   poly.length === 4 && poly.every(([x, z]) => AP.landmarks.inTheatre(x, z)));
 assert.equal(ruins.length, 18);
@@ -184,6 +203,14 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   show();
   const car = drawn.children.find((o) => o.visible && o.name === "CT27 • " + p.team.name + " " + p.number);
   const meshes = car.children.filter((o) => o.isMesh);
+  const wing = car.getObjectByName("DRS");
+  const closed = wing.rotation.x;
+  p.flap = 1;
+  show();
+  assert(wing.children.length >= 2 && wing.rotation.x < closed - 0.8);
+  p.flap = 0;
+  show();
+  assert.equal(wing.rotation.x, closed);
   const skin = meshes.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a));
   const wheel = car.children.find((o) => o.isGroup && o.position.x > 0 && o.position.z < 0);
   const place = skin.geometry.attributes.position.array, first = place.slice(), hub = wheel.position.clone();

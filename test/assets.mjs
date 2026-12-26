@@ -14,6 +14,12 @@ for (const f of ["index.html", "style.css", "../src/ui/game.js"]) {
   }
 }
 const geo = "public/geo/";
+for (const name of ["box", "stay-out"]) {
+  const clip = read(join(root, "assets", name + ".wav"));
+  assert.equal(clip.toString("ascii", 8, 12), "WAVE");
+  assert.equal(clip.readUInt32LE(24), 24000);
+  assert(clip.length > 48000);
+}
 const track = json(geo + "track.json");
 assert(track.points.length > 1000 && track.pit.length > 0);
 const city = json(geo + "osm.json");

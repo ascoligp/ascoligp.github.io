@@ -1,5 +1,5 @@
 AP.sound = function (cfg, isDriving) {
-  let audio = null;
+  let audio = null, voice = null, call = 0;
   function prepareAudio() {
     if (!cfg.audio) return;
     try {
@@ -20,12 +20,33 @@ AP.sound = function (cfg, isDriving) {
         volume.gain.value = 0;
         a.start();
         b.start();
-        audio = { ctx, volume, a, b, filter };
+        const clips = ["stay-out", "box"].map(name =>
+          fetch("assets/" + name + ".wav").then(r => r.arrayBuffer())
+            .then(data => ctx.decodeAudioData(data)).catch(() => null));
+        audio = { ctx, volume, a, b, filter, clips };
       }
       audio.ctx.resume().catch(() => {});
     } catch {}
   }
+  function stopRadio() {
+    call++;
+    if (voice) voice.stop();
+    voice = null;
+  }
+  async function radio(requested) {
+    stopRadio();
+    if (!cfg.audio || !audio) return;
+    const token = call, buffer = await audio.clips[+requested];
+    if (!buffer || token !== call || !isDriving()) return;
+    const source = audio.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audio.ctx.destination);
+    source.onended = () => { if (voice === source) voice = null; };
+    voice = source;
+    source.start();
+  }
   function quiet() {
+    stopRadio();
     if (audio) audio.volume.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.015);
   }
   function tone(hz) {
@@ -50,7 +71,7 @@ AP.sound = function (cfg, isDriving) {
     a.frequency.setTargetAtTime(k, t, 0.035);
     b.frequency.setTargetAtTime(k * 2.013, t, 0.04);
     filter.frequency.setTargetAtTime(430 + rpm * 1020, t, 0.045);
-    volume.gain.setTargetAtTime(isDriving() ? (gas ? 0.049 : 0.025) : 0, t, 0.08);
+    volume.gain.setTargetAtTime(isDriving() ? (gas ? 0.049 : 0.025) * (voice ? 0.45 : 1) : 0, t, 0.08);
   }
-  return { prepareAudio, quiet, tone, motor };
+  return { prepareAudio, quiet, tone, motor, radio };
 };

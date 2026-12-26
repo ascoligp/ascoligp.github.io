@@ -79,12 +79,16 @@
         position[i + 2] -= 2 * smooth(Math.min(x + 306, -265 - x) / 8);
       if (x < -330 || x > 320 || z > 0 || z < -385) continue;
       const { p, d } = land.nearest(x, z);
-      if (p?.lowering && d < 30)
-        position[i + 1] -= p.lowering * smooth((30 - d) / 20);
+      if (p?.lowering && d < 30) {
+        const left = (z - p.z) * p.dx < (x - p.x) * p.dz;
+        // Stretch the foot of the facade down to the bank, keeping ridges level.
+        const slope = left && p.s > 520 ? smooth((135 - position[i + 1]) / 5) : 1;
+        position[i + 1] -= p.lowering * smooth((30 - d) / 20) * slope;
+      }
     }
   }
 
-  function build(city, materials, scene, land) {
+  function build(city, materials, scene, land, osm, slabs) {
     const { data, faces, step, cell, height, mapping, mapped } = city;
     const column = (i) => data.subarray(i * faces, (i + 1) * faces);
     const [cx, cy, cz, ux, uy, uz, wx, wy, wz] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(column);
@@ -127,7 +131,18 @@
           // the delta corner above even for faces we replace procedurally.
           const w = r < start + quads ? 0.5 : 1 / 3;
           const x = ax + (ex + fx) * w, z = az + (ez + fz) * w;
-          if (AP.landmarks.inTheatre(x, z)) continue;
+          if (AP.landmarks.inTheatre(x, z) || AP.landmarks.inRomanSite(x, z)) continue;
+          // Lamp on the former inside edge, now on the Angelini exit.
+          if (Math.abs(x + 1135.84) < 1.8 && Math.abs(z + 76.27) < 1.8) continue;
+          // Only bare flat slabs in the export. Leave all surveyed tile
+          // meshes and photo-textured landmark roofs in place.
+          if (slabs && hex === "#8d8880") {
+            const id = city.buildings.find(i => AP.trees.inside(osm.buildings[i][2], x, z));
+            if (id !== undefined) {
+              slabs.set(id, ay + 0.15);
+              continue;
+            }
+          }
           if (land && z < -30 && z > -380 && x > -300 && x < 320 &&
             (hex === "#67743f" || part.name === "rubble" || part.name === "brick")) {
             // city.py starts each retaining wall 0.6 m beyond the edge.
@@ -191,5 +206,5 @@
     return meshes;
   }
 
-  AP.model = { load, parse, inflate, build };
+  AP.model = { load, parse, inflate, build, fit };
 })();

@@ -78,8 +78,9 @@
     const m = materials(),
       B = batches(m);
     neighbourhood(B, land, building);
-    city(B, land, building, tr, model);
-    if (model) AP.model.build(model, m, scene, land);
+    const flat = new Map();
+    if (model) AP.model.build(model, m, scene, land, building, flat);
+    city(B, land, building, tr, model, flat);
     await loading(72, "Mura e giardini", "Walls and gardens");
     landscape(B, land, building, tr, model ? model.trees : []);
     await loading(85, "Asfalto e corsia box", "Asphalt and pit lane");
@@ -130,37 +131,39 @@
         lastH = h;
       }
     }
-    function condition(w) {
-      if (w === curWeather) return;
-      curWeather = w;
-      const warm = w === 1,
-        wet = w === 2;
-      const tone = wet ? 0xacbbc8 : warm ? 0xffba8b : 0xfaf8f6;
-      fog.color.set(wet ? 0x9caab5 : warm ? 0xf6c29d : 0xd9e4ec);
+    const overcast = new T.Color();
+    function condition(w, run) {
+      const warm = w === 1, clouds = run?.clouds ?? +(w === 2), water = run?.water ?? clouds;
+      const key = warm ? -2 : Math.round(clouds * 200) * 201 + Math.round(water * 200);
+      if (key === curWeather) return;
+      curWeather = key;
+      const mix = (color, dry, rain, sunset) =>
+        color.set(warm ? sunset : dry).lerp(overcast.set(rain), clouds);
+      mix(fog.color, 0xd9e4ec, 0x9caab5, 0xf6c29d);
       const u = sky.material.uniforms;
-      u.top.value.set(wet ? 0x536e87 : warm ? 0x514b85 : 0x227bd3);
-      u.horizon.value.set(wet ? 0xc3cbd1 : warm ? 0xffb475 : 0xe1ecf8);
-      u.opacitySun.value = wet ? 0 : warm ? 1.7 : 0.67;
+      mix(u.top.value, 0x227bd3, 0x536e87, 0x514b85);
+      mix(u.horizon.value, 0xe1ecf8, 0xc3cbd1, 0xffb475);
+      u.opacitySun.value = warm ? 1.7 : 0.67 * (1 - clouds);
       for (let k in m) {
-        m[k].color.set(tone);
-        if (k === "tarmac") m[k].color.multiplyScalar(wet ? 0.57 : 0.95);
+        mix(m[k].color, 0xfaf8f6, 0xacbbc8, 0xffba8b);
+        if (k === "tarmac") m[k].color.multiplyScalar(0.95 - 0.38 * water);
       }
-      sun.color.set(warm ? 0xffa45d : wet ? 0xabb9c5 : 0xffe9cf);
-      sun.intensity = wet ? 1.2 : warm ? 2.45 : 2.1;
-      fill.intensity = wet ? 1.34 : warm ? 1.35 : 1.75;
-      fill.color.set(warm ? 0xffc7b1 : wet ? 0xcbd9f9 : 0xfffffe);
+      mix(sun.color, 0xffe9cf, 0xabb9c5, 0xffa45d);
+      sun.intensity = warm ? 2.45 : 2.1 - 0.9 * clouds;
+      fill.intensity = warm ? 1.35 : 1.75 - 0.41 * clouds;
+      mix(fill.color, 0xfffffe, 0xcbd9f9, 0xffc7b1);
     }
     const offset = (p, d, h, f) => new V(...at(p, d, h, f));
     function align(car, p, r, lean = 0, steer = 0) {
       car.position.set(...at(p, r.lat, 0.075));
       car.rotation.set(Math.atan(p.grade), Math.atan2(-p.dx, -p.dz) - lean, -steer * 0.018, "YXZ");
       car.userData.deform(r.body);
-      car.userData.drive(-steer * 0.3, r.travel / 0.36, r.brakes || false);
+      car.userData.drive(-steer * 0.3, r.travel / 0.36, r.brakes || false, r.flap);
     }
     const chunks = scene.children.filter((m) => m.userData.chunk);
     function render(view, cfg) {
       size();
-      condition(cfg.weather);
+      condition(cfg.weather, view.run);
       const touring = view.type === "tour",
         s = view.run,
         d = cfg.camera || 0;
@@ -253,7 +256,7 @@
           (d === 1 ? 73 : d === 2 ? 59 : 57) + r.v * 0.115 + clamp((1.28 - camera.aspect) * 24, 0, 27);
         camera.near = 0.1;
         camera.far = 6400;
-        fog.density = cfg.weather === 2 ? 0.0034 : cfg.weather === 1 ? 0.0019 : 0.00145;
+        fog.density = cfg.weather === 1 ? 0.0019 : 0.00145 + 0.00195 * s.clouds;
         lamps.forEach((l, i) =>
           l.material.color.set(
             view.count > 0 && i < Math.ceil((3.3 - view.count) * 1.7)

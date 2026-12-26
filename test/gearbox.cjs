@@ -21,7 +21,7 @@ assert(launch(1, true).v > 0.999 * automatic);
 
 // Over-rev protection: a downshift at speed is refused and keeps the gear.
 const box = new AP.Session(tr, { mode: 0, assist: 2, weather: 0, gearbox: 1 });
-Object.assign(box.player, { s: 2470, v: 200 / 3.6, gear: 5 });
+Object.assign(box.player, { s: 2510, v: 200 / 3.6, gear: 5 });
 assert.equal(box.shift(-1), false);
 assert.equal(box.player.gear, 5);
 box.player.v = 150 / 3.6;
@@ -32,7 +32,7 @@ assert.equal(box.player.gear, 4);
 // more than the rolling resistance and drag alone (the coasting of the car without engine braking).
 const coast = (gear) => {
   const session = new AP.Session(tr, { mode: 0, assist: 2, weather: 0, gearbox: 1 });
-  Object.assign(session.player, { s: 2470, v: 200 / 3.6, gear });
+  Object.assign(session.player, { s: 2510, v: 200 / 3.6, gear });
   const q = session.sample, v = session.player.v;
   session.step(1 / 90, {});
   return { lost: (v - session.player.v) * 90, base: 1.6 + 0.0008 * v ** 2 + 9 * q.grade };

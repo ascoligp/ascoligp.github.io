@@ -1,5 +1,9 @@
 # Geography and city rebuild
 
+The 3,525.89 m lap follows Corso Mazzini past the tree in Piazza Cecco d’Ascoli before the turn onto Via Dino Angelini. The hairpin adds 39.60 m. The track file includes resampled points, street boundaries and the relocated pit entry distance. Records and ghosts use a separate storage key for this layout.
+
+Porta Gemina has two travertine arches beside the existing building. The seven-metre street passes on the right through the gap in the walls. The walls meet the height of the Porta Romana bastion. Roofs on extruded footprints and bare slabs use low tile hips. Along Via Porta Tufilla the upper bank rises to the Lungotronto deck while the river verge slopes gently away from the track.
+
 ## What the sources establish
 
 | Element | Evidence | Interpretation in the game |

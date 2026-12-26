@@ -110,10 +110,11 @@
         for (let z = Math.min(...zs); z < Math.max(...zs) + 12; z += 12)
           cell(x, z).buildings.push(poly);
     }
-    function tree(x, z, type, scale = 1, ground = null) {
+    function tree(x, z, type, scale = 1, ground = null, avenue = false) {
+      if (!avenue && x > -1204 && x < -1128 && z > -113 && z < -80) return;
       const { d, p } = land.nearest(x, z);
       const h = (8 + 5.2 * rand()) * scale, width = widths[type] * h;
-      if (p && p.s > 870 && p.s < 1170 && d < 19 && z > p.z) return;
+      if (p && p.s > 864 && p.s < 1170 && d < 20 + 12 * AP.smooth((930 - p.s) / 60) && z > p.z) return;
       if (z < -339 && z > -440 && (Math.abs(x + 189) < 13 || Math.abs(x + 134 + 0.2 * (z + 351)) < 9)) return;
       if (x > 297 && x < 397 && Math.abs(z + 20) < 13) return;
       if (p && d < p.w + width * 0.5 + 0.9) return;
@@ -125,7 +126,7 @@
         for (let dz = -12; dz <= 12; dz += 12)
           if (cell(x + dx, z + dz).trees.some(([u, v]) => (x-u)**2 + (z-v)**2 < 16)) return;
       cell(x, z).trees.push([x, z]);
-      const y = ground === null || (p && d < 30) ? land.high(x, z) - 0.25 : ground;
+      const y = ground === null || (!avenue && p && d < 30) ? land.high(x, z) - 0.25 : ground;
       const rotation = rand() * Math.PI;
       const shade = 0.84 + rand() * 0.24;
       // Two perpendicular, double-sided cutouts share the same root and pivot.
@@ -135,12 +136,19 @@
           [x+dx,y+h,z+dz], [x-dx,y+h,z-dz], 0xffffff, shade);
       }
     }
+    const street = tr.at(2339).y - 0.39;
+    for (const x of [-1169, -1177, -1185, -1192]) tree(x, -111.3 + (-1169 - x) * 0.18, 0, 1.18, street, true);
+    for (let i = 0; i < 5; i++) tree(-1206 - i * 8, -104 + i * 1.7, 0, 1.36, street - i * 1.44, true);
     for (const [x, z] of osm.trees) tree(x, z, 0);
+    for (let z = -73; z < -14; z += 8) {
+      tree(-1184, z, 3, 1.15);
+      tree(-1174 + rand() * 5, z, 0);
+    }
     for (const [x, z, y] of extra) tree(x, z, Math.floor(rand() * 2), 0.8, y - 0.15);
     // Giardini Pubblici, the descent to the Tronto and the riverside promenade.
     for (const [start, end, side, spacing, species] of [
       [16, 215, 1, 13, 2], [310, 408, -1, 11, 3], [492, 1030, 1, 9, 0],
-      [550, 940, -1, 18, 1], [1169, 1270, 1, 15, 0], [2350, 2490, 1, 14, 3],
+      [550, 940, -1, 18, 1], [1169, 1270, 1, 15, 0], [2350, 2530, 1, 14, 3],
     ]) {
       for (let s = start; s < end; s += spacing) {
         const p = tr.at(s), [x, , z] = at(p, side * (p.w + 6.7 + 2.5 * rand()));

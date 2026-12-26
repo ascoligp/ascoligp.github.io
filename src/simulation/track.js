@@ -19,7 +19,7 @@
     return 0;
   }
   const pitRules = { stop: (id) => 139 + id * 10, offset: 2.25, release: 310, limit: 60 / 3.6 };
-  const drsZones = [[2460, 2858], [3328, 245]];
+  const drsZones = [[2500, 2898], [3368, 245]];
   const sectors = [{ start: 0 }, { start: 1200 }, { start: 2340 }];
   const sectorColors = { neutral: "#dce3ed", slower: "#ffda32", personal: "#39e88d", fastest: "#ff49d2" };
   function trackFrom(data) {
@@ -45,7 +45,7 @@
     const tufilla = {
       crossing, approach, junction, deck, floor, oldBridge: 1027, radius: 6.4, spring: 2.15,
       bankRise(p) {
-        return (deck - p.y) * smooth((p.s - 870) / 195) * smooth((1170 - p.s) / 60);
+        return (deck - p.y) * smooth((p.s - 492) / 32) * smooth((1170 - p.s) / 60);
       },
     };
     // Smooth only the affected stretches, keeping the surveyed joins and timing distances.
@@ -141,24 +141,24 @@
             [1900, 4.45],
             [2250, 4.6],
             [2300, 5.15],
-            [2329, 5.15],
-            [2336, 5.8],
-            [2341, 5.1],
-            [2450, 4.9],
-            [2630, 4.7],
-            [2900, 4.5],
-            [2980, 5.25],
-            [3020, 4.35],
+            [2312, 6.15],
+            [2368, 6.15],
+            [2380, 5.05],
+            [2490, 4.9],
+            [2670, 4.7],
+            [2940, 4.5],
+            [3020, 5.25],
             [3060, 4.35],
-            [3100, 5.65],
-            [3190, 5.55],
-            [3228, 4.25],
-            [3240, 3.32],
-            [3253, 3.12],
-            [3262, 3.12],
-            [3275, 4.44],
-            [3310, 5.15],
-            [3380, 6.6],
+            [3100, 4.35],
+            [3140, 5.65],
+            [3230, 5.55],
+            [3268, 4.25],
+            [3280, 3.32],
+            [3293, 3.12],
+            [3302, 3.12],
+            [3315, 4.44],
+            [3350, 5.15],
+            [3420, 6.6],
             [L, 6.6],
           ];
           const j = widths.findIndex((v) => v[0] >= s);
@@ -233,7 +233,7 @@
   function hasBarrier(s, side) {
     if (runoff(s, side)) return false;
     if (s >= 1142 && s <= 1152) return false;
-    return side < 0 ? s < 3237 || s > 3263 : s < 3228 || s > 3295;
+    return side < 0 ? s < 3277 || s > 3303 : s < 3268 || s > 3335;
   }
   global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, pitRules, hasBarrier, sectors, sectorColors, drsZones };
 })(globalThis);

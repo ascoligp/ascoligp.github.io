@@ -13,6 +13,7 @@ const types = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
+  ".wav": "audio/wav",
   ".png": "image/png",
   ".txt": "text/plain; charset=utf-8",
 };

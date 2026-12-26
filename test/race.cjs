@@ -1,20 +1,23 @@
 const assert = require("node:assert/strict");
 for (const name of ["track", "field", "engine"]) require("../src/simulation/" + name + ".js");
 const tr = AP.trackFrom(require("../public/geo/track.json"));
-assert(tr.L > 3486 && tr.L < 3487);
+assert.equal(tr.L, 3525.89);
+assert(tr.at(2339).x < -1155 && tr.at(2318).w > 6);
+for (const p of tr.nodes)
+  assert(Math.hypot(p.x + 1136, p.z + 96.5) > p.w + 4);
 assert(tr.at(380).grade < -0.09);
 for (let s = 520; s <= 1084; s++)
   assert(Math.abs(tr.at(s).y - tr.at(1080).y) < 1);
 for (const p of tr.pit.nodes) if (p.s < 120) assert(Math.abs(p.k) < 0.07);
 assert(tr.at(1147).w > 4.05);
-assert(tr.at(3261).k < -0.02 && tr.at(3271).k > 0.02);
+assert(tr.at(3301).k < -0.02 && tr.at(3311).k > 0.02);
 for (const side of [-1, 1]) {
-  assert(!AP.hasBarrier(1147, side) && !AP.hasBarrier(3250, side));
+  assert(!AP.hasBarrier(1147, side) && !AP.hasBarrier(3290, side));
   assert(AP.hasBarrier(1130, side) && AP.hasBarrier(1160, side));
 }
 assert(tr.street(0) === "Corso Vittorio Emanuele");
 assert(tr.street(325) === "Via Porta Tufilla");
-assert.deepEqual([2320, 2500, 2980, 3025, 3100, 3400].map(tr.street), [
+assert.deepEqual([2320, 2540, 3020, 3065, 3140, 3440].map(tr.street), [
   "Piazza Cecco d'Ascoli",
   "Via Dino Angelini",
   "Piazza Roma",
@@ -44,7 +47,30 @@ for (const p of tr.nodes) {
   assert(Number.isFinite(p.k + p.grade + p.y + p.x + p.z));
   assert(Math.abs(p.grade) < 0.18);
 }
-for (const weather of [0, 1, 2])
+// Random fronts belong only to the race. Force a dry start to verify
+// the sequence of cloud, rain, lost grip and delayed drying.
+for (const cfg of [{ mode: 0 }, { mode: 1, qualifying: true }]) {
+  const session = new AP.Session(tr, { ...cfg, weather: 3 });
+  assert(!session.variable && !session.water);
+}
+const change = new AP.Session(tr, { mode: 1, weather: 3, assist: 0 });
+change.rain = change.clouds = change.water = 0;
+change.front = 1;
+const weatherAt = t => { change.t = t; change.weatherStep(1); };
+weatherAt(1);
+weatherAt(1 + change.duration / 4);
+assert(change.clouds > 0 && !change.rain);
+weatherAt(1 + change.duration);
+assert(change.wet && change.water > 0 && change.water < change.rain);
+const bend = tr.at(2339).i;
+assert(change.speedLimit[bend] < change.profiles[0][0][bend]);
+assert(change.speedLimit[bend] > change.profiles[1][0][bend]);
+for (let i = 0; i < 50; i++) weatherAt(change.t + 1);
+weatherAt(change.front);
+weatherAt(change.startFront + change.duration);
+assert.equal(change.rain, 0);
+assert(change.water > 0.22 && change.wet);
+for (const weather of [0, 1, 2, 3])
   for (const mode of [0, 1]) {
     const run = new AP.Session(tr, { mode, weather, assist: 0 });
     run.pitRequest = !!mode;
@@ -194,9 +220,9 @@ assert(manual.player.lat > 1 && manual.player.v > 42);
 const drsAt = (cfg, ahead, completed = 0) => {
   const session = new AP.Session(tr, { assist: 2, weather: 0, laps: 3, ...cfg });
   for (const r of session.rivals) r.s = 1200;
-  if (ahead) session.rivals[0].s = 2460 + ahead;
-  Object.assign(session.player, { s: 2440, v: 60, lat: 0, completed });
-  while (session.player.s < 2500) session.step(1 / 90, { go: true });
+  if (ahead) session.rivals[0].s = 2500 + ahead;
+  Object.assign(session.player, { s: 2480, v: 60, lat: 0, completed });
+  while (session.player.s < 2540) session.step(1 / 90, { go: true });
   return session;
 };
 assert.equal(drsAt({ mode: 0 }).player.drs, 1);
@@ -207,11 +233,16 @@ assert.equal(drsAt({ mode: 1 }, 150, 1).player.drs, 0);
 // The open flap adds speed on the straight. The brake closes it and the end of the zone removes it.
 const shut = drsAt({ mode: 0 }), flap = drsAt({ mode: 0 });
 assert.equal(flap.toggleDrs(), 2);
+flap.step(1 / 90, { go: true });
+shut.step(1 / 90, { go: true });
+assert(flap.player.flap > 0 && flap.player.flap < 1);
 for (let i = 0; i < 270; i++) for (const session of [shut, flap]) session.step(1 / 90, { go: true });
-assert(flap.player.s < 2858 && flap.player.v > shut.player.v + 1);
+assert(flap.player.s < 2898 && flap.player.v > shut.player.v + 1);
+assert.equal(flap.player.flap, 1);
 flap.step(1 / 90, { stop: true });
+assert(flap.player.flap > 0 && flap.player.flap < 1);
 assert.equal(flap.player.drs, 1);
-flap.player.s = 2900;
+flap.player.s = 2940;
 flap.step(1 / 90, {});
 assert.equal(flap.toggleDrs(), 0);
 
@@ -225,15 +256,15 @@ const behind = (s, v, lat, steps) => {
   return session;
 };
 // The tow adds speed on Via Dino Angelini. A car 3 m to the side gives no tow.
-const alone = behind(2460, 60, undefined, 135).player.v;
-assert(behind(2460, 60, 0, 135).player.v > alone + 0.8);
-assert.equal(behind(2460, 60, 3, 135).player.v, alone);
+const alone = behind(2500, 60, undefined, 135).player.v;
+assert(behind(2500, 60, 0, 135).player.v > alone + 0.8);
+assert.equal(behind(2500, 60, 3, 135).player.v, alone);
 // Dirty air costs a little grip in the fast bend at 818 m, none on the straight.
 const grip = (s, lat) => { const session = behind(s, 40, lat, 1); return session.grip(session.player); };
 assert(grip(818, 0) < grip(818) && grip(818, 0) > 0.9 * grip(818));
-assert.equal(grip(2600, 0), grip(2600));
+assert.equal(grip(2640, 0), grip(2640));
 // The wake fades gradually to the side: 1.2 m off line gives part of the tow.
-const tow = (lat) => behind(2460, 60, lat, 1).player.tow;
+const tow = (lat) => behind(2500, 60, lat, 1).player.tow;
 assert(tow(1.2) > 0 && tow(1.2) < tow(0));
 // Dirty air is lost downforce: the same bend and gap cost more grip at 70 m/s than at 40 m/s.
 const dirty = (v) => {
@@ -243,7 +274,7 @@ const dirty = (v) => {
 assert(dirty(70) > 1.5 * dirty(40));
 // The wake also cuts braking on Via Dino Angelini: the car behind loses less speed in one second.
 const braking = (lat) => {
-  const session = behind(2460, 70, lat, 0);
+  const session = behind(2500, 70, lat, 0);
   for (let i = 0; i < 90; i++) session.step(1 / 90, { stop: true });
   return session.player.v;
 };
@@ -264,7 +295,7 @@ assert(hurt[0] === 0 && hurt[1] > 0 && hurt[1] < hurt[2] && hurt[2] < hurt[3]);
 const straight = (damage, key) => {
   const session = new AP.Session(tr, { mode: 1, assist: 2, laps: 3, damage: 3 });
   for (const r of session.rivals) r.s = 1200;
-  Object.assign(session.player, { s: 2470, v: 60, lat: 0, damage });
+  Object.assign(session.player, { s: 2510, v: 60, lat: 0, damage });
   for (let i = 0; i < 90; i++) session.step(1 / 90, key);
   return session.player.v;
 };

@@ -2,7 +2,7 @@
 
 A browser racing game by [Fabio Mariani](https://fabiomariani.github.io/) set in Ascoli Piceno, Italy. Use **EN** or **IT** on the main menu to switch between English and Italian. Italian is the default. The game saves the selection in the browser.
 
-Drive a 3,486.29 m fictional circuit. From Corso Vittorio Emanuele the route runs past Porta Tufilla and Lungotronto, crosses the historic centre, turns at Porta Romana and returns via Via Dino Angelini, Piazza Roma, Via XX Settembre and Piazza Arringo. Access the pit lane from Via Dante Alighieri onto Viale Alcide De Gasperi. This is a closed-course game with adapted geometry. Never use it as a driving route.
+Drive a 3,525.89 m fictional circuit. From Corso Vittorio Emanuele the route runs past Porta Tufilla and Lungotronto, crosses the historic centre, turns at Porta Romana and returns via Via Dino Angelini, Piazza Roma, Via XX Settembre and Piazza Arringo. Access the pit lane from Via Dante Alighieri onto Viale Alcide De Gasperi. This is a closed-course game with adapted geometry. Never use it as a driving route.
 
 ## Start here
 
@@ -19,6 +19,9 @@ npm start
 Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because the game loads JSON with fetch. Ctrl+C stops the server. If the port is occupied, set PORT in your shell before starting. Use a current WebGL-capable browser for 3D. A simpler Canvas renderer is available without WebGL.
 
 ## Play
+
+- Choose **Gara → Condizioni → Variabile** for random weather. Qualifying stays dry. Cloud cover changes before rain starts and the road dries gradually after a shower. Standing water reduces grip and keeps the moving DRS flap closed. Variable races have their own records.
+- Press **B** or tap **BOX** to request a stop. The radio confirms the call with “Box, box”. Press again to cancel and hear “Stay out, stay out”. The sound switch also mutes the radio.
 
 - Choose **Modalità → Gara** and set 1–12 laps, a car and optional qualifying and tyre wear on the home screen. Two cars represent each of the six sestieri. Without qualifying, the 11 rivals shuffle and you start 12th. The ten-minute qualifying session uses fresh tyres and ranks the fastest valid laps.
 - With tyre wear enabled, plan a stop every five laps. Cars lose grip sharply beyond five laps. Request a stop before the pit entry, follow the automatic three-second service in your numbered bay and take control at the END 60 line before the merge. Each team has two adjacent bays. The AI follows the same route. Cars can pass through each other during qualifying, pit stops and the initial merge.

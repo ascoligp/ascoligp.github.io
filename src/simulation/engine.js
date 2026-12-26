@@ -31,11 +31,21 @@
     constructor(tr, cfg, order = null) {
       this.tr = tr;
       this.cfg = { ...cfg };
-      this.wet = cfg.weather === 2;
-      this.speedLimit = limits(tr, this.wet);
-      this.pitSpeed = limits(tr.pit, this.wet, this.speedLimit[tr.at(tr.exit).i]);
       this.qualifying = !!(cfg.mode && cfg.qualifying && !order);
       this.race = !!cfg.mode && !this.qualifying;
+      this.variable = this.race && cfg.weather === 3;
+      this.wet = cfg.weather === 2 || (this.variable && Math.random() < 0.3);
+      this.rain = this.clouds = this.water = +this.wet;
+      this.speedLimit = limits(tr, this.wet);
+      this.pitSpeed = limits(tr.pit, this.wet, this.speedLimit[tr.at(tr.exit).i]);
+      if (this.variable) {
+        this.front = 12 + Math.random() * 32;
+        this.waterStep = this.water * 100;
+        this.profiles = [false, true].map(wet => {
+          const road = limits(tr, wet);
+          return [road, limits(tr.pit, wet, road[tr.at(tr.exit).i])];
+        });
+      }
       this.wear = this.race && !!cfg.wear;
       // Share of a car written off per 30 m/s lost in an impact: off, light, moderate, realistic.
       this.damage = this.race ? [0, 0.35, 0.7, 1][cfg.damage] || 0 : 0;
@@ -58,7 +68,7 @@
         Object.assign(car, {
           s: cfg.mode ? slot.s : 0, lat: cfg.mode ? slot.lat : 0,
           pit: -1, pitTime: 0, served: false, pitVisits: 0, freshAt: 0, merging: false,
-          drs: 0, drsZone: -1, tow: 0, wake: 0, dirty: 0,
+          drs: 0, flap: 0, drsZone: -1, tow: 0, wake: 0, dirty: 0,
           lapStart: 0, completed: 0, best: Infinity, finish: null,
           crossings: [], splits: [], nextSector: 0,
           damage: 0, body: null,
@@ -263,7 +273,7 @@
     driveRoad(p, dt, key) {
       const q = this.sample, assist = this.cfg.assist, grip = this.grip(p);
       const pit = p.pit >= 0, path = pit ? this.tr.pit : this.tr;
-      const boost = (this.wet ? 0.72 : 1) * grip;
+      const boost = (1 - 0.28 * this.water) * grip;
       // key.tilt is the analog steering of a phone, sensor or strip, from -1 to 1. It is smooth already, so it
       // skips most of the lag that turns a key press into a steering movement.
       const gas = +!!key.go, brake = +!!key.stop, keys = +!!key.right - +!!key.left,
@@ -353,7 +363,7 @@
       const line = (p.completed + 1) * this.tr.L;
       while (p.nextSector < sectors.length) {
         const i = p.nextSector, end = sectors[i + 1]?.start;
-        if (p.s < (end ? line - this.tr.L + end : line)) return;
+        if (p.s < (end ? p.completed * this.tr.L + end : line)) return;
         const index = (this.race ? p.completed * sectors.length : 0) + i;
         if (!i) {
           p.splits = [];
@@ -398,10 +408,34 @@
       this.trace = [];
       this.invalid = false;
     }
+    weatherStep(dt) {
+      if (this.t >= this.front) {
+        this.startFront = this.t;
+        this.duration = 26 + Math.random() * 22;
+        this.from = this.rain;
+        this.to = this.rain > 0 ? 0 : 0.45 + Math.random() * 0.55;
+        this.front += this.duration + 50 + Math.random() * 90;
+      }
+      if (this.startFront == null) return;
+      // Cloud cover precedes the shower and lingers after it. Standing
+      // water dissipates much more slowly than it accumulates.
+      const t = (this.t - this.startFront) / this.duration;
+      this.clouds = this.to ? smooth(t / 0.65) : 1 - smooth((t - 0.35) / 0.65);
+      this.rain = lerp(this.from, this.to, smooth((t - (this.to ? 0.35 : 0)) / 0.65));
+      this.water += (this.rain - this.water) * (1 - Math.exp(-dt / (this.rain > this.water ? 9 : 48)));
+      this.wet = this.rain > 0.1 || this.water > 0.22;
+      const step = Math.round(this.water * 100);
+      if (step === this.waterStep) return;
+      this.waterStep = step;
+      for (const [j, speeds] of [this.speedLimit, this.pitSpeed].entries())
+        for (let i = 0; i < speeds.length; i++)
+          speeds[i] = lerp(this.profiles[0][j][i], this.profiles[1][j][i], step / 100);
+    }
     step(dt, key) {
       if (this.finished) return;
       if (this.qualifying) dt = Math.min(dt, 600 - this.t);
       this.t += dt;
+      if (this.variable) this.weatherStep(dt);
       this.hit = Math.max(0, this.hit - 3 * dt);
       const p = this.player;
       if (this.onLimiter) this.drivePit(p, dt);
@@ -413,6 +447,8 @@
       }
       this.autoGear(p);
       if (this.rivals.length) AP.advance(this, dt);
+      for (const car of this.cars)
+        car.flap = clamp(car.flap + dt * (car.drs === 2 ? 4 : -7), 0, 1);
       for (const car of this.cars) if (car.body && car.body.awake) AP.body.step(car.body, dt);
       this.timing(p);
       // A trailing rival can still beat the player's corrected finish time.

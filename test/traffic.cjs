@@ -5,10 +5,9 @@ assert.equal(AP.teams.length, 6);
 for (const t of AP.teams) assert.equal(AP.grid.filter((d) => d.team === t).length, 2);
 assert.equal(new Set(AP.grid.map((d) => d.number)).size, 12);
 assert.equal(new Set(AP.grid.map((d) => d.team.color)).size, 6);
-assert.equal(AP.teams[2].color, "#101116");
-assert.equal(AP.teams[2].accent, "#16b85e");
-assert.equal(AP.teams[5].color, "#15a14d");
-assert.equal(AP.teams[5].accent, "#d91930");
+assert.deepEqual([0, 2, 5].map(i => [AP.teams[i].color, AP.teams[i].accent]), [
+  ["#101116", "#e32232"], ["#15a14d", "#101116"], ["#e32232", "#15a14d"]
+]);
 assert.equal(new Set(AP.grid.map(car => AP.pitRules.stop(car.id))).size, 12);
 for (const car of AP.grid) {
   const session = new AP.Session(tr, { mode: 1, car: car.id, assist: 0 });
