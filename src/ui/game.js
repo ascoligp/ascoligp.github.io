@@ -442,7 +442,10 @@
     } else {
       const terrain = new Image();
       terrain.src = "geo/satellite.jpg";
-      const [land, , model] = await Promise.all([getJSON("land"), terrain.decode(), AP.model.load("geo/city.bin")]);
+      const [land, , model, roofs] = await Promise.all([
+        getJSON("land"), terrain.decode(), AP.model.load("geo/city.bin"), getJSON("roofs")
+      ]);
+      osm.roofs = roofs;
       world = await makeWorld(can, tr, osm, land, terrain, loading, model);
     }
     return world;

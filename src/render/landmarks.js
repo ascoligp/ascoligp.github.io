@@ -121,7 +121,76 @@
     }
   }
 
-  // omit: bridges the modelled city brings itself (model.js).
+  // Match the sections with freestanding lamps in the survey. Use the
+  // current shoulder elevation and sink the plinth into the actual mesh.
+  function streetLights(B, tr, land, osm) {
+    const iron = 0x343737;
+    for (const [start,end] of [[0,1326],[1550,1551],[2378,2980],[3308,3511]]) {
+      for (let s=start;s<end;s+=28.8) for (const side of [-1,1]) {
+        if (!AP.hasBarrier(s,side) || Math.abs(s-tr.tufilla.crossing)<11 ||
+          Math.abs(s-tr.tufilla.oldBridge)<5 || (s>1120 && s<1167)) continue;
+        const p=tr.at(s), q=adj(p,side*(p.w+0.85));
+        const {p:near,d}=land.nearest(q.x,q.z);
+        if (!near || d<near.w+0.69 || tr.pit.nodes.some(v => Math.hypot(v.x-q.x,v.z-q.z)<v.w+1)) continue;
+        if (osm.buildings.some(([, ,poly]) => AP.trees.inside(poly,q.x,q.z))) continue;
+        const ground=land.high(q.x,q.z), pavement=land.streetLevel(q.x,q.z);
+        const base=Math.min(ground,pavement,p.y)-0.62;
+        const level=s>266 && s<1460 ? p.y-0.04 : Math.max(ground,pavement);
+        const pole={...q,y:level};
+        B.box({...pole,y:base},0.35,level-base+0.31,0.35,0x81796b,"stone");
+        B.box(pole,0.14,6.21,0.14,iron);
+        B.box(adj(pole,-0.52*side,6.08),1.16,0.13,0.16,iron);
+        B.box(adj(pole,-side,5.98),0.56,0.19,0.4,iron);
+        B.box(adj(pole,-side,5.79),0.46,0.21,0.34,0xf4efe4);
+      }
+    }
+  }
+  function maggioreDetails(B, land) {
+    // Measured centreline between the two kerbs of the surveyed deck.
+    const deck = (s,r=0,h=0) => {
+      const t=s/89;
+      return adj({x:303.98+89.38*t,z:-15.98-6.21*t,y:141+0.23*t,
+        dx:0.9976,dz:-0.0693},r,h);
+    };
+    const iron = 0x413f3a;
+    for (const side of [-1,1]) {
+      for (const s of [10,31,57,83]) {
+        const p = deck(s,side*6.28,0.07);
+        B.box(p,0.28,0.62,0.28,iron);
+        B.box(adj(p,0,0.6),0.105,3.54,0.105,iron);
+        B.box(adj(p,0,3.28),0.16,0.1,1.34,iron);
+        for (const f of [-0.56,0,0.56]) {
+          const y=f===0 ? 4.1 : 3.36;
+          B.box(adj(p,0,y-0.05,f),0.35,0.09,0.35,iron);
+          B.box(adj(p,0,y,f),0.28,0.44,0.28,0xffefd1);
+          B.box(adj(p,0,y+0.44,f),0.4,0.11,0.4,iron);
+          B.box(adj(p,0,y+0.55,f),0.16,0.08,0.16,iron);
+        }
+      }
+      const line = (s,r) => at(deck(s,side*r,0.045));
+      B.quad("plain",line(4,4.14),line(85,4.14),line(85,4.26),line(4,4.26),0xebe4d5);
+      // Carry the projecting moulding back into the arch masonry.
+      B.box(deck(46.5,side*6.86,-0.51),1.25,0.33,75,0xfff0d7,"stone");
+    }
+    for (let s=7;s<=80;s+=6) B.box(deck(s,0,0.042),0.125,0.015,3,0xe9e5d7);
+    // Carry the east landing into the OSM road towards Via Genova.
+    const verge = (x,r) => {
+      const z=-23.7-(x-395.2)*0.044+r;
+      return [x,Math.max(141.25,land.high(x,z)+0.15),z];
+    };
+    for(let x=393;x<477;x+=2) {
+      for (const r of [-6.2,6.2]) {
+        const a=verge(x,r), b=verge(x+2,r);
+        const foot=([x,y,z]) => [x,Math.min(y-0.6,land.high(x,z)-1),z];
+        B.quad("stone",foot(a),foot(b),b,a,stone,0.87,0.4,1);
+      }
+      for (const [a,b] of [[-6.2,-4.55],[-4.55,4.55],[4.55,6.2]]) {
+        const walk=a!==-4.55;
+        B.quad(walk?"lastricato":"strada",verge(x,a),verge(x+2,a),verge(x+2,b),verge(x,b),
+          walk?0xeadfc9:0xe3e1df,1,0.4,(b-a)/5);
+      }
+    }
+  }
   function bridges(B, tr, land, omit = []) {
     // Ponte Nuovo has a fourth, smaller opening over Via Porta Tufilla.
     const { deck, radius, spring, bankRise } = tr.tufilla;
@@ -142,9 +211,33 @@
       at(old, 0, 0, 2.65), at(old, 0, 0, -2.65), 0x68676a);
     const maggiore = { x: 300, z: -18, y: 141, dx: -0.052, dz: -0.999 };
     const ownMaggiore = !omit.includes("maggiore");
+    if (!ownMaggiore) maggioreDetails(B,land);
     if (ownMaggiore)
       bridge(B, maggiore, 0, 96, 14, 0.3,
         [[16, 12, -14], [48, 14, -16], [80, 12, -14]]);
+
+    // Ponte Maggiore has a flared west abutment. Close the space from
+    // the curved racing shoulder to the straight edge of the bridge deck.
+    const strip = t => {
+      const p=tr.at(t), a=at(p,p.w+0.99,-0.09);
+      const u=(t-282)/22;
+      const b=ownMaggiore ? at(maggiore,0,0.65,-7+14*u) :
+        [305+u,141.26-0.11*u,-8.99-13.6*u];
+      return [a,b];
+    };
+    for (let s=282;s<304;s++) {
+      const [a,b]=strip(s), [c,d]=strip(s+1);
+      B.quad("strada",a,c,d,b,0xe3e1df,1,0.25,2.4);
+      if (s===282 || s===303) {
+        const [u,v]=s===282 ? [a,b]:[c,d];
+        const foot = ([x,y,z]) => [x,y-14,z];
+        B.quad("stone",foot(u),foot(v),v,u,stone,0.84,2,2.8);
+        const corner = s===282 ? [292.15,141.09,-2.4] : [295.5,139.95,-34];
+        B.push("lastricato",[u,corner,v],stone,1,[0,0,1.3,1,2.5,0],[0,1,2]);
+        B.quad("stone",foot(u),foot(corner),corner,u,stone,0.84,2,2.8);
+        B.quad("stone",foot(v),foot(corner),corner,v,stone,0.84,2,2.8);
+      }
+    }
 
     // Tie the far abutments into the streets on the opposite banks.
     for (const [p, end, width, height, distance] of [
@@ -280,5 +373,5 @@
     }
   }
   const romanWall = way => way[0][0] < -1195 && way[0][0] > -1198;
-  AP.landmarks = { gate, campanile, bridges, inTheatre, theatreWall, romana, romanSite, inRomanSite, romanWall };
+  AP.landmarks = { arch, bridge, gate, campanile, streetLights, bridges, inTheatre, theatreWall, romana, romanSite, inRomanSite, romanWall };
 })();
