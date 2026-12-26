@@ -56,12 +56,18 @@
     }
     nearby.sort((a, b) => a.d - b.d);
     const lead = nearby.find(({ other, d }) => d > 0 && Math.abs(other.lat - r.lat) < 2.45);
+    // Cover one inside line before turn-in. Never move across a car
+    // already alongside. A committed pass takes priority over defence.
+    const threat=nearby.find(({d,other})=>d < -7.5 && d > -17 && other.v>r.v+0.6);
+    r.defending=!!(threat && approach && r.attack>0.49 && !r.commit &&
+      !nearby.some(({d})=>Math.abs(d)<7.5));
+    if (r.defending) lane=Math.sign(tr.at(r.s+sight).k)*bound*0.54;
     r.commit = Math.max(0, r.commit - dt);
     if (t < 1.6) lane = r.lat;
     if (
       lead &&
       t > 1 &&
-      lead.d < Math.max(14, 1.05 * r.v) &&
+      lead.d < Math.max(14, (0.78+0.5*r.attack) * r.v) &&
       (!approach || lead.other.v < 4) &&
       (r.v > lead.other.v + 0.5 || target > lead.other.v + 1) &&
       !r.commit
@@ -75,7 +81,7 @@
       );
       if (choice !== undefined) {
         r.lane = choice;
-        r.commit = 1.35;
+        r.commit = 1.03+0.61*r.attack;
       }
     }
     r.passing = r.commit > 0;
@@ -110,9 +116,12 @@
     const approachExit = mod(r.s,tr.L);
     if (approachExit > 193 && approachExit < tr.exit+5) right = Math.min(right,0.42);
     lane = clamp(left <= right ? clamp(lane, left, right) : r.lat, -bound, bound);
-    const rate = clamp((lane - r.lat) * 3.15, -4.6, 4.6) * Math.min(1, Math.max(escape ? 2.5 : 0, r.v) / 6);
+    const agility=4.6*Math.sqrt(session.grip(r)*(1-0.28*water));
+    const rate=clamp((lane-r.lat)*3.15+r.yawRate*2,-agility,agility)*
+      Math.min(1,Math.max(escape ? 2.5 : 0,r.v)/6);
+    r.yawRate*=Math.exp(-dt*5);
     const engine = (11.2 - 0.064 * r.v - 0.00075 * session.drag(r) * r.v * r.v) * session.grip(r) * r.power * (1 - 0.25 * water) - q.grade * 9;
-    const dv = clamp(target - r.v, -dt * (24 - 7 * water), dt * Math.max(0, engine));
+    const dv = clamp(target - r.v, -dt * (24 - 7 * water)*session.grip(r), dt * Math.max(0, engine));
     r.stepping = dt * rate;
     r.nextV = t < r.reaction ? 0 : clamp(r.v + dv, 0, 86);
     r.brakes = dv < -0.03;
@@ -131,8 +140,10 @@
     // Plan against the same snapshot, then integrate and resolve contacts.
     for (const r of running) plan(r, session, dt, session.solid(r) ? cars : []);
     for (const r of active) {
+      const v0=r.v;
       if (r.pit >= 0) {
         session.drivePit(r, dt);
+        session.suspend(r,session.sampleFor(r),v0,dt,0);
         continue;
       }
       const prev = r.s;
@@ -141,7 +152,8 @@
       r.travel += dt * r.v;
       const edge = tr.at(r.s).w - 1.16;
       r.lat = clamp(r.lat + r.stepping, -edge, edge);
-      if (session.wear && session.tyreAge(r) >= 4.9) session.enterPit(r, prev);
+      session.suspend(r,tr.at(r.s),v0,dt,tr.at(r.s).k*r.v);
+      if (prev<tr.entry+r.completed*tr.L && r.s>=tr.entry+r.completed*tr.L && session.needsStop(r)) session.enterPit(r,prev);
       session.checkMerge(r);
     }
     // When three cars squeeze into a two-car gap, moving the middle car
@@ -161,6 +173,7 @@
             const sign = Math.sign(front.lat - back.lat);
             // Each car takes the flank of the other along the length that they share.
             const closing = sign * (drift(back) - drift(front)), shared = 2.675 - Math.abs(d) / 2;
+            if (!pass) session.impulse(back,front,closing,sign,-sign*Math.abs(d)/2);
             session.contact(back, [sign, 0.3, -Math.abs(d) / 2], [-sign, 0, 0], closing, shared);
             session.contact(front, [-sign, 0.3, Math.abs(d) / 2], [sign, 0, 0], closing, shared);
             const edge = tr.at(front.s).w - 1.16;
@@ -174,8 +187,7 @@
           const across = front.lat - back.lat, width = 1.04 - Math.abs(across) / 2;
           session.contact(back, [across / 2, 0.3, -2.65], [0, 0, 1], back.v - front.v, width);
           session.contact(front, [-across / 2, 0.3, 2.4], [0, 0, -1], back.v - front.v, width);
-          if (back === p && back.v - front.v > 4) session.impact(0.85);
-          back.v = Math.min(back.v, front.v * 0.985);
+          session.impulse(back,front,back.v-front.v,0,across/2);
         }
       if (!changed) break;
     }

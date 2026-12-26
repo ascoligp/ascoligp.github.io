@@ -109,6 +109,7 @@
     body.name = "CT27 • " + name + " " + number;
     const C = new T.Color(paint);
     const accent = new T.Color(second);
+    const stripe = new T.MeshBasicMaterial({side:T.DoubleSide,color:0xff4049});
     const batches = new Map(),
       tmp = new T.Color(),
       skins = [],
@@ -116,7 +117,7 @@
     const hd = !lite,
       steps = lite ? 10 : 20;
     function put(geo, col, group = body, mat = bodyMat) {
-      if (lite && mat !== light) mat = basicMat;
+      if (lite && mat !== light && mat !== stripe) mat = basicMat;
       let key = group.id + "/" + mat.id,
         b = batches.get(key);
       if (!b) {
@@ -443,7 +444,7 @@
         0x11151c,
       );
       const f = side * (h + 0.011);
-      function ring(r, t, c, d = 0) {
+      function ring(r, t, c, d = 0, mat = bodyMat) {
         let a = f + side * d;
         lathe(
           [
@@ -451,14 +452,14 @@
             [a, r + t],
           ],
           c,
-          bodyMat,
+          mat,
           spin,
           hd ? 28 : 12,
         );
       }
-      ring(0.296, 0.011, 0xffcb25);
+      ring(0.296, 0.014, 0xffffff,0,stripe);
       if (hd) {
-        ring(0.309, 0.002, 0xf5b818);
+        ring(0.316, 0.002, 0xffffff,0,stripe);
         ring(0.252, 0.002, 0x575355);
         ring(0.226, 0.006, 0x53545b);
         ring(0.211, 0.003, 0x939296);
@@ -518,7 +519,7 @@
               Math.sin(a + 0.051 * j) * r,
             ]),
           );
-          skin(rows, 0xe4b02c, false, spin);
+          skin(rows, 0xffffff, false, spin, stripe);
         }
       }
     }
@@ -772,6 +773,11 @@
     // `shell` is the body of the car in the simulation, or nothing for an intact car. Work is done only
     // when the shell moved: a sleeping shell keeps its last shape and a repair restores the first one.
     body.userData.deform = (shell) => {
+      // Remove last frame's hub motion before binding or repairing a shell.
+      for (const axle of axles) {
+        axle.position.y-=axle.userData.travel || 0;
+        axle.userData.travel=0;
+      }
       if (!shell) {
         if (shown) restore();
         return;
@@ -862,10 +868,21 @@
         axle.rotation.z = Math.atan2(y, Math.hypot(x, z));
       }
     };
-    body.userData.drive = (steer, wheelRadians, braking, opening = 0) => {
+    body.userData.drive = (steer, wheelRadians, braking, opening = 0, car) => {
+      if (car?.suspension) {
+        stripe.color.set(AP.tyres[car.compound].color);
+        for (let i=0;i<4;i++) {
+          const axle=axles[i];
+          axle.position.y+=car.suspension[i]-(axle.userData.travel||0);
+          axle.userData.travel=car.suspension[i];
+        }
+      }
       flap.rotation.x = -0.655 - 0.86 * AP.smooth(opening);
       for (const m of steering) m.rotation.y = steer + m.userData.toe;
-      for (const m of rolls) m.rotation.x = -wheelRadians;
+      for (let i=0;i<rolls.length;i++) {
+        const extra=i%2 ? car?.rearSlip : -car?.frontSlip;
+        rolls[i].rotation.x=-wheelRadians-(extra||0)/0.36;
+      }
       if (braking) light.color.setRGB(3.2, 0.075, 0.026);
       else light.color.setRGB(0.37, 0.001, 0.0006);
     };

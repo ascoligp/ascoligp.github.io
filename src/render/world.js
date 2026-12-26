@@ -157,10 +157,10 @@
     }
     const offset = (p, d, h, f) => new V(...at(p, d, h, f));
     function align(car, p, r, lean = 0, steer = 0) {
-      car.position.set(...at(p, r.lat, 0.075));
-      car.rotation.set(Math.atan(p.grade), Math.atan2(-p.dx, -p.dz) - lean, -steer * 0.018, "YXZ");
+      car.position.set(...at(p, r.lat, 0.075+(r.heave||0)));
+      car.rotation.set(Math.atan(p.grade)+(r.pitch||0), Math.atan2(-p.dx, -p.dz) - lean, r.roll||0, "YXZ");
       car.userData.deform(r.body);
-      car.userData.drive(-steer * 0.3, r.travel / 0.36, r.brakes || false, r.flap);
+      car.userData.drive(-steer * 0.3, r.travel / 0.36, r.brakes || false, r.flap, r);
     }
     const chunks = scene.children.filter((m) => m.userData.chunk);
     function render(view, cfg) {
@@ -260,8 +260,8 @@
         target.y += 9 * p.grade;
         target.lerp(offset(forward, r.lat * 0.6, 1.02, 0), d === 1 ? 0.26 : 0.48);
         if (d === 1) {
-          camera.position.copy(offset(p, r.lat, 1.34, 0.37));
-          target.y += 0.21;
+          camera.position.copy(offset(p, r.lat, 1.34+r.heave, 0.37));
+          target.y += 0.21+r.heave+7*r.pitch;
         } else {
           // Limit the look into a hairpin so the rear wheels stay clear of
           // the side panels. Leave room below them for the touch controls.
@@ -278,7 +278,7 @@
           camera.position.x += Math.cos(s.t * 113) * s.hit * 0.055;
         }
         camera.lookAt(target);
-        camera.rotateZ(-0.017 * r.steer);
+        camera.rotateZ(0.52*r.roll-0.007*r.steer);
         camera.fov =
           (d === 1 ? 73 : d === 2 ? 59 : 57) + r.v * 0.115 + clamp((1.28 - camera.aspect) * 24, 0, 27);
         camera.near = 0.1;
