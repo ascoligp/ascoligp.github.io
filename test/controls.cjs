@@ -75,12 +75,19 @@ for (const [, name] of html.matchAll(/<script src="(src\/[^"]+)"/g)) file(name);
 const act = (act, kv = {}) => events.click({ target: { closest: () => ({ dataset: { act, ...kv } }) } });
 let m = performance.now();
 async function ready() {
-  for (let i = 0; !f && i < 200; i++) await new Promise((r) => setTimeout(r, 10));
-  assert(f, "animation did not start");
+  for (let i = 0; !f && !els.modal.open && i < 200; i++) await new Promise((r) => setTimeout(r, 10));
   if (els.modal.open) {
     assert.equal(els.inside.innerHTML.match(/data-act="tyre"/g)?.length,3);
+    assert.equal(f,null);
+    assert.equal(els.count.textContent,"");
+    const start=els.timer.textContent;
+    m+=8000;
     await act("tyre",{val:els.inside.innerHTML.includes("bagnata") ? 2 : 0});
+    frames(1);
+    assert.equal(String(els.count.textContent),"3");
+    assert.equal(els.timer.textContent,start);
   }
+  assert(f, "animation did not start");
 }
 const frames = (n) => {
   for (let i = 0; i < n; i++) {
