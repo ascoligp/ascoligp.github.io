@@ -152,13 +152,16 @@
   }
   function selectTyre(id) {
     if (!picking || !run.chooseTyre(id)) return;
-    if (picking==="grid") {
-      tick=performance.now();
-      actStart=tick;
-    }
-    picking=null;
+    const starting = picking === "grid";
+    picking = null;
     modal.close();
     release();
+    if (starting) {
+      count = 3.25;
+      state = "drive";
+      tick = actStart = performance.now();
+      frameId = requestAnimationFrame(frame);
+    }
   }
   function setup() {
     const d = AP.grid[cfg.car] || AP.grid[0];
@@ -518,15 +521,17 @@
       } else {
         run = new AP.Session(tr, cfg, order);
         if (!cfg.mode) run.replay = get(ghostKey(), null);
-        count = 3.25;
+        // No session frames or start lights until the grid choice is made.
+        state = "grid";
+        count = 0;
         flashEnd = 0;
         tools();
         hud();
         world.render({ run, count }, cfg);
       }
       $("loading").hidden = true;
-      state = isTour ? "tour" : "drive";
-      if (!isTour) tyrePicker("grid");
+      if (!isTour) return tyrePicker("grid");
+      state = "tour";
       tick = performance.now();
       actStart = tick;
       frameId = requestAnimationFrame(frame);
@@ -1095,8 +1100,8 @@
       " KM   /   " +
       Math.round(s.y) +
       " M";
-    $("count").textContent = count > 0 ? Math.min(3, Math.ceil(count)) : count > -0.77 ? txt("VIA!", "GO!") : "";
-    $("hint").textContent =
+    $("count").textContent = state === "grid" ? "" : count > 0 ? Math.min(3, Math.ceil(count)) : count > -0.77 ? txt("VIA!", "GO!") : "";
+    $("hint").textContent = state === "grid" ? "" :
       performance.now() < flashEnd
         ? flash
         : count > 0 || (p.s < 3 && run.t < 6)
@@ -1209,7 +1214,7 @@
       world.render(tour, cfg);
     } else {
       const prev = count;
-      if (picking !== "grid") count -= dt;
+      count -= dt;
       if (Math.ceil(prev) !== Math.ceil(count) && count > -1 && prev < 3.1) tone(count <= 0 ? 970 : 495);
       if (count <= 0) {
         let rem = Math.min(dt, -count);
