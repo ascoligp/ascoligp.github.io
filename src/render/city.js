@@ -99,6 +99,40 @@
         H[index] = Math.min(H[index], p.y + p.grade * along - 0.75);
       }
     }
+    // Resample only the corridor below the upper street. Keep its change
+    // of grade out of the triangles carrying the racing surface.
+    function refine(axis, low, high) {
+      return axis.flatMap((x, i) => x >= low && x <= high && i + 1 < axis.length
+        ? [x, lerp(x, axis[i + 1], 0.5)] : [x]);
+    }
+    const east = refine(X, -240, 328), south = refine(Z, -392, -64);
+    const heights = [];
+    for (const z of south) for (const x of east) {
+      let y = high(x, z);
+      if (x >= -240 && x <= 328 && z >= -390 && z <= -64) {
+        const { p, d } = nearest(x, z);
+        if (p && p.s > 492 && p.s < 1120) {
+          const right = (z - p.z) * p.dx > (x - p.x) * p.dz;
+          const r = Math.max(0, d - p.w);
+          const taper = AP.smooth((p.s - 492) / 30) * AP.smooth((1120 - p.s) / 35);
+          if (right) {
+            // Shallow verge beside the road, then roll down to the river.
+            const blend = AP.smooth((22 - r) / 13);
+            y = lerp(y, p.y - 0.18 - r * 0.075, taper * blend);
+          } else {
+            const rise = AP.smooth((r - 5.7) / 8.5);
+            const bank = lerp(p.y - 0.4, tr.tufilla.deck, rise);
+            y = lerp(y, bank, taper * AP.smooth((31 - r) / 10));
+          }
+        }
+      }
+      heights.push(y);
+    }
+    X = east;
+    Z = south;
+    H = heights;
+    n = X.length;
+    k = Z.length;
     const terrainTex = tex(
       3072,
       3072,
@@ -190,6 +224,7 @@
         // Exclude the flat road polygons now carried on the three bridge decks.
         const x = (pts[0][0] + pts[1][0] + pts[2][0]) / 3;
         const z = (pts[0][2] + pts[1][2] + pts[2][2]) / 3;
+        if (x > -1208 && x < -1130 && z > -112 && z < -80) continue;
         // Triangles draped over neighbouring hairpins bridge the height
         // difference. Replace these with verges following each road edge.
         if (x > -300 && x < 320 && z < -30 && z > -380) {
@@ -241,9 +276,67 @@
       rim(0.19, 2.36, 0.1, 3.2, 0x677a6c);
     }
   }
+  function hipRoof(B, poly, top, tint, land) {
+    const shape = poly.map(p => new T.Vector2(...p));
+    const winding = T.ShapeUtils.isClockWise(shape) ? -1 : 1;
+    const edges = poly.map(([x, z], i) => {
+      const [u, v] = poly[(i + 1) % poly.length];
+      const dx = u - x, dz = v - z, len = Math.hypot(dx, dz) || 1;
+      return ([a, b], segment = false) => {
+        if (!segment) return winding * ((b - z) * dx - (a - x) * dz) / len;
+        const t = clamp(((a - x) * dx + (b - z) * dz) / (len * len), 0, 1);
+        return Math.hypot(a - x - t * dx, b - z - t * dz);
+      };
+    });
+    const face = (points, height) => {
+      if (points.length < 3) return;
+      const vertices = points.map(p => [p[0], top + height(p), p[1]]);
+      if (land) for (const vertex of vertices) AP.model.fit(vertex, land);
+      const [a, b, c] = vertices;
+      const normal = THREE.Triangle.getNormal(new T.Vector3(...a), new T.Vector3(...b),
+        new T.Vector3(...c), new T.Vector3());
+      const light = 0.88 + Math.sign(normal.y) * (normal.x * 0.42 + normal.z * 0.2);
+      const indices = [];
+      for (let i = 2; i < points.length; i++) indices.push(0, i - 1, i);
+      B.push("tile", vertices, tint, light, points.flatMap(([x, z]) => [x / 4, z / 4]), indices);
+    };
+    // On convex footprints intersect the roof planes along their bisectors.
+    // A long block gets a continuous ridge, a square gets a single peak.
+    if (edges.every(edge => poly.every(p => edge(p) >= -0.001))) {
+      const pitch = Math.min(0.31, 4.8 / Math.sqrt(Math.abs(T.ShapeUtils.area(shape)) || 1));
+      for (const edge of edges) {
+        let panel = poly;
+        for (const other of edges) {
+          if (other === edge) continue;
+          const clipped = [];
+          for (let i = 0; i < panel.length; i++) {
+            const a = panel[i], b = panel[(i + 1) % panel.length];
+            const u = edge(a) - other(a), v = edge(b) - other(b);
+            if (u <= 0) clipped.push(a);
+            if (u * v < 0) clipped.push(a.map((x, j) => lerp(x, b[j], u / (u - v))));
+          }
+          panel = clipped;
+        }
+        face(panel, p => pitch * edge(p));
+      }
+    } else {
+      // Join shared diagonal midpoints inside irregular courtyards. The
+      // height field vanishes along every outside edge, including recesses.
+      const rise = p => Math.min(2.4, ...edges.map(e => 0.31 * e(p, true)));
+      for (const tri of T.ShapeUtils.triangulateShape(shape, [])) {
+        const pts = tri.map(i => poly[i]);
+        const center = [0, 1].map(i => (pts[0][i] + pts[1][i] + pts[2][i]) / 3);
+        for (let i = 0; i < 3; i++) {
+          const a = pts[i], b = pts[(i + 1) % 3], m = a.map((v, j) => (v + b[j]) / 2);
+          face([a, m, center], rise);
+          face([m, b, center], rise);
+        }
+      }
+    }
+  }
   // model: the city of geo/city.bin, when it was loaded. Its buildings stand in place of
   // the extruded outlines, and its landmarks in place of the ones it lists under omit.
-  function city(B, land, osm, tr, model) {
+  function city(B, land, osm, tr, model, flat = new Map()) {
     const modelled = new Set(model ? model.buildings : []);
     const { high, nearest } = land,
       { quad, box, push } = B;
@@ -265,7 +358,11 @@
         AP.landmarks.theatreWall(B, land, poly);
         continue;
       }
-      if (poly.length < 3 || name === "Porta Tufilla" || modelled.has(index)) continue;
+      if (poly.length < 3 || name === "Porta Tufilla" || AP.landmarks.romanSite(poly)) continue;
+      if (modelled.has(index)) {
+        if (flat.has(index)) hipRoof(B, poly, flat.get(index), 0xeec9b1, land);
+        continue;
+      }
       const x = poly.reduce((s, p) => s + p[0], 0) / poly.length,
         z = poly.reduce((s, p) => s + p[1], 0) / poly.length,
         y = high(x, z),
@@ -302,18 +399,7 @@
         points.push([u, v]);
       }
       let shape = points.map((q) => new T.Vector2(q[0], q[1]));
-      let tri = T.ShapeUtils.triangulateShape(shape, []).flat();
-      if (tri.length) {
-        const roofColor = pick([0xffe6da, 0xe5b696, 0xeec9b1, 0xe5d2c8, 0xffd0ac, 0xe2ba9e]);
-        push(
-          "tile",
-          points.map(([u, v]) => [u, top, v]),
-          roofColor,
-          0.88,
-          points.flatMap((t) => t.map((u) => u / 4)),
-          tri,
-        );
-      }
+      hipRoof(B, points, top, pick([0xffe6da, 0xe5b696, 0xeec9b1, 0xe5d2c8, 0xffd0ac, 0xe2ba9e]));
       for (let j = 0; j < points.length; j++) {
         const [u, v] = points[j],
           [a, b] = points[(j + 1) % points.length],
@@ -354,6 +440,7 @@
     }
     for (let [h, way] of osm.walls)
       for (let i = 1; i < way.length; i++) {
+        if (AP.landmarks.romanWall(way)) break;
         const [x, z] = way[i - 1],
           [u, v] = way[i];
         if (nearest((x + u) / 2, (z + v) / 2).d < 9 || nearest(x, z).d < 9 || nearest(u, v).d < 9) continue;
@@ -372,6 +459,7 @@
         );
       }
     AP.landmarks.gate(B, tr);
+    AP.landmarks.romana(B, land, tr, osm);
     AP.landmarks.bridges(B, tr, land, model ? model.omit : []);
     const sand = 0xe6d6b7;
     // Monument in the Giardini
@@ -387,5 +475,5 @@
     box(adj(stat, 0, 6.3), 0.51, 0.64, 0.5, 0x344c3c);
   }
 
-  AP.city = { landBuilder, neighbourhood, city, landscape: AP.trees.landscape };
+  AP.city = { landBuilder, neighbourhood, city, hipRoof, landscape: AP.trees.landscape };
 })(globalThis);

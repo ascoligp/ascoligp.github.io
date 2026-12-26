@@ -1,12 +1,12 @@
 // Two cars per sestiere. A car keeps its identity when qualifying changes its grid slot.
 (function ({ mod, clamp }) {
   const teams = [
-    ["Porta Tufilla", "#e32232", "#101116", 27],
+    ["Porta Tufilla", "#101116", "#e32232", 27],
     ["Borgo Solestà", "#ffcb16", "#134cba", 11],
-    ["Porta Maggiore", "#101116", "#16b85e", 31],
+    ["Porta Maggiore", "#15a14d", "#101116", 31],
     ["Piazzarola", "#f7f5ea", "#d81930", 41],
     ["Porta Romana", "#154cbd", "#eb1c30", 51],
-    ["Sant’Emidio", "#15a14d", "#d91930", 61],
+    ["Sant’Emidio", "#e32232", "#15a14d", 61],
   ].map(([name, color, accent, n]) => ({ name, color, accent, numbers: [n, n + 1] }));
   const grid = teams.flatMap((team, t) => team.numbers.map((number, seat) => {
     const id = t * 2 + seat;
@@ -39,7 +39,7 @@
     });
   }
   function plan(r, session, dt, cars) {
-    const { tr, t, speedLimit, wet } = session;
+    const { tr, t, speedLimit, water } = session;
     const q = tr.at(r.s),
       bound = q.w - 1.2;
     let lane = session.line[q.i],
@@ -101,15 +101,15 @@
       }
       if (d <= 0 || Math.abs(lateral) > (escape ? 2.16 : 2.25)) continue;
       // Brake to the leader's speed within the available distance.
-      const margin = 6.1 + r.v * (wet ? 0.14 : 0.08);
-      const safe = Math.sqrt(other.v ** 2 + 2 * (wet ? 11 : 16) * Math.max(0, d - margin));
+      const margin = 6.1 + r.v * (0.08 + 0.06 * water);
+      const safe = Math.sqrt(other.v ** 2 + 2 * (16 - 5 * water) * Math.max(0, d - margin));
       target = Math.min(target, safe, d < margin ? Math.max(0, other.v + (d - margin) * 1.6) : Infinity);
       if (d > 10 && d < 32 && !approach) target = Math.min(safe, target * 1.012);
     }
     lane = clamp(left <= right ? clamp(lane, left, right) : r.lat, -bound, bound);
     const rate = clamp((lane - r.lat) * 3.15, -4.6, 4.6) * Math.min(1, Math.max(escape ? 2.5 : 0, r.v) / 6);
-    const engine = (11.2 - 0.064 * r.v - 0.00075 * session.drag(r) * r.v * r.v) * session.grip(r) * r.power * (wet ? 0.75 : 1) - q.grade * 9;
-    const dv = clamp(target - r.v, -dt * (wet ? 17 : 24), dt * Math.max(0, engine));
+    const engine = (11.2 - 0.064 * r.v - 0.00075 * session.drag(r) * r.v * r.v) * session.grip(r) * r.power * (1 - 0.25 * water) - q.grade * 9;
+    const dv = clamp(target - r.v, -dt * (24 - 7 * water), dt * Math.max(0, engine));
     r.stepping = dt * rate;
     r.nextV = t < r.reaction ? 0 : clamp(r.v + dv, 0, 86);
     r.brakes = dv < -0.03;

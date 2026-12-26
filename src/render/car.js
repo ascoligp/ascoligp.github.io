@@ -202,13 +202,13 @@
         col,
       );
     }
-    function decal(width, height, x, y, z, rx, map, cutout = false) {
+    function decal(width, height, x, y, z, rx, map, cutout = false, parent = body) {
       const m = new T.Mesh(
         new T.PlaneGeometry(width, height).rotateX(rx).translate(x, y, z),
         new T.MeshBasicMaterial({ map, alphaTest: cutout ? 0.45 : 0 }),
       );
-      body.add(m);
-      skins.push(m);
+      parent.add(m);
+      if (parent === body) skins.push(m);
     }
     const light = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, color: 0x740400 });
     const shadow = new T.Mesh(
@@ -672,9 +672,14 @@
       carbon,
       true,
     );
-    box(0, 0.937, 2.315, 1.17, 0.239, 0.04, carbon, -0.655);
-    box(0, 1.04, 2.253, 1.175, 0.027, 0.047, C, -0.26);
-    decal(1.151, 0.225, 0, 0.952, 2.335, -0.655, wingArt(name, paint, second));
+    const flap = new T.Group();
+    flap.name = "DRS";
+    flap.position.set(0, 1.04, 2.25);
+    flap.rotation.x = -0.655;
+    body.add(flap);
+    box(0, -0.12, 0, 1.17, 0.239, 0.04, carbon, 0, 0, 0, flap);
+    box(0, 0, 0, 1.175, 0.027, 0.047, C, 0, 0, 0, flap);
+    decal(1.151, 0.225, 0, -0.125, 0.021, 0, wingArt(name, paint, second), false, flap);
     box(0, 0.454, 2.235, 1.034, 0.046, 0.386, carbon, -0.277);
     box(0, 0.33, 2.226, 1.08, 0.034, 0.278, carbon, -0.164);
     box(0, 0.243, 2.117, 0.23, 0.227, 0.294, ebony);
@@ -857,7 +862,8 @@
         axle.rotation.z = Math.atan2(y, Math.hypot(x, z));
       }
     };
-    body.userData.drive = (steer, wheelRadians, braking) => {
+    body.userData.drive = (steer, wheelRadians, braking, opening = 0) => {
+      flap.rotation.x = -0.655 - 0.86 * AP.smooth(opening);
       for (const m of steering) m.rotation.y = steer + m.userData.toe;
       for (const m of rolls) m.rotation.x = -wheelRadians;
       if (braking) light.color.setRGB(3.2, 0.075, 0.026);

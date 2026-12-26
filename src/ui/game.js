@@ -28,12 +28,12 @@
       } catch {}
     };
   const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0 }, get("game", {})),
-    records = get("times-piazza", []);
+    records = get("times-cecco", []);
   cfg.laps = AP.raceLaps(cfg.laps);
   const tiltable = !!window.DeviceOrientationEvent && matchMedia("(pointer:coarse)").matches,
     sensor = AP.tilt(),
     fps = new URLSearchParams(window.location?.search).has("fps") && { n: 0, ms: 0 };
-  const ghostKey = () => "ghost-piazza-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
+  const ghostKey = () => "ghost-cecco-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
   let language = get("language", "it") === "en" ? "en" : "it";
   const txt = (it, en) => language === "en" ? en : it;
   const km = (metres) => (metres / 1000).toFixed(2).replace(".", txt(",", "."));
@@ -66,6 +66,7 @@
         ["sun", txt("Sereno", "Clear"), txt("Cielo limpido e asfalto asciutto.", "Clear skies and dry asphalt.")],
         ["sunset", txt("Tramonto", "Sunset"), txt("Luce radente sulle facciate in travertino.", "Low sunlight on the travertine façades.")],
         ["rain", txt("Pioggia", "Rain"), txt("Meno aderenza, spazi di frenata più lunghi.", "Less grip and longer braking distances.")],
+        ...(cfg.mode ? [["rain", txt("Variabile", "Variable"), txt("Meteo casuale in gara. La pista si bagna e si asciuga gradualmente. Qualifiche asciutte.", "Random race weather. The track gets wet and dries gradually. Dry qualifying.")]] : []),
       ],
     ],
     [
@@ -283,7 +284,7 @@
   function info() {
     show(
       txt("Il circuito", "The circuit"),
-      '<p>Corso Vittorio Emanuele, Porta Tufilla, Lungotronto, centro storico, Porta Romana, Via Dino Angelini, Piazza Roma, Via XX Settembre e Piazza Arringo. ' + txt("Si torna su Corso Vittorio Emanuele per chiudere il giro di 3,49 km. L’ingresso ai box passa da Via Dante Alighieri e prosegue su Viale De Gasperi.", "The 3.49 km lap ends back on Corso Vittorio Emanuele. The pit lane runs from Via Dante Alighieri to Viale De Gasperi.") + '</p><p>' + txt("Pista immaginaria adattata alle corse. Raggi di curva, larghezze e pendenze sono stati regolarizzati. Le altezze mancanti e le facciate sono ricostruite. Il modello digitale del terreno ha una risoluzione di circa 30 m.", "This fictional circuit has been adapted for racing. Corner radii, widths and slopes have been adjusted. Façades and missing heights are estimates. The terrain model has a resolution of about 30 m.") + '</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL 1.0</a><br><a href="geo/osm.json" download>' + txt("Geometrie urbane", "City geometry") + '</a> · <a href="geo/track.json" download>' + txt("Tracciato adattato", "Adapted track") + '</a></p><p>Contains modified Copernicus Sentinel data 2025.<br>Produced using Copernicus data and information funded by the European Union – EU-DEM layers.</p><p><a href="geo/credits.txt" target="_blank">' + txt("Fonti e rilievi", "Sources and elevation") + '</a> · <a href="vendor/three.LICENSE.txt" target="_blank">Three.js</a> · <a href="assets/fonts/OFL.txt" target="_blank">Barlow</a></p><p>' + txt("Monumenti da modelli 3D Warehouse di Giorgio S., Marco Scoccia e guido C., ridotti e adattati. Facciate lungo il percorso ricostruite da un rilievo a vista delle vie.", "Landmarks from 3D Warehouse models by Giorgio S., Marco Scoccia and guido C., reduced and adapted. Façades along the lap rebuilt from a visual survey of the streets.") + ' <a href="geo/credits.txt" target="_blank">' + txt("Elenco dei modelli", "List of models") + '</a></p><p>' + txt("Foto di riferimento per la copertina", "Cover reference photo") +
+      '<p>Corso Vittorio Emanuele, Porta Tufilla, Lungotronto, centro storico, Porta Romana, Via Dino Angelini, Piazza Roma, Via XX Settembre e Piazza Arringo. ' + txt("Si torna su Corso Vittorio Emanuele per chiudere il giro di 3,53 km. L’ingresso ai box passa da Via Dante Alighieri e prosegue su Viale De Gasperi.", "The 3.53 km lap ends back on Corso Vittorio Emanuele. The pit lane runs from Via Dante Alighieri to Viale De Gasperi.") + '</p><p>' + txt("Pista immaginaria adattata alle corse. Raggi di curva, larghezze e pendenze sono stati regolarizzati. Le altezze mancanti e le facciate sono ricostruite. Il modello digitale del terreno ha una risoluzione di circa 30 m.", "This fictional circuit has been adapted for racing. Corner radii, widths and slopes have been adjusted. Façades and missing heights are estimates. The terrain model has a resolution of about 30 m.") + '</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL 1.0</a><br><a href="geo/osm.json" download>' + txt("Geometrie urbane", "City geometry") + '</a> · <a href="geo/track.json" download>' + txt("Tracciato adattato", "Adapted track") + '</a></p><p>Contains modified Copernicus Sentinel data 2025.<br>Produced using Copernicus data and information funded by the European Union – EU-DEM layers.</p><p><a href="geo/credits.txt" target="_blank">' + txt("Fonti e rilievi", "Sources and elevation") + '</a> · <a href="vendor/three.LICENSE.txt" target="_blank">Three.js</a> · <a href="assets/fonts/OFL.txt" target="_blank">Barlow</a></p><p>' + txt("Monumenti da modelli 3D Warehouse di Giorgio S., Marco Scoccia e guido C., ridotti e adattati. Facciate lungo il percorso ricostruite da un rilievo a vista delle vie.", "Landmarks from 3D Warehouse models by Giorgio S., Marco Scoccia and guido C., reduced and adapted. Façades along the lap rebuilt from a visual survey of the streets.") + ' <a href="geo/credits.txt" target="_blank">' + txt("Elenco dei modelli", "List of models") + '</a></p><p>' + txt("Foto di riferimento per la copertina", "Cover reference photo") +
         ' · <a href="https://commons.wikimedia.org/wiki/File:Ascoli_Piceno_piazza_del_Popolo.PNG" target="_blank" rel="noopener">Ascoli Piceno, Piazza del Popolo</a> © ITASVE · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. ' +
         txt("Copertina rielaborata con IA, distribuita con la stessa licenza.", "AI-assisted cover adaptation released under the same license.") + '</p>',
     );
@@ -300,18 +301,18 @@
     );
   }
   function matches(r) {
-    return r.mode === cfg.mode && r.weather === (cfg.weather === 2 ? 2 : 0) && r.assist === cfg.assist &&
+    return r.mode === cfg.mode && r.weather === (cfg.weather >= 2 ? cfg.weather : 0) && r.assist === cfg.assist &&
       (!cfg.mode || (r.laps === cfg.laps && r.wear === cfg.wear && r.qualifying === cfg.qualifying));
   }
   function personal() { return records.find(matches)?.time; }
   function record(time) {
     const idx = records.findIndex(matches);
     if (idx >= 0 && records[idx].time <= time) return false;
-    const rec = { mode: cfg.mode, weather: cfg.weather === 2 ? 2 : 0, assist: cfg.assist, time,
+    const rec = { mode: cfg.mode, weather: cfg.weather >= 2 ? cfg.weather : 0, assist: cfg.assist, time,
       laps: cfg.laps, wear: cfg.wear, qualifying: cfg.qualifying };
     if (idx < 0) records.push(rec);
     else records[idx] = rec;
-    save("times-piazza", records);
+    save("times-cecco", records);
     return true;
   }
   function recordList() {
@@ -327,7 +328,7 @@
                 (r.mode ? " · " + r.laps + txt(" giri", " laps") +
                   (r.wear ? txt(" · degrado", " · wear") : "") + (r.qualifying ? " · Q" : "") : "") +
                 '<small class="muted">' +
-                (r.weather === 2 ? settings[1][2][2][1] : txt("Asciutto", "Dry")) +
+                (r.weather === 3 ? txt("Variabile", "Variable") : r.weather === 2 ? settings[1][2][2][1] : txt("Asciutto", "Dry")) +
                 " · " +
                 settings[2][2][r.assist][1] +
                 "</small></span><b>" +
@@ -454,7 +455,7 @@
     key = {};
     document.querySelectorAll(".held").forEach((e) => e.classList.remove("held"));
   }
-  const { prepareAudio, quiet, tone, motor } = AP.sound(cfg, () => state === "drive");
+  const { prepareAudio, quiet, tone, motor, radio } = AP.sound(cfg, () => state === "drive");
   async function launch(isTour, order = null) {
     if (state === "boot") return;
     if (modal.open) modal.close();
@@ -599,6 +600,7 @@
       return;
     }
     run.pitRequest = !run.pitRequest;
+    radio(run.pitRequest);
     document.querySelector("[data-act=pit]").setAttribute("aria-pressed", run.pitRequest);
     message(run.pitRequest ? txt("Sosta prenotata", "Pit stop requested") : txt("Sosta annullata", "Pit stop cancelled"));
   }
@@ -614,7 +616,7 @@
     if (tour.pos >= 1065 && tour.pos <= 1100) place = "Ponte Nuovo · Porta Tufilla";
     if (tour.pos >= 1125 && tour.pos <= 1155) place = "Porta Tufilla";
     if (tour.pos >= 1300 && tour.pos <= 1358) place = "Santa Maria Intervineas";
-    if (tour.pos >= 3228 && tour.pos <= 3287)
+    if (tour.pos >= 3268 && tour.pos <= 3327)
       place = txt("Battistero e Duomo", "Baptistery and Cathedral");
     $("landmark").textContent = tour.overview ? "Ascoli Piceno" : place;
     $("distance").textContent = km(tour.pos) + " / " + km(tr.L) + " km";
@@ -705,6 +707,8 @@
         break;
       case "choice":
         cfg[b.dataset.keyname] = Number(b.dataset.val);
+        if (!cfg.mode && cfg.weather === 3) cfg.weather = 0;
+        settings = sessionSettings();
         save("game", cfg);
         tools();
         modal.close();
@@ -828,7 +832,7 @@
     if (e.repeat) return;
     if (e.code === "Escape" || e.code === "KeyP") pause();
     if (e.code === "KeyC") camera();
-    if (e.code === "KeyB") pit();
+    if (e.code === "KeyB" && !e.repeat) pit();
     if (e.code === "KeyE") drs();
     if (e.code === "KeyX") shift(1);
     if (e.code === "KeyZ") shift(-1);
@@ -1081,7 +1085,7 @@
   function wetFx(t) {
     const can = $("weather"),
       c = can.getContext("2d");
-    if (cfg.weather !== 2 || state !== "drive") {
+    if (state !== "drive" || !run?.rain) {
       if (can.width > 2) can.width = 1;
       return;
     }
@@ -1091,9 +1095,10 @@
     }
     c.clearRect(0, 0, can.width, can.height);
     c.lineWidth = 1;
+    c.globalAlpha = Math.min(1, run.rain * 2);
     c.strokeStyle = "#e7f2ff58";
     c.beginPath();
-    for (let i = 0; i < 170; i++) {
+    for (let i = 0; i < 170 * run.rain; i++) {
       let x = mod(i * 719.9 - t * 0.21, can.width),
         y = (i * 67.3 + t * (0.49 + (i % 5) * 0.25)) % can.height;
       c.moveTo(x, y);

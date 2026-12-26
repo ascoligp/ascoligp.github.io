@@ -38,7 +38,11 @@
     for (let [w, t, p] of osm.roads) paint(map, p, "#9b9686", true, w);
     for (let p of osm.plazas) paint(map, p, "#e4d7c2");
     for (let [h, t, p] of osm.buildings)
-      paint(map, p, AP.landmarks.inTheatre(...p[0]) ? "#e5d3b2" : t === "church" ? "#deb689" : "#b17653b0");
+      if (!AP.landmarks.romanSite(p))
+        paint(map, p, AP.landmarks.inTheatre(...p[0]) ? "#e5d3b2" : t === "church" ? "#deb689" : "#b17653b0");
+    for (const [, way] of osm.walls)
+      if (AP.landmarks.romanWall(way)) paint(map, way, "#cebfa3", true, 2.6);
+    paint(map, [[-1187, -99], [-1186, -90]], "#f0e2ca", true, 2.5);
     for (const [a, b, depth] of [
       [[-134, -350], [-118, -429], 5], [[-191, -332], [-187, -436], 13], [[300, -18], [396, -23], 14],
     ]) {
@@ -130,14 +134,20 @@
         box(x - 0.17, -0.413, 0.35, 0.04, "#26262c");
       }
       box(-0.56, -0.27, 1.12, 0.24, "#15141c");
+      c.save();
+      c.translate(0, -0.91);
+      c.scale(1, 1 - 0.78 * AP.smooth(driver.flap || 0));
+      c.translate(0, 0.91);
       box(-0.83, -0.876, 1.66, 0.301, "#11151b");
       box(-0.85, -0.91, 1.7, 0.063, color);
-      for (let i of [-1, 1]) box(i * 0.81 - 0.031, -0.918, 0.065, 0.388, accent);
-      box(-0.085, -0.36, 0.17, 0.13, brake ? "#ff4a38" : "#a50b0b");
+
       c.font = "italic 900 .235px Race, sans-serif";
       c.fillStyle = "white";
       c.textAlign = "center";
       if (!driver.ghost) c.fillText(driver.team.name.toUpperCase(), 0, -0.637, 1.45);
+      c.restore();
+      for (let i of [-1, 1]) box(i * 0.81 - 0.031, -0.918, 0.065, 0.388, accent);
+      box(-0.085, -0.36, 0.17, 0.13, brake ? "#ff4a38" : "#a50b0b");
       c.restore();
     }
     const cityIndex = tr.nodes.map((p, i) => {
@@ -146,7 +156,7 @@
         const x = p.x - p.dz * side * 15,
           z = p.z + p.dx * side * 15;
         const hit = osm.buildings.find(
-          ([h, t, pts]) => Math.abs(pts[0][0] - x) < 16 && Math.abs(pts[0][1] - z) < 16,
+          ([h, t, pts]) => Math.abs(pts[0][0] - x) < 16 && Math.abs(pts[0][1] - z) < 16 && !AP.landmarks.romanSite(pts),
         );
         return hit ? (AP.landmarks.inTheatre(...hit[2][0]) ? 1.3 : hit[0]) : 0;
       });
@@ -171,10 +181,11 @@
         tail = seat ? 0.42 : high ? 11.2 : 7.8,
         F = Math.min(H * 1.03, W * 1.02),
         hor = H * (seat ? 0.47 : 0.444),
-        wet = cfg.weather === 2;
+        wet = r.water > 0.3;
+      const tint = (dry, rain) => "rgb(" + dry.map((v, i) => Math.round(v + (rain[i] - v) * r.clouds)).join(",") + ")";
       const sky = c.createLinearGradient(0, 0, 0, H * 0.54);
-      sky.addColorStop(0, ["#498ed0", "#735b90", "#738497"][cfg.weather]);
-      sky.addColorStop(1, ["#e2eeef", "#ffbd88", "#ccd0d1"][cfg.weather]);
+      sky.addColorStop(0, cfg.weather === 1 ? "#735b90" : tint([73,142,208], [115,132,151]));
+      sky.addColorStop(1, cfg.weather === 1 ? "#ffbd88" : tint([226,238,239], [204,208,209]));
       box(0, 0, W, H, sky);
       for (let i = 0; i < 3; i++) {
         let p = [[0, H * 0.6]];
