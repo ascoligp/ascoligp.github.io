@@ -80,6 +80,32 @@ for (const m of [
 let tr = AP.trackFrom(file("geo/track.json"));
 const crossing = tr.at(tr.tufilla.crossing);
 const land = AP.city.landBuilder(file("geo/land.json"), file("geo/osm.json"), {}, new THREE.Scene(), tr);
+// The narrow bridge's wearing course meets Via Porta Tufilla. The larger
+// crossing beyond it still clears the road through its own arch.
+const lane = tr.at(tr.tufilla.oldBridge);
+let foundDeck = false;
+AP.landmarks.bridges({
+  quad() {}, push() {},
+  box(p, width, height, length, color) {
+    if (color === 0x68676a && width === 82) {
+      assert(Math.abs(p.y + height - lane.y) < 0.001);
+      foundDeck = true;
+    }
+  },
+}, tr, land);
+assert(foundDeck);
+const ruins = file("geo/osm.json").buildings.filter(([, , poly]) =>
+  poly.length === 4 && poly.every(([x, z]) => AP.landmarks.inTheatre(x, z)));
+assert.equal(ruins.length, 18);
+for (const [, , poly] of ruins) {
+  AP.landmarks.theatreWall({
+    quad(material) { assert.equal(material, "stone"); },
+    push(material, top) {
+      assert.equal(material, "stone");
+      for (const [x, y, z] of top) assert(Math.abs(y - land.high(x, z) - 1.3) < 0.001);
+    },
+  }, land, poly);
+}
 const depth = (p) => p.y - land.high(p.x, -390);
 assert(Math.abs(depth(crossing) - depth(tr.at(1010))) < 0.15);
 assert(Math.abs(crossing.y + tr.tufilla.bankRise(crossing) - tr.at(1200).y) < 0.01);
@@ -132,6 +158,7 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
     const bounds = new THREE.Box3();
     for (let i = 0; i < index.count; i += 3) {
       vertices.forEach((v, j) => v.fromBufferAttribute(attributes.position, index.array[i + j]));
+      assert(!vertices.every(v => AP.landmarks.inTheatre(v.x, v.z)), "Old theatre extrusion left in city");
       bounds.setFromPoints(vertices).expandByScalar(9);
       for (const p of nearby) {
         if (!bounds.containsPoint(p)) continue;

@@ -27,6 +27,9 @@ assert(new Set(Array.from({ length: 5 }, grid)).size > 1);
 
 // The gap uses the previous passage at this line, independent of car speeds.
 const clock = race(0), driver = clock.player;
+const { neutral, slower, personal, fastest } = AP.sectorColors;
+const colors = () => AP.sectors.map((_, i) => clock.sectorColor(i));
+assert.deepEqual(colors(), [neutral, neutral, neutral]);
 function pass(p, s, t) {
   p.s = s;
   clock.t = t;
@@ -43,8 +46,21 @@ pass(driver, 2340, 65);
 assert.equal(clock.gapUntil, 0);
 pass(driver, tr.L, 96);
 assert.deepEqual(driver.splits, [33, 32, 31]);
+assert.deepEqual(colors(), [neutral, fastest, fastest]);
 pass(driver, tr.L + 1200, 128);
 assert.deepEqual(driver.splits, [32]);
+assert.deepEqual(colors(), [personal, neutral, neutral]);
+pass(driver, tr.L + 2340, 161);
+pass(driver, tr.L * 2, 191);
+assert.deepEqual(colors(), [personal, slower, fastest]);
+// A later passage takes the outright best. The player's improvement stays green.
+pass(clock.rivals[1], 2340, 165);
+pass(clock.rivals[1], tr.L, 193);
+assert.deepEqual(colors(), [personal, slower, personal]);
+clock.invalid = true;
+pass(driver, tr.L * 2 + 1200, 211);
+assert.deepEqual(colors(), [neutral, neutral, neutral]);
+assert.equal(clock.fastestSectors[0], 29000);
 
 // Brake, steering and sequential shifting become live at the limiter line.
 const exit = new AP.Session(tr, { mode: 1, assist: 2, gearbox: 1 });

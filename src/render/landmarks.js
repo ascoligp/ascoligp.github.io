@@ -132,9 +132,14 @@
     bridge(B, modern, -7.6, 90, 13, deckHeight - 0.37,
       [[0, radius, spring], [21, 11, -4], [47, 12.4, -5.4], [73, 11, -4]]);
     // The old crossing is lower and narrower. Both bearings follow the local OSM ways.
-    const old = { x: -134, z: -351, y: 129, dx: -0.98, dz: -0.2 };
-    bridge(B, old, 0, 82, 5.3, 0.2,
+    const street = tr.at(tr.tufilla.oldBridge);
+    const old = { ...adj(street, street.w + 1.4), dx: -0.98, dz: -0.2 };
+    bridge(B, old, 0, 82, 5.3, -0.37,
       [[14, 10, -11.6], [41, 13.5, -14.9], [68, 10, -11.6]]);
+    // Close the wedge between the skew bridge and the outside of the barrier.
+    const edge = (s) => at(tr.at(s), street.w, -0.015);
+    B.quad("plain", edge(street.s - 2.8), edge(street.s + 2.8),
+      at(old, 0, 0, 2.65), at(old, 0, 0, -2.65), 0x68676a);
     const maggiore = { x: 300, z: -18, y: 141, dx: -0.052, dz: -0.999 };
     const ownMaggiore = !omit.includes("maggiore");
     if (ownMaggiore)
@@ -143,7 +148,7 @@
 
     // Tie the far abutments into the streets on the opposite banks.
     for (const [p, end, width, height, distance] of [
-      [modern, 90, 13, deckHeight, 42], [old, 82, 5.3, 0.57, 8], [maggiore, 96, 14, 0.67, 16],
+      [modern, 90, 13, deckHeight, 42], [old, 82, 5.3, 0, 48], [maggiore, 96, 14, 0.67, 16],
     ]) {
       if (p === maggiore && !ownMaggiore) continue;
       const a = adj(p, end, height), b = adj(a, distance);
@@ -170,5 +175,19 @@
       B.quad("plain", at(a, 0.12, 0.94), at(b, 0.12, 0.94), at(b, -0.6, 0.94), at(a, -0.6, 0.94), stone);
     }
   }
-  AP.landmarks = { gate, campanile, bridges };
+  // The narrow radial footprints south of Via Dino Angelini are the
+  // surviving walls of the Roman theatre, tagged as buildings in the survey.
+  const inTheatre = (x, z) => x > -1083 && x < -996 && z > 10 && z < 55;
+  function theatreWall(B, land, poly) {
+    const base = poly.map(([x, z]) => [x, land.high(x, z) - 0.8, z]);
+    const top = base.map(([x, y, z]) => [x, y + 2.1, z]);
+    const tint = 0xfff5dd;
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const width = Math.hypot(base[i][0] - base[j][0], base[i][2] - base[j][2]);
+      B.quad("stone", base[i], base[j], top[j], top[i], tint, 0.82, width / 5, 0.42);
+    }
+    B.push("stone", top, tint, 1, poly.flatMap(([x, z]) => [x / 5, z / 5]), [0, 1, 2, 0, 2, 3]);
+  }
+  AP.landmarks = { gate, campanile, bridges, inTheatre, theatreWall };
 })();

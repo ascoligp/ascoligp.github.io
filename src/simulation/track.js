@@ -20,11 +20,8 @@
   }
   const pitRules = { stop: (id) => 139 + id * 10, offset: 2.25, release: 310, limit: 60 / 3.6 };
   const drsZones = [[2460, 2858], [3328, 245]];
-  const sectors = [
-    { start: 0, color: "#ffda32" },
-    { start: 1200, color: "#39e88d" },
-    { start: 2340, color: "#ff49d2" },
-  ];
+  const sectors = [{ start: 0 }, { start: 1200 }, { start: 2340 }];
+  const sectorColors = { neutral: "#dce3ed", slower: "#ffda32", personal: "#39e88d", fastest: "#ff49d2" };
   function trackFrom(data) {
     const crossing = 1084.5, approach = 520, junction = 1200;
     function elevation(s) {
@@ -46,7 +43,7 @@
       return lerp(floor, deck, smooth(t)) - 0.046 * (junction - crossing) * t * t * (1 - t);
     }
     const tufilla = {
-      crossing, approach, junction, deck, floor, radius: 6.4, spring: 2.15,
+      crossing, approach, junction, deck, floor, oldBridge: 1027, radius: 6.4, spring: 2.15,
       bankRise(p) {
         return (deck - p.y) * smooth((p.s - 870) / 195) * smooth((1170 - p.s) / 60);
       },
@@ -238,5 +235,5 @@
     if (s >= 1142 && s <= 1152) return false;
     return side < 0 ? s < 3237 || s > 3263 : s < 3228 || s > 3295;
   }
-  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, pitRules, hasBarrier, sectors, drsZones };
+  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, pitRules, hasBarrier, sectors, sectorColors, drsZones };
 })(globalThis);

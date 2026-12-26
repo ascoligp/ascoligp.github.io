@@ -78,6 +78,13 @@
         }
         const cut = blend * AP.smooth((36 - bank) / 28);
         H[index] = lerp(H[index], Math.min(H[index], bed), cut);
+        // The narrow bridge now leaves at road level. Cut the opposite
+        // bank below its landing, then blend up to the far street.
+        if (z < -410 && z > -478) {
+          const across = Math.abs(x + 134 + (z + 350) * 0.204);
+          const limit = tr.at(tr.tufilla.oldBridge).y - 1 + Math.max(0, -z - 430) * 0.36;
+          H[index] = lerp(H[index], Math.min(H[index], limit), AP.smooth((22 - across) / 11));
+        }
       }
     }
     // Clip every cell touched by a road strip. At the hairpins the same
@@ -183,8 +190,12 @@
         // Exclude the flat road polygons now carried on the three bridge decks.
         const x = (pts[0][0] + pts[1][0] + pts[2][0]) / 3;
         const z = (pts[0][2] + pts[1][2] + pts[2][2]) / 3;
-        // The inside paving in Piazza Matteotti folds across the two
-        // different grades of the hairpin. The runoff already covers it.
+        // Triangles draped over neighbouring hairpins bridge the height
+        // difference. Replace these with verges following each road edge.
+        if (x > -300 && x < 320 && z < -30 && z > -380) {
+          const { p, d } = land.nearest(x, z);
+          if (p && p.s > 305 && p.s < 1170 && d < p.w + 7) continue;
+        }
         if (x > 278 && x < 290 && z < -20 && z > -29) continue;
         if (z < -352 && z > -436 && (Math.abs(x + 191 + (z + 347) * 0.045) < 10 ||
           Math.abs(x + 134 + (z + 351) * 0.2) < 6)) continue;
@@ -250,6 +261,10 @@
       box(adj(p, 0, h - 0.05), s * 1.12, 0.51, s * 1.12, col);
     }
     for (const [index, [height, kind, poly, name]] of osm.buildings.entries()) {
+      if (poly.length === 4 && poly.every(([x, z]) => AP.landmarks.inTheatre(x, z))) {
+        AP.landmarks.theatreWall(B, land, poly);
+        continue;
+      }
       if (poly.length < 3 || name === "Porta Tufilla" || modelled.has(index)) continue;
       const x = poly.reduce((s, p) => s + p[0], 0) / poly.length,
         z = poly.reduce((s, p) => s + p[1], 0) / poly.length,
