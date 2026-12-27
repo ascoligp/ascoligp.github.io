@@ -262,7 +262,9 @@
           camera.position.x -= back*Math.cos(forward);
           camera.position.z -= back*Math.sin(forward);
           camera.position.y += (2.755 - 7.85*grade)*scale;
-          camera.near = 4.8;
+          const lateral = Math.sin(yaw);
+          const room = p.w + Math.sign(lateral)*r.lat;
+          camera.near = clamp(back - (room-0.4)/Math.max(0.01,Math.abs(lateral)),0.1,4.8);
           camera.fov = 61;
         } else {
           const room = p.w + Math.sign(Math.sin(yaw))*r.lat;
