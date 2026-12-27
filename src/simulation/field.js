@@ -12,7 +12,7 @@
     const id = t * 2 + seat;
     return {
       id, team, number,
-      pace: 1.034 + ((id * 7) % 12) * 0.0065,
+      pace: 0.977 + ((id * 7) % 12) * 0.0065,
       power: 1.055 + ((id * 5) % 11) * 0.007,
       preference: seat ? -1 : 1,
       s: -4 - id * 9,
@@ -136,7 +136,7 @@
     const running = active.filter((r) => r.pit < 0);
     const cars = [...running, p].filter((r) => session.solid(r));
     // Lateral speed of a car, for the closing speed of a side contact.
-    const drift = (r) => (r === p ? r.v * Math.sin(r.yaw) : r.stepping / dt);
+    const drift = (r) => (r === p ? r.v * Math.sin(r.yaw) + r.vy * Math.cos(r.yaw) : r.stepping / dt);
     // Plan against the same snapshot, then integrate and resolve contacts.
     for (const r of running) plan(r, session, dt, session.solid(r) ? cars : []);
     for (const r of active) {

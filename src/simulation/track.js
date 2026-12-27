@@ -46,7 +46,7 @@
     }
     for (const [forward,offset,width] of axles) for (const side of [-1,1]) {
       const wx=x+fx*forward-fz*side*offset, wz=z+fz*forward+fx*side*offset;
-      const steer=forward>0 ? (car.steer||0)*0.3 : 0;
+      const steer=forward>0 ? car.delta ?? (car.steer||0)*0.3 : 0;
       const dx=fx*Math.cos(steer)-fz*Math.sin(steer), dz=fz*Math.cos(steer)+fx*Math.sin(steer);
       const local=(q,k) => {
         const u=q.x-q.dz*q.w*k-wx, v=q.z+q.dx*q.w*k-wz;

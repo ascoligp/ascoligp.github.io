@@ -23,7 +23,19 @@ AP.sound = function (cfg, isDriving) {
         const clips = ["stay-out", "box"].map(name =>
           fetch("assets/" + name + ".wav").then(r => r.arrayBuffer())
             .then(data => ctx.decodeAudioData(data)).catch(() => null));
-        audio = { ctx, volume, a, b, filter, clips };
+        // Filtered noise tracks tread scrub independently of engine speed.
+        const buffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const samples = buffer.getChannelData(0);
+        for (let i=0; i<samples.length; i++) samples[i] = Math.random()*2-1;
+        const noise = ctx.createBufferSource(), rubber = ctx.createBiquadFilter(), tyres = ctx.createGain();
+        noise.buffer = buffer;
+        noise.loop = true;
+        rubber.type = "bandpass";
+        rubber.frequency.value = 1400;
+        tyres.gain.value = 0;
+        noise.connect(rubber).connect(tyres).connect(ctx.destination);
+        noise.start();
+        audio = { ctx, volume, a, b, filter, clips, tyres };
       }
       audio.ctx.resume().catch(() => {});
     } catch {}
@@ -47,6 +59,7 @@ AP.sound = function (cfg, isDriving) {
   }
   function quiet() {
     stopRadio();
+    if (audio) audio.tyres.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.015);
     if (audio) audio.volume.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.015);
   }
   function tone(hz) {
@@ -63,7 +76,7 @@ AP.sound = function (cfg, isDriving) {
     osc.start(t);
     osc.stop(t + 0.32);
   }
-  function motor(rpm, gas) {
+  function motor(rpm, gas, slip) {
     if (!audio || !cfg.audio) return;
     let { ctx, a, b, volume, filter } = audio,
       t = ctx.currentTime,
@@ -71,7 +84,8 @@ AP.sound = function (cfg, isDriving) {
     a.frequency.setTargetAtTime(k, t, 0.035);
     b.frequency.setTargetAtTime(k * 2.013, t, 0.04);
     filter.frequency.setTargetAtTime(430 + rpm * 1020, t, 0.045);
-    volume.gain.setTargetAtTime(isDriving() ? (gas ? 0.049 : 0.025) * (voice ? 0.45 : 1) : 0, t, 0.08);
+    audio.tyres.gain.setTargetAtTime(isDriving() ? 0.06*slip : 0, t, 0.04);
+    volume.gain.setTargetAtTime(isDriving() ? (0.025 + 0.024*gas) * (voice ? 0.45 : 1) : 0, t, 0.08);
   }
   return { prepareAudio, quiet, tone, motor, radio };
 };

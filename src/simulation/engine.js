@@ -10,33 +10,8 @@
   // before, so a shift at the limiter lands inside the useful band of the next gear.
   const gearTops = [72, 109, 141, 174, 207, 244, 281, 335];
 
-  // Drive in world coordinates. Project the result back onto the road's
-  // local axes so a bend changes relative yaw without steering the car.
-  function manualStep(tr, p, q, dt, input, maxTurn, expert) {
-    if (p.steer * input <= 0) p.steer = 0;
-    p.steer = Math.sign(input) * Math.min(Math.abs(input), Math.abs(p.steer) + dt * 5);
-    const distance = p.v * dt;
-    // Bicycle model. Steering gives curvature, the front tyres saturate
-    // under braking and the rear tyres slide under excess drive torque.
-    const desired = p.v*p.steer*Math.min(0.145, maxTurn)*(1-0.8*p.lockup);
-    p.yawRate = lerp(p.yawRate, desired*(1+0.38*p.wheelspin), 1-Math.exp(-dt*(expert?12:18)));
-    p.slide = lerp(p.slide,-p.yawRate*(0.032+0.17*p.wheelspin),1-Math.exp(-dt*9));
-    const turn = dt*p.yawRate;
-    const heading = Math.atan2(q.dz, q.dx) + p.yaw;
-    const x = q.x - p.lat * q.dz + distance * Math.cos(heading + p.slide + turn / 2);
-    const z = q.z + p.lat * q.dx + distance * Math.sin(heading + p.slide + turn / 2);
-    let next = q, distanceAlong = q.s;
-    for (let i = 0; i < 5; i++) {
-      const along = (x - next.x) * next.dx + (z - next.z) * next.dz;
-      if (Math.abs(along) < 1e-7) break;
-      distanceAlong += along / clamp(1 - p.lat * next.k, 0.5, 1.65);
-      next = tr.at(distanceAlong);
-    }
-    p.lat = (z - next.z) * next.dx - (x - next.x) * next.dz;
-    const relative = heading + turn - Math.atan2(next.dz, next.dx);
-    p.yaw = Math.atan2(Math.sin(relative), Math.cos(relative));
-    return distanceAlong;
-  }
+  const motion = () => ({ vy:0, ax:0, ay:0, delta:0, lane:0, slipF:0, slipR:0,
+    reverse:0, heldBrake:0, throttle:0, pressure:0, autoBrake:0, esc:false, lockup:0, wheelspin:0, abs:false, tc:false });
 
   class Session {
     constructor(tr, cfg, order = null) {
@@ -64,7 +39,7 @@
       this.t = 0;
       const driver = AP.grid[cfg.car] || AP.grid[0];
       this.player = {
-        ...driver, v: 0, yaw: 0, steer: 0, travel: 0, brakes: false, gear: 1,
+        ...driver, ...motion(), v: 0, yaw: 0, steer: 0, travel: 0, brakes: false, gear: 1,
       };
       this.rivals = cfg.mode ? AP.opponents(driver.id) : [];
       if (this.race && !order) {
@@ -252,7 +227,7 @@
     // rear, right front and right rear hubs in the car model. The sprung
     // mass settles under downforce, with independent kerb input per tyre.
     suspend(p,q,v0,dt,rate) {
-      const ax=clamp((p.v-v0)/dt,-32,20), ay=clamp(rate*p.v,-36,36);
+      const ax=clamp((p.v-v0)/dt,-32,20), ay=clamp(p===this.player && p.pit<0 ? p.ay : rate*p.v,-36,36);
       const y=p.suspension, speed=p.damper;
       const aero=0.0000038*p.v*p.v*(1-0.22*p.wake);
       let unload=0;
@@ -272,7 +247,7 @@
       p.load=clamp(1-unload,0.76,1);
       // A single tread temperature per set. Work heats the rubber while
       // water and standing still cool it. Locked tyres scrub faster.
-      const moving=Math.min(1,p.v/25), slip=p.wheelspin+p.lockup;
+      const moving=Math.min(1,p.v/25), slip=p.wheelspin+p.lockup+smooth((Math.abs(p.slide)-0.07)/0.32);
       const work=0.56*Math.abs(ax)+0.91*Math.abs(ay)+slip*52;
       const equilibrium=29+moving*(56-34*this.water+(p.compound===2?18:0)+work);
       p.heat+=dt*(equilibrium-p.heat)*(0.042+0.03*this.water);
@@ -290,8 +265,8 @@
         a.v=Math.max(0,a.v-j);
         b.v+=j;
       } else {
-        a.yaw-=side*Math.min(0.13,j/Math.max(14,a.v));
-        b.yaw+=side*Math.min(0.13,j/Math.max(14,b.v));
+        if (a===this.player) a.vy-=side*j;
+        if (b===this.player) b.vy+=side*j;
         const scrub=Math.min(0.16,j*0.014);
         a.v*=1-scrub;
         b.v*=1-scrub;
@@ -305,18 +280,6 @@
         }
       }
     }
-    // Returns the speed that the impact removes.
-    impact(f = 0.56) {
-      if (this.t - this.lastImpact > 0.47) {
-        const p = this.player, lost = p.v * (1 - f);
-        p.damage = Math.min(1, p.damage + this.damage * p.v * (1 - f) / 30);
-        p.v *= f;
-        this.lastImpact = this.t;
-        this.hit = 1;
-        return lost;
-      }
-      return 0;
-    }
     // Contact event for the body shell of body.js, in car coordinates: x to the right, y up, z to the rear.
     // The normal points into the car. `half` is the half-width of the face of another car. The simulation
     // runs without body.js: a contact then leaves no shape.
@@ -324,8 +287,8 @@
       if (this.damage && AP.body) AP.body.hit(p, point, normal, speed, half);
     }
     resetRoad() {
-      if (this.player.pit >= 0) return;
-      Object.assign(this.player, { lat: 0, yaw: 0, v: 0, steer: 0, brakes: false, gear: 1, yawRate:0, slide:0 });
+      if (this.onLimiter) return;
+      Object.assign(this.player, { ...motion(), lat: 0, yaw: 0, v: 0, steer: 0, brakes: false, gear: 1, yawRate:0, slide:0 });
       this.penalty += 2;
       this.invalid = true;
     }
@@ -333,7 +296,7 @@
       const { L, entry } = this.tr;
       const origin = Math.floor(prev / L) * L + entry;
       if (prev < 0 || p.completed + 1 >= this.laps || prev >= origin || p.s < origin) return;
-      Object.assign(p, { pit: 0, origin, entryLat: p.lat, served: false, pitTime: 0,
+      Object.assign(p, { ...motion(), pit: 0, origin, entryLat: p.lat, served: false, pitTime: 0,
         yaw: 0, steer: 0, yawRate:0, slide:0, lockup:0, wheelspin:0, tc:false, abs:false, drs: 0, drsAt: -1, tow: 0, dirty: 0, wake: 0 });
       if (!this.race) {
         p.outLap = origin - entry + 2*L;
@@ -399,86 +362,16 @@
       }
     }
     driveRoad(p, dt, key) {
-      const q = this.sample, assist = this.cfg.assist, grip = this.grip(p);
-      const pit = p.pit >= 0, path = pit ? this.tr.pit : this.tr;
-      const boost = (1 - 0.28 * this.water) * grip;
-      // key.tilt is the analog steering of a phone, sensor or strip, from -1 to 1. It is smooth already, so it
-      // skips most of the lag that turns a key press into a steering movement.
-      const gas = key.go ? clamp(key.throttle ?? 1,0,1) : 0, brake = +!!key.stop, keys = +!!key.right - +!!key.left,
-        inp = clamp(keys + (key.tilt || 0), -1, 1), analog = !keys && key.tilt != null;
-      const prev = p.s;
-      const manual = assist > 0, expert = assist === 2;
-      const lim = (pit ? this.pitSpeed : this.speedLimit)[q.i] * Math.sqrt(grip);
-      const target = lim * (1.01+0.12*smooth((lim-23)/33));
-      p.brakes = !!brake || (!manual && p.v > target + 0.65);
-      if (!pit) this.updateDrs(p);
-      this.autoGear(p);
-      // Combined grip budget: a tyre spending most of its force on
-      // cornering has less left for braking or putting power down.
-      const speed2=p.v*p.v, rear=1+clamp(p.pitch*6,-0.1,0.1);
-      const lateral=manual ? Math.abs(p.yawRate*p.v) : Math.abs(q.k)*speed2;
-      const limit=(17.5+Math.min(11,speed2*0.005))*boost;
-      const traction=Math.sqrt(1-clamp(lateral/limit,0,0.94)**2);
-      const drive=gas*(13.7-0.075*p.v)*this.band(p);
-      const capacity=(10.8+speed2*0.004)*boost*rear*traction;
-      const braking=(19.4+Math.min(7,speed2*0.0025))*boost*traction*(1-0.16*(p.wake-p.dirty));
-      const pressure=p.brakes ? 26*(brake ? clamp(key.pressure ?? 1,0,1) : 1) : 0;
-      const spin=p.brakes ? 0 : clamp((drive-capacity)/10,0,1);
-      const skid=p.v<3 ? 0 : clamp((pressure-braking)/15,0,1);
-      p.tc=!expert && spin>0.01;
-      p.abs=!expert && skid>0.01;
-      p.wheelspin=lerp(p.wheelspin,expert ? spin : 0,1-Math.exp(-dt*12));
-      p.lockup=lerp(p.lockup,expert ? skid : 0,1-Math.exp(-dt*16));
-      const acc=Math.min(drive,capacity)*(1-0.34*p.wheelspin)-1.6-0.0008*this.drag(p)*speed2-
-        9*q.grade-(gas ? 0 : this.engineBrake(p));
-      const stop=Math.min(pressure,braking)*(1-0.28*p.lockup);
-      p.v=clamp(p.v+dt*(p.brakes ? -stop : acc),0,88);
-      const used=p.brakes ? stop/Math.max(1,limit) : Math.max(0,acc)/Math.max(1,limit);
-      const kmax=Math.min(0.235,limit*Math.sqrt(1-Math.min(0.86,used)**2)/Math.max(1,speed2));
-      let next;
-      if (manual) {
-        next = manualStep(path, p, q, dt, inp, kmax, expert);
-      } else {
-        p.steer = lerp(p.steer, inp, 1 - Math.exp(-dt * (analog ? 20 : 8.6)));
-        const turn = q.k * (0.71+0.24*smooth((24-p.v)/10)) +
-          p.steer * Math.min(0.145, 33 / Math.max(1, p.v ** 2)) -
-          (!inp ? 0.005 * p.lat : 0);
-        const range = Math.max(kmax,0.98*Math.abs(q.k));
-        const rate = p.v * clamp(turn,-range,range) - p.yaw * 3.9 + p.yawRate;
-        p.yawRate*=Math.exp(-dt*5);
-        const progress = p.v * Math.cos(p.yaw) / clamp(1 - p.lat * q.k, 0.55, 1.65);
-        p.yaw = clamp(p.yaw + dt * (rate - progress * q.k), -1.15, 1.15);
-        p.lat += dt * p.v * Math.sin(p.yaw);
-        next = q.s + progress * dt;
-      }
+      const prev = p.s, pit = p.pit >= 0;
+      const next = AP.vehicle.advance(this,p,dt,key);
       if (pit) p.pit = Math.max(pitRules.release, next);
       else p.s = next;
-      const side = Math.sign(p.lat), extra = pit ? 0 : AP.runoff(mod(next,this.tr.L),side);
-      const bound = path.at(next).w - 1.16;
-      // The solid line guides the exit without a wall impact. Allow
-      // steering while keeping both axles clear of the paint on the left.
-      if (pit && next >= pitExit.line) {
-        const room = Math.max(0,bound-0.09-1.76*Math.abs(Math.sin(p.yaw)));
-        if (p.lat < -room || (!room && p.yaw < 0)) {
-          p.yaw = Math.max(0,p.yaw);
-          p.lat = Math.max(p.lat,-room);
-        }
-      }
-      const contact = Math.abs(p.lat) > bound + extra;
-      if (contact) p.lat = side * (bound + extra - 0.04);
-      if (extra && prev > (this.cutUntil ?? -1) && AP.offTrack(path,p)) {
+      if (!pit && prev > (this.cutUntil ?? -1) && AP.runoff(mod(next,this.tr.L),Math.sign(p.lat))
+        && AP.offTrack(this.tr,p)) {
         this.penalty += 3;
         this.invalid = true;
         this.lastCut = this.t;
         this.cutUntil = prev + 40;
-      }
-      if (contact && p.yaw * p.v * side > 0) {
-        const a = Math.abs(p.yaw), lateral = p.v * Math.sin(a);
-        this.contact(p, [side * 0.99, 0.3, -2.3], [-side * Math.cos(a), 0, Math.sin(a)],
-          lateral + this.impact(clamp(0.992 - 0.53*Math.sin(a) - 0.32*Math.sin(a)**2,0.17,0.99)));
-        p.yaw = -side * clamp(0.125*a,0.015,0.24);
-        p.yawRate = -side * Math.min(0.6,lateral*0.014);
-        p.slide = 0;
       }
       if (!pit && this.pitRequest) this.enterPit(p, prev);
       this.checkMerge(p);
@@ -500,7 +393,9 @@
       }
       const f = (ms - a[l][0]) / Math.max(1, a[h][0] - a[l][0]);
       const value = (i) => lerp(a[l][i], a[h][i], f);
-      return { s: value(1) / 100, lat: value(2) / 100, yaw: value(3) / 1000, travel: value(1) / 100,
+      const turn = (a[h][3]-a[l][3])/1000;
+      const yaw = a[l][3]/1000 + f*Math.atan2(Math.sin(turn),Math.cos(turn));
+      return { s: value(1) / 100, lat: value(2) / 100, yaw, travel: value(1) / 100,
         steer: 0, pit: -1, ghost: true, team: { color: "#78f7ff", accent: "#fff" }, number: "" };
     }
     sectorColor(i) {
@@ -594,6 +489,15 @@
         for (let i = 0; i < speeds.length; i++)
           speeds[i] = lerp(this.profiles[0][j][i], this.profiles[1][j][i], step / 100);
     }
+    // Consume whole ticks only. The fractional part survives the next paint.
+    frame(seconds, tick) {
+      this.remainder = (this.remainder || 0) + clamp(seconds,0,0.15);
+      const dt = 1/90;
+      while (this.remainder + 1e-10 >= dt && !this.finished) {
+        this.remainder -= dt;
+        tick(dt);
+      }
+    }
     step(dt, key) {
       if (this.finished) return;
       if (this.qualifying) dt = Math.min(dt, 600 - this.t);
@@ -606,12 +510,12 @@
         const exiting = p.pit >= 0;
         this.driveRoad(p, dt, key);
         if (exiting) this.pitProgress(p);
-        p.travel += dt * p.v;
+        p.travel += dt * (p.v-p.reverse);
       }
       this.autoGear(p);
       if (this.rivals.length) AP.advance(this, dt);
       const sample=this.sample;
-      this.suspend(p,sample,prevSpeed,dt,this.cfg.assist>0 ? p.yawRate : sample.k*p.v+p.steer*0.4);
+      this.suspend(p,sample,prevSpeed,dt,this.onLimiter ? sample.k*p.v : p.yawRate);
       for (const car of this.cars)
         car.flap = clamp(car.flap + dt * (car.drs === 2 ? 4 : -7), 0, 1);
       for (const car of this.cars) if (car.body && car.body.awake) AP.body.step(car.body, dt);

@@ -205,14 +205,17 @@
         polygon(p, ["#829aa2", "#5e7672", "#485d4a"][i]);
       }
       box(0, H * 0.51, W, H * 0.5, "#625f55");
+      // Canvas only paints forward road segments. Bound its view at extreme yaw.
+      const look = AP.clamp(a.yaw + (seat ? 0 : a.slide*0.35),-0.95,0.95);
+      const cs = Math.cos(look), sn = Math.sin(look);
       function project(p, d, h = 0) {
         const x = p.x - t.x - p.dz * d,
           z = p.z - t.z + p.dx * d,
-          camx = -x * t.dz + z * t.dx - a.lat,
-          camz = x * t.dx + z * t.dz + tail;
+          right = -x*t.dz + z*t.dx - a.lat, forward = x*t.dx + z*t.dz,
+          camx = right*cs-forward*sn, camz = forward*cs+right*sn+tail;
         let k = F / Math.max(0.5, camz);
         return [
-          W / 2 + (camx - 0.12 * a.yaw * camz) * k,
+          W / 2 + camx * k,
           hor + (t.y + height - p.y - h + (camz - tail) * t.grade) * k,
           k,
           camz,
