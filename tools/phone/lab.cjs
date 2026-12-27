@@ -1,14 +1,17 @@
 // Virtual phone lab. A simulated driver with human reaction time holds a simulated phone
 // and drives the real Session. Run: node tools/phone/lab.cjs [--laps 2] [--seeds 4]
-for (const name of ["simulation/track", "simulation/field", "simulation/engine", "ui/steer"])
-  require("../../src/" + name + ".js");
+const root = process.env.LAB_SOURCE || require("node:path").resolve(__dirname, "../../src");
+for (const name of ["simulation/track", "simulation/field", "simulation/vehicle", "simulation/engine", "ui/steer"]) {
+  const file = root + "/" + name + ".js";
+  if (name !== "simulation/vehicle" || require("node:fs").existsSync(file)) require(file);
+}
 const { clamp, mod, lerp } = AP;
 const tr = AP.trackFrom(require("../../public/geo/track.json"));
 const arg = (name, value) => {
   const i = process.argv.indexOf("--" + name);
   return i < 0 ? value : Number(process.argv[i + 1]);
 };
-const LAPS = arg("laps", 2), SEEDS = arg("seeds", 4);
+const LAPS = arg("laps", 1), SEEDS = arg("seeds", 1), weather = process.argv.includes("--wet") ? 2 : 0;
 const orientation = require("./pose.cjs");
 
 function random(seed) {
@@ -29,88 +32,113 @@ function wander(rnd, sigma, tau) {
   return (dt) => (x += (-x / tau) * dt + sigma * Math.sqrt((2 * dt) / tau) * rnd.normal());
 }
 
-// The steering a skilled driver wants: pure pursuit of the racing line, turned into a
-// steering command with the inverse of the car model for the chosen assistance.
+// Predict the position at the end of the reaction delay using current
+// velocity and yaw rate. No future state of the simulation is available.
 function pursuit(run, line, human) {
-  const p = run.player, q = tr.at(p.s), assist = run.cfg.assist;
-  const heading = Math.atan2(q.dz, q.dx) + p.yaw,
-    x = q.x - p.lat * q.dz, z = q.z + p.lat * q.dx;
-  const a = tr.at(p.s + clamp(p.v * human.preview, 7, 60)), lat = line[a.i] * human.line;
-  const tx = a.x - lat * a.dz - x, tz = a.z + lat * a.dx - z;
-  const kappa = (2 * Math.sin(Math.atan2(tz, tx) - heading)) / Math.hypot(tx, tz);
-  const v = Math.max(3, p.v), boost = (run.wet ? 0.72 : 1) * run.grip(p);
-  if (assist === 2) return kappa / Math.min(0.145, 0.235, (25 * boost) / v ** 2);
-  const damp = assist ? 3.9 : 5.7, road = assist ? 0.71 : 0.955;
-  return (kappa + (p.yaw * damp) / v - q.k * road) / Math.min(0.145, 33 / v ** 2);
+  const p = run.player, q = run.sample, pit = p.pit >= 0;
+  const path = pit ? tr.pit : tr;
+  const v = p.v, delay = human.delay + human.lag;
+  const heading = Math.atan2(q.dz,q.dx) + p.yaw;
+  const mid = heading + p.yawRate*delay/2 + p.slide;
+  const x = q.x - p.lat*q.dz + v*delay*Math.cos(mid);
+  const z = q.z + p.lat*q.dx + v*delay*Math.sin(mid);
+  const a = path.at(q.s + v*delay + clamp(v*human.preview, 7, 45));
+  const lat = pit ? 0 : line[a.i]*human.line;
+  const tx = a.x - lat*a.dz - x, tz = a.z + lat*a.dx - z;
+  const angle = Math.atan2(tz, tx) - heading - p.yawRate*delay;
+  const k = 2*Math.sin(angle)/Math.max(4,Math.hypot(tx,tz));
+  if (!run.cfg.assist) return AP.vehicle ? clamp((lat-p.lane)*0.45,-1,1) : (lat-p.lat)*0.12;
+  if (AP.vehicle) return Math.atan(AP.vehicle.wheelbase*k)/AP.vehicle.steeringRange(v);
+  // Pre-overhaul rack commanded curvature directly.
+  const peak = (17.5+Math.min(11,0.005*v*v))*run.grip(p)*(1-0.28*run.water);
+  return k/Math.min(0.145, peak/Math.max(1,v*v));
 }
 
 // Reaction time and hand lag in seconds, seconds of road the driver looks ahead, share of the
 // racing line used, hand error, and share of the speed limit the driver dares.
-const HUMAN = { delay: 0.19, lag: 0.07, preview: 0.7, line: 0.7, noise: 0.03, margin: 0.95 };
+const HUMAN = { delay: 0.16, lag: 0.06, preview: 0.65, line: 0.35, noise: 0.03, margin: arg("pace", 0.84) };
 
 // One session with one input device. Returns the measurements of the flying laps.
 function drive(device, assist, seed, human = HUMAN) {
   const rnd = random(seed * 7919 + assist * 104729 + 17);
-  const run = new AP.Session(tr, { mode: 0, weather: 0, assist });
+  const run = new AP.Session(tr, { mode: 0, weather, assist, gearbox: +(assist===2) });
   const line = AP.racingLine(tr), p = run.player, key = {};
-  const input = device.create(rnd, key);
+  const input = device.create(rnd, key, p);
   const queue = [];
-  let hand = 0, learned = 0, t = 0, impacts = 0, lastImpact = run.lastImpact, err = 0, work = 0, n = 0;
-  let reversals = 0, lastSign = 0, lastSteer = 0, metres = 0;
-  const dt = 1 / 90, limit = 150 * (LAPS + 1);
-  while (run.lapTimes.length < LAPS + 1 && t < limit) {
+  let hand = 0, basePenalty = 0, t = 0, impacts = 0, lastImpact = run.lastImpact, err = 0, work = 0, n = 0;
+  let reversals = 0, lastSign = 0, lastSteer = 0, extreme = 0, metres = 0;
+  const dt = 1 / 90, limit = 230 * (LAPS + 1);
+  while (run.lapTimes.length < LAPS && t < limit) {
     const q = run.sample;
     const want = pursuit(run, line, human);
-    // A slow correction for a car that keeps drifting to one side, as a driver learns the neutral point.
-    learned = clamp(learned + dt * 0.05 * (line[q.i] * human.line - p.lat), -0.5, 0.5);
-    const cap = run.speedLimit[tr.at(p.s + p.v * 0.25).i] * Math.sqrt(run.grip(p)) * human.margin;
-    queue.push({ t, u: clamp(want + learned, -1, 1), go: assist === 0 || p.v < cap, stop: assist !== 0 && p.v > cap + 1.5 });
+    const pit = p.pit >= 0, path = pit ? tr.pit : tr;
+    const profile = pit ? run.pitSpeed : run.speedLimit;
+    const cap = profile[path.at(q.s + p.v*0.39).i]*Math.sqrt(run.grip(p))*human.margin;
+    const go = assist === 0 || p.v < cap;
+    queue.push({ t, u: clamp(want,-1,1), go, stop: !go && p.v>cap+1,
+      throttle: assist===2 ? clamp(0.69+0.006*p.v-0.22*Math.abs(want)-0.25*run.water,0.25,1) : 1,
+      pressure: clamp((p.v-cap)*0.2,0.24,assist===2 ? 0.64-0.2*run.water : 1) });
     while (queue.length > 1 && queue[1].t <= t - human.delay) queue.shift();
     const seen = queue[0].t <= t - human.delay ? queue[0] : { u: 0, go: true, stop: false };
     hand = lerp(hand, seen.u * (1 + human.noise * rnd.normal()), 1 - Math.exp(-dt / human.lag));
     key.go = seen.go;
     key.stop = seen.stop;
+    key.pressure = seen.pressure;
+    key.throttle = seen.throttle;
+    if (assist===2 && !run.onLimiter) {
+      if (run.revs()>0.98) run.shift(1);
+      else if (p.gear>1 && p.v*3.6 < AP.gearTops[p.gear-2]*0.92) run.shift(-1);
+    }
+    const timed = !p.outLap;
+    if (!timed) basePenalty = run.penalty;
     input(t, dt, clamp(hand, -1, 1), key);
     run.step(dt, key);
     t += dt;
     if (run.lastImpact !== lastImpact) {
       lastImpact = run.lastImpact;
-      if (run.lapTimes.length) impacts++;
+      if (timed) impacts++;
     }
-    if (run.lapTimes.length) {
+    if (timed) {
       err += (p.lat - line[q.i] * human.line) ** 2;
       work += Math.abs(p.steer - lastSteer);
-      const sign = Math.sign(p.steer - lastSteer);
-      if (sign && lastSign && sign !== lastSign && Math.abs(p.steer) > 0.02) reversals++;
-      if (sign) lastSign = sign;
+      // Count meaningful reversals of the normalized rack, ignoring tremor.
+      const change = p.steer-extreme;
+      if (Math.abs(change)>0.05 || change*lastSign>0) {
+        if (change*lastSign<0) reversals++;
+        lastSign = Math.sign(change);
+        extreme = p.steer;
+      }
       metres += p.v * dt;
       n++;
     }
     lastSteer = p.steer;
+
   }
-  const laps = run.lapTimes.slice(1);
+  const laps = run.lapTimes;
   return {
     done: laps.length === LAPS,
     lap: laps.length ? laps.reduce((a, b) => a + b, 0) / laps.length : NaN,
     impacts: impacts / Math.max(1, laps.length),
-    penalty: run.penalty / Math.max(1, laps.length),
+    penalty: (run.penalty-basePenalty) / Math.max(1, laps.length),
     error: Math.sqrt(err / Math.max(1, n)),
     work: (work / Math.max(1, metres)) * 1000,
     reversals: (reversals / Math.max(1, metres)) * 1000,
   };
 }
 
-// Digital steering buttons. The thumb taps: longer and closer taps for more steering.
+// Digital steering buttons with taps of at least 55 ms.
 const buttons = {
   name: "buttons",
-  create(rnd, key) {
-    let out = 0, debt = 0;
+  create(rnd, key, p) {
+    let next = 0, debt = 0;
     return (t, dt, u) => {
-      debt = clamp(debt + (u - out) * dt, -0.2, 0.2);
-      if (out && debt * out <= 0) out = 0;
-      else if (!out && Math.abs(debt) > 0.045) out = Math.sign(debt);
-      key.left = out < 0;
-      key.right = out > 0;
+      // Integrate the actual rack response, not the binary key state.
+      debt = clamp(debt + (u - p.steer)*dt, -0.07, 0.07);
+      if (t < next) return;
+      next = t + 0.055;
+      const ask = u + debt*6;
+      key.left = ask < -0.06 && p.steer > ask;
+      key.right = ask > 0.06 && p.steer < ask;
     };
   },
 };
@@ -188,9 +216,15 @@ for (const assist of [0, 1, 2]) {
   console.log("\n" + names[assist]);
   console.log("device".padEnd(26) + "  done   lap s  hits/lap  pen s/lap  line m  steer work  reversals/km");
   for (const device of devices) {
+    if (process.argv.includes("--quick") && ![0,1,2,4].includes(devices.indexOf(device))) continue;
     const runs = [];
     for (let seed = 1; seed <= SEEDS; seed++) runs.push(drive(device, assist, seed));
-    const mean = (k) => runs.reduce((a, r) => a + (Number.isFinite(r[k]) ? r[k] : 0), 0) / runs.length;
+    const finished = runs.filter(r=>r.done);
+    if (!finished.length) {
+      console.log(device.name.padEnd(26) + pad("0/"+SEEDS,6) + "     DNF");
+      continue;
+    }
+    const mean = (k) => finished.reduce((a,r)=>a+r[k],0)/finished.length;
     console.log(device.name.padEnd(26) + pad(runs.filter((r) => r.done).length + "/" + SEEDS, 6) +
       pad(mean("lap").toFixed(1), 8) + pad(mean("impacts").toFixed(1), 10) + pad(mean("penalty").toFixed(1), 11) +
       pad(mean("error").toFixed(2), 8) + pad(mean("work").toFixed(1), 12) + pad(mean("reversals").toFixed(1), 14));

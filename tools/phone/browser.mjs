@@ -88,7 +88,8 @@ try {
   // The page handles the event a moment after the browser accepts it.
   const touch = async (type, touchPoints = [...fingers.values()]) => {
     await send("Input.dispatchTouchEvent", { type, touchPoints });
-    await sleep(80);
+    // Pointer moves may be coalesced until the next render on software WebGL.
+    await page("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))");
   };
   const centre = (selector, at = 0.5) => page(`(() => { const r = document.querySelector(${JSON.stringify(selector)})
     .getBoundingClientRect(); return [r.left + r.width * ${at}, r.top + r.height / 2]; })()`);
@@ -127,7 +128,11 @@ try {
       await sleep(16);
     }
   };
-  const started = () => until(`!document.querySelector("#game").hidden && document.querySelector("#loading").hidden`);
+  const started = async () => {
+    await until(`!!document.querySelector("[data-act=tyre]")`);
+    await tap("[data-act=tyre]");
+    await until(`document.querySelector("#count").textContent !== ""`);
+  };
   const go = () => until(`document.querySelector("#count").textContent === ""`, 20);
 
   await send("Page.enable");
@@ -157,7 +162,7 @@ try {
     await shot("2-menu-landscape");
 
     // Touch strip and pedals, in Esperta so that only the driver steers.
-    await page(`localStorage.setItem("cento27-game", JSON.stringify({ assist: 2 })); location.reload()`);
+    await page(`localStorage.setItem("cento27-game", JSON.stringify({ mode: 1, assist: 2, gearbox: 0 })); location.reload()`);
     await until(`document.readyState === "complete" && !!document.querySelector("[data-act=start]")`);
     await tap("[data-act=start]");
     await started();
@@ -167,11 +172,13 @@ try {
     assert(Math.abs((await knob()) - 50) < 0.5, "A thumb on the centre of the strip steers");
     await down("right", "[data-key=go]");
     assert(await held("go"), "GAS does not answer a second finger");
+    // Accelerate in a straight line. Holding 80% across the strip for
+    // 2.5 seconds on the grid puts the car into the barrier.
+    await until(`+document.querySelector("#kmh").textContent > 20`,20);
+    assert((await page(`+document.querySelector("#kmh").textContent`)) > 20, "The car does not accelerate");
     await move("left", "#strip", 0.8);
     assert(Math.abs((await knob()) - 80) < 1, "The knob does not follow the thumb: " + (await knob()));
-    await sleep(2500);
     await shot("3-race-strip");
-    assert((await page(`+document.querySelector("#kmh").textContent`)) > 20, "The car does not accelerate");
     await move("right", "[data-key=stop]");
     assert((await held("stop")) && !(await held("go")), "The thumb does not slide from GAS to BRAKE");
     await up("right");
@@ -221,13 +228,13 @@ try {
     await go();
     await down("left", "#strip", 0.5);
     await down("right", "[data-key=go]");
-    await sleep(2500);
+    await until(`+document.querySelector("#kmh").textContent >= 70`,20);
     assert.equal(await gear(), "1", "The car leaves first gear by itself");
     await tap("[data-act=upshift]");
     assert.equal(await gear(), "2", "The + paddle does not shift up under two held fingers");
     await shot("8-race-sequential");
     await move("right", "[data-key=stop]");
-    await sleep(1500);
+    await until(`+document.querySelector("#kmh").textContent < 70`,20);
     await tap("[data-act=downshift]");
     assert.equal(await gear(), "1", "The − paddle does not shift down");
     await up("right");
