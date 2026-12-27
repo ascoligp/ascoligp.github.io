@@ -260,6 +260,20 @@
     mk("wallAd", banner("CENTO TORRI", "#131c2a", "#fbfbf7", 3.3));
     mk("redAd", banner("ASCOLI GP", "#e82622", "#ffffff", 3.7));
     mk("gantry", banner("ASCOLI GP", "#111722", "#ffffff", 4.5));
+    mk("pitStart",tex(256,256,(c,w,h)=>{
+      c.fillStyle="#22272c";
+      c.fillRect(0,0,w,h);
+      for(const [r,color] of [[121,"#ec3026"],[98,"#fff"]]) {
+        c.fillStyle=color;
+        c.beginPath();
+        c.arc(128,128,r,0,2*pi);
+        c.fill();
+      }
+      c.font="900 123px Arial";
+      c.textAlign="center";
+      c.fillStyle="#101015";
+      c.fillText("60",128,172);
+    },false));
     mk("pitEnd", banner("END 60", "#06834c", "#fff", 1.8));
     mk("drs", tex(512,256,(c,w,h) => {
       c.fillStyle = "#fff";
@@ -270,8 +284,8 @@
       c.font = "900 194px Arial, sans-serif";
       c.fillText("DRS",w/2,h*0.55,w-40);
     },false));
-    for (const { id, number, team } of AP.grid)
-      mk("bay" + id, banner(number + "  " + team.name.toUpperCase(), team.color,
+    for (const { id, team } of AP.grid)
+      mk("bay" + id, banner(team.name.toUpperCase() + "  /  " + (id%2 ? "B" : "A"), team.color,
         team.color === "#ffcb16" || team.color === "#f7f5ea" ? "#101116" : "#fff"));
     mk(
       "chev",
@@ -329,10 +343,35 @@
         c.fillRect(37, 34, 446, 222);
         c.fillStyle = "#d5dad9";
         c.fillRect(65, 49, 386, 5);
-        c.fillStyle = "#8c1a14";
-        c.fillRect(55, 164, 397, 68);
-        c.fillStyle = "#646e78";
-        for (let j = 0; j < 5; j++) c.fillRect(55 + j * 76, 93, 61, 61);
+        // Work lights, timing monitors, rolling cabinets and spare wheels.
+        for (let j=0;j<4;j++) {
+          const x=124+j*68;
+          c.fillStyle="#465060";
+          c.fillRect(x,88,64,47);
+          c.fillStyle="#182434";
+          c.fillRect(x+3,91,58,40);
+          for (let row=0;row<6;row++) {
+            c.fillStyle=["#81e4b7","#e8bc5e","#f4f6fa"][(j+row)%3];
+            c.fillRect(x+8,95+row*6,7,2);
+            c.fillRect(x+19,95+row*6,14+(j*9+row*4)%22,2);
+          }
+          c.fillStyle="#697080";
+          c.fillRect(x,156,65,66);
+          c.fillStyle="#d0d5da";
+          c.fillRect(x-1,151,68,5);
+          c.fillStyle="#363e49";
+          for (let row=0;row<5;row++) c.fillRect(x+4,161+row*12,56,8);
+          for (const k of [3,53]) c.fillRect(x+k,222,9,10);
+        }
+        for(const x of [51,405]) for(let row=0;row<4;row++) {
+          const y=114+row*30;
+          c.fillStyle="#34373d";
+          c.fillRect(x,y,61,28);
+          c.fillStyle="#20232b";
+          c.fillRect(x+4,y+1,49,26);
+          c.fillStyle=x===51?"#d43431":"#e6e1d6";
+          c.fillRect(x+8,y+3,4,22);
+        }
       }),
     );
     AP.sector.materials(mk);

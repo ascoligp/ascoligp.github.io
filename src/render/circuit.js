@@ -29,16 +29,16 @@
           let a = aw * side,
             b = bw * side;
           let open = pit
-            ? s < 48 || (side < 0 ? s >= AP.pitExit.line : s > path.L - 9)
+            ? s < (side<0 ? 27 : 10) || (side < 0 ? s >= AP.pitExit.line : s > path.L - 9)
             : side === 1 &&
-              ((s > tr.entry - 4 && s < tr.entry + 48) || (s >= tr.exit - 44 && s < tr.exit - 9));
+              ((s > tr.entry - 4 && s < tr.entry + 23) || (s >= tr.exit - 44 && s < tr.exit - 9));
           if (pit && side < 0 && s >= AP.pitExit.line) {
             // Continue over the main asphalt until the driver is free to merge.
             stripe(p,q,a,a+0.22,b,b+0.22,0.066,0xffffff);
           }
           const runA = pit ? 0 : AP.runoff(s, side), runB = pit ? 0 : AP.runoff(t, side);
           const outer = a+side*runA, end = b+side*runB;
-          if (runA || runB) {
+          if ((runA || runB) && !(s>=3268 && s<3325)) {
             stripe(p,q,a,outer,b,end,h,0xd3c4ac,"lastricato");
             stripe(p,q,a,a+side*Math.min(1.05,runA),b,b+side*Math.min(1.05,runB),
               h+0.028,i%2 ? 0xcd3030 : 0xfff8ec);
@@ -47,6 +47,21 @@
           const curb = curbing && Math.sign(p.k) === side && !pit && !runA && !runB;
           let color = Math.floor(i / 2) % 2 ? 0xe52b29 : 0xe9e9df;
           if (!open) {
+            // Wide, bevelled kerbing at Arringo. Keep the two lines of
+            // stone unobstructed, with protection only against the steps.
+            if (!pit && s>=3268 && s<3325 && !AP.hasBarrier(s,side)) {
+              const lip=(v,r,y)=>at(v,side*(v.w-r),y);
+              const red=i%2 ? 0xd52d27 : 0xfff9ed;
+              const width=0.56+0.71*AP.smooth(Math.min(s-3268,3325-s)/14);
+              const next=0.56+0.71*AP.smooth(Math.min(t-3268,3325-t)/14);
+              quad("plain",lip(p,width,0.015),lip(q,next,0.015),lip(q,0.23,0.145),lip(p,0.23,0.145),red);
+              const backA=-0.16-runA, backB=-0.16-runB;
+              quad("plain",lip(p,0.23,0.145),lip(q,0.23,0.145),lip(q,backB,0.145),lip(p,backA,0.145),red,0.76);
+              quad("plain",lip(p,backA,0.145),lip(q,backB,0.145),lip(q,backB,-0.5),lip(p,backA,-0.5),red,0.64);
+              stripe(p,q,a-side*width,a-side*(width+0.13),b-side*next,b-side*(next+0.13),0.018,0xfffcf4);
+              stripe(p,q,a,a+side*2,b,b+side*2,-0.04,0xd3cabb,"lastricato",0.31,0.28);
+              continue;
+            }
             if (!runA && !runB) stripe(
               p,
               q,
@@ -68,6 +83,12 @@
               0xf5f2e4,
             );
 
+            if (pit && side<0 && s>=110 && s<278) {
+              // Close the ground between the service road and the facades.
+              const u=a-6, v=b-6;
+              stripe(p,q,a,u,b,v,-0.13,0xe8e1d6,"lastricato",1,path.ds/6,s/6);
+              quad("stone",at(p,u,-8),at(q,v,-8),at(q,v,-0.13),at(p,u,-0.13),0xbfb5a4);
+            }
             if (!pit && s > 266 && s < 1460) {
               // A continuous stone shoulder and fascia, using the exact
               // tarmac vertices on both sides of every segment.
@@ -198,10 +219,38 @@
     }
     let lights = gate(17);
     stripe(tr.at(-0.58), tr.at(0.58), -6.5, 6.5, -6.5, 6.5, 0.034, 0xffffff, "check", 11, 1);
-    const { release, offset } = AP.pitRules;
+    // The white lead-in splits into two walls at the point where the
+    // sampled driveable widths no longer overlap.
+    const fork=tr.point(tr.at(tr.entry+23).i+1);
+    const branch=tr.pit.point(tr.pit.at(27).i+1);
+    const nose=adj(fork,fork.w+0.18);
+    const end=adj(branch,-branch.w-0.18);
+    for(let i=0;i<5;i++) {
+      const a=i/5, b=(i+1)/5;
+      const edge=(t,h)=>[lerp(nose.x,end.x,t),lerp(nose.y,end.y,t)+h,lerp(nose.z,end.z,t)];
+      quad("plain",edge(a,-0.12),edge(b,-0.12),edge(b,1.08),edge(a,1.08),i%2 ? 0x181b1e : 0xffca24);
+    }
+    for(let i=3;i<27;i++) {
+      const p=tr.pit.at(i), q=tr.pit.at(i+1);
+      const line=t=>lerp(2.42,-branch.w,AP.smooth((t-3)/24));
+      stripe(p,q,line(i),line(i)+0.15,line(i+1),line(i+1)+0.15,0.063,0xf5f2e8);
+    }
+    const { start, release, offset } = AP.pitRules;
     const mark = (s, t, l, r, color, h = 0.01) =>
       stripe(tr.pit.at(s), tr.pit.at(t), l, r, l, r, h, color);
-    for (let i=133;i<255;i+=2) mark(i,i+2,0.42,0.55,0xf4f3ea);
+    mark(start-0.23,start+0.23,-3.85,3.85,0xf2f1e8);
+    const speed=tr.pit.at(start);
+    for(const side of [-1,1]) {
+      const r=side*4.14;
+      box(adj(speed,r,-0.8),0.1,3.26,0.1,0x353639);
+      quad("pitStart",at(speed,r-0.65,1.39),at(speed,r+0.65,1.39),
+        at(speed,r+0.65,2.69),at(speed,r-0.65,2.69));
+    }
+    for (let i=119;i<267;i+=2) {
+      mark(i,i+2,0.24,0.39,0xf4f3ea);
+      mark(i,i+2,0.42,0.5,0xf4f3ea);
+      if (i%10===1) mark(i,i+0.56,0.52,0.82,0xe9b339);
+    }
     for (const { id, team } of AP.grid) {
       const stop = AP.pitRules.stop(id), p = tr.pit.at(stop - 5), q = tr.pit.at(stop + 5);
       // Recessed garages follow the local slope. The slab and lighting
@@ -221,13 +270,23 @@
       stripe(p,q,3.76,5.42,3.76,5.42,-0.04,0xb7b8b7,"strada");
       quad("garage", at(q, 5.21, -0.1), at(p, 5.21, -0.1), at(p, 5.21, 3.2), at(q, 5.21, 3.2));
       quad("bay" + id, at(q, 4.31, 3.2), at(p, 4.31, 3.2), at(p, 4.31, 5.1), at(q, 4.31, 5.1));
-      mark(stop - 4.4, stop + 4.4, offset - 1.5, offset + 1.5, team.color, -0.01);
-      for (const sign of [-1, 1]) {
-        const edge = offset + sign * 1.48, end = stop + sign * 4.4;
-        mark(stop - 4.4, stop + 4.4, edge - 0.09, edge + 0.09, team.accent);
-        mark(end - 0.12, end + 0.12, offset - 1.55, offset + 1.55, 0xffffff);
+      // White corner brackets, four tyre guides, jack cross and stop line.
+      for(const side of [-1,1]) {
+        const x=offset+side*1.41;
+        for(const dir of [-1,1]) {
+          const end=stop+dir*3.47, axle=stop+dir*1.67;
+          mark(end-0.06,end+0.06,x,x-side*0.85,0xfffdf4);
+          mark(end,end-dir*1.28,x-0.055,x+0.055,0xfffdf4);
+          mark(axle-0.44,axle+0.44,x-side*0.32,x-side*0.22,0xffc635);
+          mark(axle+0.36,axle+0.45,x-side*0.8,x-side*0.22,0xffc635);
+        }
+        mark(stop-0.54,stop+0.54,x-0.09,x+0.09,team.accent);
+        box(adj(centre,4.52,3.08,side*3.93),0.09,0.12,1.36,0xe1f6ff);
       }
-      mark(stop + 2.65, stop + 2.85, offset - 0.9, offset + 0.9, 0xffffff);
+      mark(stop+2.64,stop+2.79,offset-1.08,offset+1.08,0xfffdf4);
+      mark(stop+2.79,stop+3.46,offset-0.07,offset+0.07,0xfffdf4);
+      mark(stop-3.23,stop-3.12,offset-0.48,offset+0.48,0xffc635);
+      mark(stop-3.55,stop-2.86,offset-0.06,offset+0.06,0xffc635);
     }
     mark(release - 0.22, release + 0.22, -3.8, 3.8, 0x76ed94);
     const sign = tr.pit.at(release);

@@ -5,7 +5,7 @@
 
   // A through arch with a vaulted soffit. The surrounding piers are separate
   // so several openings can share columns, as in the loggia over Porta Tufilla.
-  function arch(B, p, x, spring, radius, top, depth, trim) {
+  function arch(B, p, x, spring, radius, top, depth, trim, material="stone") {
     const n = radius > 2 ? 24 : 12;
     const point = (angle, r, face) => at(p, x + Math.cos(angle) * r, spring + Math.sin(angle) * r, face);
     for (let i = 0; i < n; i++) {
@@ -14,15 +14,15 @@
         const d = sign * depth / 2;
         const u = point(a, radius, d), v = point(b, radius, d);
         const left = radius * Math.cos(a) / 6, right = radius * Math.cos(b) / 6;
-        B.push("stone", [u, v, [v[0], p.y + top, v[2]], [u[0], p.y + top, u[2]]], stone, 0.9,
+        B.push(material, [u, v, [v[0], p.y + top, v[2]], [u[0], p.y + top, u[2]]], stone, 0.9,
           [left, (u[1] - p.y) / 6, right, (v[1] - p.y) / 6, right, top / 6, left, top / 6],
           [0, 1, 2, 0, 2, 3]);
         const f = d + sign * 0.035;
-        B.quad("stone", point(a + 0.004, radius, f), point(b - 0.004, radius, f),
+        B.quad(material, point(a + 0.004, radius, f), point(b - 0.004, radius, f),
           point(b - 0.004, radius + trim, f), point(a + 0.004, radius + trim, f),
           0xfff3db, 0.82 + (i % 3) * 0.06, 0.17, 0.2);
       }
-      B.quad("stone", point(a, radius, -depth / 2), point(b, radius, -depth / 2),
+      B.quad(material, point(a, radius, -depth / 2), point(b, radius, -depth / 2),
         point(b, radius, depth / 2), point(a, radius, depth / 2), 0x938776, 0.63,
         Math.PI * radius / (6 * n), depth / 6);
     }
@@ -127,7 +127,7 @@
     const iron = 0x343737;
     for (const [start,end] of [[0,1326],[1550,1551],[2378,2980],[3308,3511]]) {
       for (let s=start;s<end;s+=28.8) for (const side of [-1,1]) {
-        if ((s===3308 && side>0) || AP.runoff(s,side) || !AP.hasBarrier(s,side) || Math.abs(s-tr.tufilla.crossing)<11 ||
+        if ((s===2378 && side>0) || (s===3308 && side>0) || AP.runoff(s,side) || !AP.hasBarrier(s,side) || Math.abs(s-tr.tufilla.crossing)<11 ||
           Math.abs(s-tr.tufilla.oldBridge)<5 || (s>1120 && s<1167)) continue;
         const p=tr.at(s), q=adj(p,side*(p.w+0.85));
         const {p:near,d}=land.nearest(q.x,q.z);
@@ -253,19 +253,19 @@
           stone, 0.9, distance / 6, 2.7);
     }
 
-    // Raised riverside street on the driver's left, descending to the junction.
+    // The upper promenade stays level as the race road climbs to meet it.
     const bank = (s) => {
       const p = tr.at(s);
       // Curve the promenade back into the hillside at its eastern end.
       const setback = 12 * AP.smooth((930 - s) / 60);
       return adj(p, -p.w - 2.4 - setback, bankRise(p));
     };
-    for (let s = 870; s < 1170; s += 2) {
+    for (let s = 870; s < 1186; s += 2) {
       const a = bank(s), b = bank(s + 2);
       B.quad("stone", at(a, 0, -16), at(b, 0, -16), at(b), at(a), stone, 0.88, 0.34, 2.7);
       B.quad("strada", at(a), at(b), at(b, -9), at(a, -9), 0xffffff, 1, 0.4, 1.8);
       B.quad("stone", at(a, -9, -16), at(b, -9, -16), at(b, -9), at(a, -9), stone, 0.7, 0.34, 2.7);
-      if (Math.abs(s + 1 - tr.tufilla.crossing) < 7) continue;
+      if (s>=1170 || Math.abs(s + 1 - tr.tufilla.crossing) < 7) continue;
       B.quad("stone", at(a), at(b), at(b, 0, 0.94), at(a, 0, 0.94), stone, 1, 0.34, 0.16);
       B.quad("plain", at(a, 0.12, 0.94), at(b, 0.12, 0.94), at(b, -0.6, 0.94), at(a, -0.6, 0.94), stone);
     }

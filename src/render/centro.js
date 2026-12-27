@@ -160,7 +160,19 @@
         for(const x of [-0.52,0.52]) windowArch(adj(w,x),0.35,h-8,glass);
       }
     }
-    portal(turn(adj(church,-13.1,0,16.3),-pi/2),3.02,5,false);
+    function steps(face,n,width) {
+      const base=-n*0.17;
+      block(face,0,base-3,0.24,width,3-base,0.96,trim);
+      for(let i=1;i<n;i++) {
+        const rise=-i*0.17, depth=0.56+0.32*i;
+        block(face,0,base-3,depth,width+i*0.09,3-base+rise-0.15,0.32,grey);
+        block(face,0,rise-0.15,depth,width+i*0.09+0.06,0.15,0.36,trim);
+      }
+    }
+    const martire=turn(adj(church,-13.1,0.55,16.3),-pi/2);
+    block(martire,0,-5,2.9,12.5,2.61,6.6,stone,"lastricato");
+    steps(martire,14,4.34);
+    portal(martire,3.02,5,false);
     belfry(adj(church,10,0,20),4.5,20.5);
     portal(turn(adj(church,0,0,-27.6),pi),3.6,6);
 
@@ -329,7 +341,20 @@
       const wall=turn(adj(icona,s*9.44),s*pi/2);
       for(let j=-1;j<2;j++) windowArch(adj(wall,j*7,7.7,0.04),0.84,2);
     }
-    portal(adj(icona,0,0,13.86),3.1,5,false);
+    const entrance=adj(icona,0,1.23,13.86);
+    block(entrance,0,-4,1.87,12.1,2.65,4.18,stone,"lastricato");
+    steps(entrance,8,5.66);
+    portal(entrance,3.1,5,false);
+    for(const s of [-1,1]) {
+      const tree=adj(entrance,s*4.48,-1.25,1.38);
+      ring(tree,-2,0.21,4.7,0.15,0x59402a,"plain",8);
+      for(let j=0;j<9;j++) {
+        const crown=turn(tree,j*0.53);
+        const r=1.09*Math.sqrt(1-(j/9)**2);
+        ring(crown,1.15+j*0.89,r*0.82,0.56,r,0x324629,"plain",11);
+        ring(crown,1.71+j*0.89,r,1.29,j===8?0:r*0.62,j%2?0x425930:0x394f2e,"plain",11);
+      }
+    }
     oculus(adj(icona,0,9.32,13.86),1.12);
     // The survey labels this footprint Auditorium San Leonardo. Restore
     // the unfinished Rainaldi front facing Piazza Cecco d'Ascoli.

@@ -524,7 +524,16 @@
       }
     }
     basilica(point(139,154.6,123,Math.PI-0.095),19,26,true);
-    basilica(point(-424.6,135.2,-337.3,Math.PI+0.22),18.1,33.5,false);
+    const intervineas=point(-424.6,tr.tufilla.deck-0.2,-337.3,Math.PI+0.22);
+    basilica(intervineas,18.1,33.5,false);
+    const door=turn(adj(intervineas,-9.17,0,4.2),-Math.PI/2);
+    windowArch(door,1.16,2.87,0x513224);
+    for (const side of [-1,1]) {
+      block(door,side*1.41,0,0.06,0.36,2.99,0.33);
+      block(door,side*1.41,2.86,0.1,0.56,0.22,0.46);
+      for(let j=0;j<3;j++) panel(door,side*0.56,0.19+j*0.84,0.05,0.89,0.69,0x39251d);
+    }
+    block(door,0,2.7,0.12,2.49,0.16,0.21);
     // Santi Pietro e Paolo, Campo Parignano. Plain rectangular nave,
     // circular west light, three lancets and a separate domed sacristy.
     const parish = point(217,land.high(217,-531),-530,Math.PI);

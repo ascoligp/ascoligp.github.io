@@ -103,6 +103,15 @@
           }
         }
       }
+      if (x>-450 && x<-225 && z>-385 && z<-275) {
+        const {p,d}=nearest(x,z);
+        if (p && p.s>1100 && p.s<1348) {
+          const left=(z-p.z)*p.dx < (x-p.x)*p.dz;
+          const weight=AP.smooth((p.s-1100)/28)*AP.smooth((1348-p.s)/20);
+          const level=left ? lerp(p.y-0.65,tr.tufilla.deck-0.26,AP.smooth((d-p.w-5)/7)) : p.y-0.65;
+          y=lerp(y,level,weight*AP.smooth(((left?32:16)-d)/9));
+        }
+      }
       heights.push(y);
     }
     X = east;

@@ -148,6 +148,30 @@
       c.restore();
       for (let i of [-1, 1]) box(i * 0.81 - 0.031, -0.918, 0.065, 0.388, accent);
       box(-0.085, -0.36, 0.17, 0.13, brake ? "#ff4a38" : "#a50b0b");
+      // In rear projection the rear pair hides the front mechanics.
+      if (driver.pitTime>0 && driver.pitTime<=3) {
+        const t=3-driver.pitTime;
+        const crouch=AP.smooth(t/0.55)*AP.smooth((3-t)/0.55);
+        const pull=AP.smooth((t-0.8)/0.43)*AP.smooth((2.26-t)/0.48);
+        for (const side of [-1,1]) {
+          c.save();
+          c.scale(side,1);
+          const x=1.86-0.31*crouch, y=-1.52+0.52*crouch;
+          box(x-0.14,y+0.21,0.35,-y-0.3,color);
+          box(x-0.19,-0.13,0.48,0.14,"#161a20");
+          box(x-0.22,y+0.2,0.42,0.14,accent);
+          c.fillStyle=color;
+          c.beginPath();
+          c.arc(x,y,0.194,0,2*pi);
+          c.fill();
+          box(x-0.19,y-0.045,0.25,0.09,"#142333");
+          const hub=0.82+0.46*pull;
+          box(hub-0.18,-0.69,0.36,0.68,"#17171b");
+          box(hub+0.18,-0.48,0.16,0.18,"#7f8792");
+          box(hub+0.34,-0.46,x-hub-0.32,0.14,accent);
+          c.restore();
+        }
+      }
       c.restore();
     }
     const cityIndex = tr.nodes.map((p, i) => {
@@ -269,7 +293,7 @@
             }
           }
           const roadS = mod(p.s, tr.L);
-          if (path === tr && side < 0 && roadS >= 870 && roadS < 1170) {
+          if (path === tr && side < 0 && roadS >= 870 && roadS < tr.tufilla.junction) {
             const rise = tr.tufilla.bankRise;
             polygon([project(p, w - 2), project(q, b - 2), project(q, b - 2, rise(q)), project(p, w - 2, rise(p))], "#b9a284");
           }
@@ -281,10 +305,13 @@
             polygon([u,v,project(q,b+side*Math.min(1.05,r1)),project(p,w+side*Math.min(1.05,r0))],
               p.i%2 ? "#cd3030" : "#fff8ec");
           }
+          if (path===tr && roadS>=3268 && roadS<3325 && !AP.hasBarrier(roadS,side)) {
+            polygon([u,v,project(q,b-side*1.21),project(p,w-side*1.21)],p.i%2?"#df322a":"#fff7e6");
+          }
           const returning = path === tr.pit && p.s >= AP.pitExit.line;
           if (returning && side < 0) polygon([u,v,project(q,b+0.22),project(p,w+0.22)],"#fff");
-          if (path === tr ? AP.hasBarrier(roadS,side) && !(side>0 && roadS>=tr.exit-44 && roadS<tr.exit-9)
-            : side < 0 ? !returning : p.s < 132 || (p.s > 257 && p.s < path.L-9))
+          if (path === tr ? AP.hasBarrier(roadS,side) && !(side>0 && roadS>tr.entry-4 && roadS<tr.entry+23) && !(side>0 && roadS>=tr.exit-44 && roadS<tr.exit-9)
+            : side < 0 ? p.s>=27 && !returning : p.s>=10 && p.s < 132 || (p.s > 257 && p.s < path.L-9))
             polygon([project(p,outer),project(q,end),project(q,end,1.1),project(p,outer,1.1)],turn ? "#dd3425" : "#e9ebea");
           polygon(
             [project(p, w - side * (r0 ? 0.16 : 0.34)), project(p, w - side * (r0 ? 0 : 0.18)),
@@ -305,8 +332,13 @@
         if (path !== tr) {
           const bay = AP.grid.find(d => Math.abs(p.s - AP.pitRules.stop(d.id)) < 4.4);
           if (bay) {
-            polygon([project(p, 0.8), project(p, 3.8), project(q, 3.8), project(q, 0.8)], bay.team.color);
-            polygon([project(p, 0.8), project(p, 1), project(q, 1), project(q, 0.8)], bay.team.accent);
+            const delta=p.s-AP.pitRules.stop(bay.id);
+            for(const x of [0.83,3.65]) if (Math.abs(delta)>1.9)
+              polygon([project(p,x),project(p,x+0.1),project(q,x+0.1),project(q,x)],"#fff");
+            if(delta<2.7 && delta+q.s-p.s>=2.7) {
+              const a=path.at(AP.pitRules.stop(bay.id)+2.7),b=path.at(a.s+0.16);
+              polygon([project(a,1),project(a,3.5),project(b,3.5),project(b,1)],"#ffd131");
+            }
           }
         } else {
           for (const line of AP.drsLines) {
