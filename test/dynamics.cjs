@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-for (const name of ["track","field","engine"]) require("../src/simulation/"+name+".js");
+for (const name of ["track","field","vehicle", "engine"]) require("../src/simulation/"+name+".js");
 const tr = AP.trackFrom(require("../public/geo/track.json"));
 const dt = 1/90;
 const solo = new AP.Session(tr,{mode:0, assist:0, car:7});

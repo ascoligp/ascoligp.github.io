@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-for (const name of ["track", "field", "engine", "body"]) require("../src/simulation/" + name + ".js");
+for (const name of ["track", "field", "vehicle", "engine", "body"]) require("../src/simulation/" + name + ".js");
 const tr = AP.trackFrom(require("../public/geo/track.json"));
 const { rest, reach } = AP.body;
 // Largest distance in metres between a node and its place on an intact car, among the nodes that `where` picks.
@@ -14,14 +14,15 @@ const cell = (x, y, z) => Math.abs(x) < 0.4 && z > -1.2 && z < 0.4;
 const nose = (x, y, z) => z < -2.2, tail = (x, y, z) => z > 1.9;
 const settle = (session, key) => { for (let i = 0; i < 180; i++) session.step(1 / 90, key); };
 
-// A wall on the right at a closing speed near 40 m/s crumples the right front corner for good. The left side
+// A wall on the right at a closing speed near 18 m/s crumples the right front corner for good. The left side
 // and the survival cell keep their shape, and a faster hit leaves more.
 const wall = (v) => {
   const session = new AP.Session(tr, { mode: 1, damage: 2, assist: 2, weather: 0 });
   Object.assign(session.player, { s: 2600, v, lat: tr.at(2600).w - 1.3, yaw: 0.4 });
   for (let i = 0; i < 9 && !session.hit; i++) session.step(1 / 90, {});
   assert(session.hit && session.player.body.awake);
-  settle(session, { stop: true });
+  // Isolate this corner from subsequent hits as the car spins across the road.
+  for (let i=0;i<180;i++) AP.body.step(session.player.body,1/90);
   return session.player.body;
 };
 const hit = wall(47), harder = wall(65);

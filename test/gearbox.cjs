@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-for (const name of ["track", "field", "engine"]) require("../src/simulation/" + name + ".js");
+for (const name of ["track", "field", "vehicle", "engine"]) require("../src/simulation/" + name + ".js");
 // Isolate on-track dynamics from the initial out lap.
 function onRoad(cfg) {
   const run = new AP.Session(tr,cfg);

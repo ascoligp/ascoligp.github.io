@@ -65,7 +65,7 @@ global.THREE.WebGLRenderer = class {
 for (const m of [
   "simulation/track",
   "simulation/field",
-  "simulation/engine",
+  "simulation/vehicle", "simulation/engine",
   "simulation/body",
   "render/car",
   "render/geometry",

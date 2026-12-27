@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-for (const k of ["track", "field", "engine"]) require("../src/simulation/" + k + ".js");
+for (const k of ["track", "field", "vehicle", "engine"]) require("../src/simulation/" + k + ".js");
 const tr = AP.trackFrom(require("../public/geo/track.json"));
 assert.equal(AP.teams.length, 6);
 for (const t of AP.teams) assert.equal(AP.grid.filter((d) => d.team === t).length, 2);

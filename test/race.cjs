@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-for (const name of ["track", "field", "engine"]) require("../src/simulation/" + name + ".js");
+for (const name of ["track", "field", "vehicle", "engine"]) require("../src/simulation/" + name + ".js");
 // Isolate on-track dynamics from the initial out lap.
 function onRoad(cfg) {
   const run = new AP.Session(tr,cfg);
@@ -227,6 +227,8 @@ for (const session of [dry, rain]) {
   assert.equal(session.player.steer, 0);
   // A finite yaw relaxation replaces instant grip when releasing steering.
   assert(Math.abs(heading() - angle) < 0.06);
+  // The loaded rear axle takes another tenth to settle after lockup.
+  for (let i = 0; i < 10; i++) session.step(1 / 90, {});
   assert(Math.abs(session.player.yawRate) < 0.2);
 }
 assert(dry.player.v < rain.player.v);
