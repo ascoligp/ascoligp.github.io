@@ -16,7 +16,7 @@
     [1369,1390,-1,0.91], [1428,1449,-1,0.92], [1490,1527,-1,0.88],
     [1541,1565,-1,0.78], [1568,1597,1,2.7], [1647,1675,1,2.85],
     [1697,1722,-1,0.37], [1826,1842,-1,1.55], [1835,1870,1,3.4],
-    [2323,2352,-1,1.38],
+    [2323,2352,-1,1.38], [3300,3313,-1,0.94],
   ];
   function runoff(s, side) {
     for (const [a,b,dir,extra] of openings)
@@ -63,7 +63,7 @@
     }
     return true;
   }
-  const pitRules = { stop: (id) => 139 + id * 10, offset: 2.25, release: 310, limit: 60 / 3.6 };
+  const pitRules = { start: 52, stop: (id) => 139 + id * 10, offset: 2.25, release: 310, limit: 60 / 3.6 };
   const drsLines = [2500, 3368];
   // Pit distances are measured from the cathedral. At the end of the
   // solid line the car is still on the right of Corso Vittorio Emanuele.
@@ -71,16 +71,17 @@
   const sectors = [{ start: 0 }, { start: 1200 }, { start: 2340 }];
   const sectorColors = { neutral: "#dce3ed", slower: "#ffda32", personal: "#39e88d", fastest: "#ff49d2" };
   function trackFrom(data) {
-    const crossing = 1084.5, approach = 520, junction = 1200;
+    const crossing = 1084.5, approach = 520, junction = 1186;
     function elevation(s) {
       const u = s * data.points.length / data.length, i = Math.floor(u);
       return lerp(data.points[i][2], data.points[i + 1][2], u - i);
     }
-    const deck = elevation(junction), floor = deck - 9.6;
-    // Keep the original slopes at Matteotti and Lungotronto. Between them
+    const bankEnd=1328, deck=elevation(bankEnd), floor=elevation(1200)-9.6;
+    // Keep the survey ties at Matteotti and Intervineas. Between them
     // the hairpins lose the height, leaving a gentle fall towards the arch.
     function profile(s, y) {
-      if (s < 270 || s > junction) return y;
+      if (s < 270 || s > bankEnd) return y;
+      if (s >= junction) return deck;
       if (s < approach) {
         const t = (s - 270) / (approach - 270);
         return lerp(elevation(270), floor + 0.9, smooth(t)) -
@@ -88,12 +89,14 @@
       }
       if (s <= crossing) return floor + 0.9 * (1 - smooth((s - approach) / (crossing - approach)));
       const t = (s - crossing) / (junction - crossing);
-      return lerp(floor, deck, smooth(t)) - 0.046 * (junction - crossing) * t * t * (1 - t);
+      const ramp=0.17;
+      const rise=t<ramp ? t*t/(2*ramp) : t>1-ramp ? 1-ramp-(1-t)**2/(2*ramp) : t-ramp/2;
+      return lerp(floor,deck,rise/(1-ramp));
     }
     const tufilla = {
-      crossing, approach, junction, deck, floor, oldBridge: 1027, radius: 6.4, spring: 2.15,
+      crossing, approach, junction, bankEnd, deck, floor, oldBridge: 1027, radius: 6.4, spring: 2.15,
       bankRise(p) {
-        return (deck - p.y) * smooth((p.s - 492) / 32) * smooth((1170 - p.s) / 60);
+        return (deck - p.y) * smooth((p.s - 492) / 32);
       },
     };
     // Smooth only the affected stretches, keeping the surveyed joins and timing distances.
@@ -126,7 +129,7 @@
         // steps just after clearing the south-east corner of the Baptistery.
         if (loop && s > 3241 && s < 3327) {
           z -= 0.32*smooth((s-3241)/28)*smooth((3327-s)/12);
-          z -= 1.14*smooth((s-3296)/12)*smooth((3327-s)/15);
+          z -= 1.65*smooth((s-3296)/11)*smooth((3327-s)/17);
         }
         if (!loop && (s < 45 || (s > 72 && s < 120) || s > 480)) {
           // Two tangent curves along the cathedral and onto Viale De Gasperi.
@@ -134,8 +137,8 @@
           const t = entry ? s / 45 : bend ? (s - 72) / 48 : (s - pitExit.start) / (pitExit.parallel - pitExit.start), u = 1 - t;
           const bezier = (a, b, c, d) => u ** 3 * a + 3 * t * u * u * b + 3 * t * t * u * c + t ** 3 * d;
           if (entry) {
-            x = bezier(points[0][0], -181, -170.4, -171.866);
-            z = bezier(points[0][1], 10.2, 15, 31.069);
+            x = bezier(points[0][0], -183.7, -170.4, -171.866);
+            z = bezier(points[0][1], 10.55, 17.15, 31.069);
           } else if (bend) {
             x = bezier(-175.28, -178.65, -174.4, -153.059);
             z = bezier(57.85, 83, 83.18, 87.119);
@@ -236,7 +239,7 @@
         }
         // The packed city already follows the former dip under Ponte Nuovo.
         const dip = smooth((s - 1010) / (crossing - 1010)) * smooth((junction - s) / (junction - crossing));
-        const lowering = loop && s > 270 && s < junction ?
+        const lowering = loop && s > 270 && s < bankEnd ?
           data.points[i][2] - (elevation(crossing) - floor) * dip - y : 0;
         return { x, z, y, dx: dx / l, dz: dz / l, grade: (b[2] - a[2]) / l, w, s, i, lowering };
       });
@@ -300,7 +303,8 @@
     return cap;
   }
   // At Porta Tufilla the gate piers are the barriers.
-  function hasBarrier(s) {
+  function hasBarrier(s,side) {
+    if (s>=3268 && s<3325) return side>0 && s>=3297 && s<3310;
     return s < 1142 || s > 1152;
   }
   global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };

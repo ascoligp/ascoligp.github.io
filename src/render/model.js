@@ -110,9 +110,14 @@
         position[i + 2] += 0.88 * smooth(Math.min(-465-x,x+479,-346-z,z+360) / 4);
       if (x > 227 && x < 237 && z > -193 && z < -176)
         position[i] -= 0.94 * smooth(Math.min(x-227,237-x,z+193,-176-z) / 3);
-      if (x < -330 || x > 320 || z > 0 || z < -385) continue;
+      if (x < -458 || x > 320 || z > 0 || z < -385) continue;
       const { p, d } = land.nearest(x, z);
       if (p?.lowering && d < 30) {
+        // Lift doors, windows and eaves together on the level promenade.
+        if (p.s>=1084.5) {
+          position[i+1] -= p.lowering*smooth((30-d)/12);
+          continue;
+        }
         const left = (z - p.z) * p.dx < (x - p.x) * p.dz;
         // Stretch the foot of the facade down to the bank, keeping ridges level.
         const slope = left && p.s > 520 ? smooth((135 - position[i + 1]) / 5) :
@@ -133,7 +138,7 @@
     const deck = AP.geometry.batches(materials);
     let crossBuilt = false, duomoCross = false;
     city.images.forEach((bytes, i) => {
-      if (bridge.has("@"+i) || surfaces.has("@"+i)) return;
+      if (!bytes.byteLength || bridge.has("@"+i) || surfaces.has("@"+i)) return;
       materials["@" + i] = relief(bytes, i>=36 ? materials.intonaco : i<15 ? materials.travertine : materials.stone);
     });
     // One mesh for each texture in each cell, as the batches of geometry.js.

@@ -4,7 +4,7 @@
   "use strict";
   const {at,adj}=AP.geometry;
   const pi=Math.PI;
-  const buildings=[599,317,118,30,23];
+  const buildings=[599,317,118,30,23,81];
   const shops=[
     [11328472851,"EDICOLA",-1099.6,-36.9,-1098.8,-38.7,-1.16,3.8],
     [637949783,"PIZZERIA",-1063.1,-23.6,-1061.51,-26.91,4.86,5.4],
@@ -47,7 +47,7 @@
     ashlar(wall,0,-0.6,-0.2,span,13.63,0.5,0xe4ddcf);
     for(let i=-4;i<=4;i++) {
       const x=i*bay;
-      AP.landmarks.arch(B,adj(wall,0,0,0.16),x,10.45,1.77,12.88,0.36,0.19);
+      AP.landmarks.arch(B,adj(wall,0,0,0.16),x,10.45,1.77,12.88,0.36,0.19,"travertine");
       if(i%2===0) {
         const slit=adj(wall,x,7.3,0.07);
         windowArch(slit,0.37,3.04,0x353639);
@@ -175,8 +175,22 @@
       B.quad("travertine",end(-0.5,true),end(-0.5,false),end(1.13,false),end(1.13,true),shade,0.83,0.8,0.27);
     }
 
-    // South face of San Giovanni. Keep the surveyed octagon, cupola and
-    // lantern, with deeper reveals and a pantile drip at the square base.
+    // Closed San Giovanni shell. The furnished survey, photo cutouts and
+    // interior pillars were removed from city.bin by tools/clean-city.mjs.
+    const centre=point(-235.12,157.45,8.86,pi/2-Math.atan(0.078));
+    ashlar(centre,0,-1.7,0,11.86,8.55,11.86);
+    const roof=turn(centre,pi/8);
+    ring(roof,12.28,6.63,0.22,6.68,shade,"travertine",8);
+    ring(roof,12.5,6.68,2.24,0.82,0xf2cbb4,"coppi",8);
+    ring(roof,14.74,0.91,0.21,0.91,pale,"travertine",8);
+    ring(roof,14.95,0.61,1.63,0.61,iron,"plain",8);
+    for(let i=0;i<8;i++) {
+      const shaft=adj(turn(roof,i*pi/4),0,0,0.68);
+      ring(shaft,14.95,0.12,1.65,0.1,pale,"travertine",6);
+    }
+    ring(roof,16.58,0.96,1.49,0.09,0xb58366,"coppi",8);
+    block(centre,0,18,0,0.075,0.82,0.075,iron,"plain");
+    block(centre,0,18.48,0,0.49,0.07,0.07,iron,"plain");
     const bapt=point(-234.665,157.45,14.77,pi/2-Math.atan(0.078));
     const west=point(-241.02,157.45,9.35,pi-Math.atan(0.078));
     ashlar(west,0,-0.5,0.04,11.92,7.32,0.28);
@@ -189,15 +203,18 @@
     ashlar(bapt,0,1.32,0.23,11.86,0.13,0.45);
     for(const x of [-5.64,5.64]) ashlar(bapt,x,1.45,0.12,0.54,5.18,0.22);
     ashlar(bapt,0,6.63,0.11,11.91,0.25,0.39);
-    B.quad("coppi",at(bapt,-6,6.88,0.39),at(bapt,6,6.88,0.39),
-      at(bapt,6,7.08,-0.41),at(bapt,-6,7.08,-0.41),0xffe6ca,0.95,3,0.22);
+    for(let i=0;i<4;i++) {
+      const base=adj(turn(centre,i*pi/2),0,0,5.93);
+      B.quad("coppi",at(base,-6.2,6.85,0.27),at(base,6.2,6.85,0.27),
+        at(base,4,7.76,-1.93),at(base,-4,7.76,-1.93),0xffe6ca,0.95,3,0.56);
+    }
     for(let i=0;i<8;i++) {
-      const face=point(-235.12,157.45,8.86,pi/2-Math.atan(0.078)+i*pi/4);
+      const face=turn(centre,i*pi/4);
       const drum=adj(face,0,0,5.96);
       ashlar(drum,0,6.76,-0.15,4.99,5.51,0.42,0xe6dece);
       for(const y of [7.62,12.21]) ashlar(drum,0,y,0,5.02,0.16,0.28);
       for(const x of [-1.57,0,1.57]) {
-        AP.landmarks.arch(B,adj(drum,0,0,0.08),x,11.02,0.66,12.2,0.24,0.12);
+        AP.landmarks.arch(B,adj(drum,0,0,0.08),x,11.02,0.66,12.2,0.24,0.12,"travertine");
         if(!x && !(i%2)) panel(drum,0,8.45,0.07,0.46,1.92,0x393435);
       }
       for(const x of [-2.355,-0.785,0.785,2.355]) {
@@ -406,7 +423,9 @@
       const wall=point((x+u)/2,y,(z+v)/2,Math.atan2(v-z,u-x)+pi/2);
       facade(adj(wall,0,0.88,0.08),width-0.18,rows,Math.max(1,Math.floor(width/3.25)),3.16,glass,balcony);
       block(wall,0,rows*3.16+0.12,0,width,0.24,0.48,trim);
-      block(wall,0,-0.84,0,width,1.39,0.28,grey);
+      // Ground the plinth at both ends of a sloping pit-side street.
+      const foot=Math.min(y-0.84,land.high(x,z),land.high(u,v))-0.3;
+      block(wall,0,foot-y,0,width,y+0.55-foot,0.28,grey);
     }
     frontage(173,10,11,152.83,4);
     frontage(173,11,12,152.83,4);
