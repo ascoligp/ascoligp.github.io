@@ -253,23 +253,32 @@
           eye.z += distance*Math.sin(forward);
           return eye;
         };
-        // Shorten the boom when the car rotates across a narrow street.
-        const boom = d === 2 ? 11.8 : 7.85;
-        const room = p.w + Math.sign(Math.sin(yaw))*r.lat;
-        const back = clamp((room-0.4)/Math.max(0.01,Math.abs(Math.sin(yaw))),3.5,boom);
-        camera.position.copy(cockpit ? point(0.37,1.34+r.heave) :
-          point(-back,(d===2 ? 5.22 : 2.83)+0.4*r.heave));
-        const target = point(9, cockpit ? 1.24+r.heave+7*r.pitch :
-          1.03+2*r.pitch-(innerHeight<=570 ? 0.85 : 0));
-        if (s.hit) {
-          camera.position.y += Math.sin(s.t * 129) * s.hit * 0.095;
-          camera.position.x += Math.cos(s.t * 113) * s.hit * 0.055;
+        if (d === 0) {
+          // Rotate a rigid offset with the road grade about the chassis.
+          // Clip foreground masonry during a spin instead of moving the eye.
+          const scale = 1 / Math.hypot(1, grade);
+          const back = (7.85 + 2.755*grade)*scale;
+          camera.position.copy(user.position);
+          camera.position.x -= back*Math.cos(forward);
+          camera.position.z -= back*Math.sin(forward);
+          camera.position.y += (2.755 - 7.85*grade)*scale;
+          camera.near = 4.8;
+          camera.fov = 61;
+        } else {
+          const room = p.w + Math.sign(Math.sin(yaw))*r.lat;
+          const back = clamp((room-0.4)/Math.max(0.01,Math.abs(Math.sin(yaw))),3.5,11.8);
+          camera.position.copy(cockpit ? point(0.37,1.34+r.heave) : point(-back,5.22+0.4*r.heave));
+          if (s.hit) {
+            camera.position.y += Math.sin(s.t * 129) * s.hit * 0.095;
+            camera.position.x += Math.cos(s.t * 113) * s.hit * 0.055;
+          }
+          camera.near = 0.1;
+          camera.fov = (cockpit ? 73 : 59) + r.v * 0.115;
         }
-        camera.lookAt(target);
+        camera.fov += clamp((1.28 - camera.aspect) * 24, 0, 27);
+        camera.lookAt(point(9, cockpit ? 1.24+r.heave+7*r.pitch :
+          1.03+2*r.pitch-(innerHeight<=570 ? 0.85 : 0)));
         camera.rotateZ(0.52*r.roll-0.02*r.delta);
-        camera.fov =
-          (d === 1 ? 73 : d === 2 ? 59 : 57) + r.v * 0.115 + clamp((1.28 - camera.aspect) * 24, 0, 27);
-        camera.near = 0.1;
         camera.far = 6400;
         fog.density = cfg.weather === 1 ? 0.0019 : 0.00145 + 0.00195 * s.clouds;
         lamps.forEach((l, i) =>

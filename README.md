@@ -46,7 +46,7 @@ Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because th
 | Open/close the DRS in a zone | E or tap the DRS box |
 | Shift up with the sequential gearbox | X or right mouse button |
 | Shift down with the sequential gearbox | Z or left mouse button |
-| Back away when stationary facing a wall | Hold brake for 0.6 s |
+| Reverse from rest, including at full steering lock | Hold brake for 0.6 s |
 | Reset to the centre line with a two-second time penalty | R |
 | Toggle sound | M |
 | Pause | Esc or P |

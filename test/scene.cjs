@@ -27,6 +27,7 @@ global.THREE.WebGLRenderer = class {
   setSize() {}
   render(s, c) {
     global.drawn = s;
+    global.eye = c;
     if (!this.called) {
       this.called = true;
       let draw = 0,
@@ -221,6 +222,16 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   (await makeWorld({}, tr, osm, land, {}, () => {})).render({ run, count: 2 }, { weather: 0, camera: 0 });
   const before = count(drawn, walls);
   const world = await makeWorld({}, tr, osm, land, {}, () => {}, city);
+  world.render({ run, count: 2 }, { weather: 0, camera: 0 });
+  const chase = new AP.Session(tr, { mode: 0, weather: 0, assist: 1 });
+  for (const [s,v,yaw,lat,heave] of [[0,0,0,0,0],[680,75,0,2,0.04],[3290,5,1.25,-1,-0.05]]) {
+    Object.assign(chase.player,{s,v,yaw,lat,heave,pit:-1});
+    chase.hit = +!!yaw;
+    world.render({run:chase,count:0},{weather:0,camera:0});
+    const pivot = new THREE.Vector3(...AP.geometry.at(chase.sample,lat,0.075+heave));
+    assert(Math.abs(eye.position.distanceTo(pivot)-Math.hypot(7.85,2.755))<1e-6);
+    assert.equal(eye.fov,61);
+  }
   world.render({ run, count: 2 }, { weather: 0, camera: 0 });
   const modelled = drawn.children.filter((o) => o.name.startsWith("city-"));
   const maggiore = modelled.filter(o => o.name === "city-maggiore");

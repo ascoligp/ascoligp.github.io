@@ -304,7 +304,7 @@
       [txt("Apri o chiudi il DRS", "Open or close the DRS"), "E"],
       [txt("Marcia su (cambio sequenziale)", "Shift up (sequential gearbox)"), "X", txt("Tasto destro", "Right button")],
       [txt("Marcia giù (cambio sequenziale)", "Shift down (sequential gearbox)"), "Z", txt("Tasto sinistro", "Left button")],
-      [txt("Retromarcia da fermo contro un muro", "Reverse when stopped against a wall"), txt("Tieni FRENO", "Hold BRAKE")],
+      [txt("Retromarcia da fermo", "Reverse from rest"), txt("Tieni FRENO", "Hold BRAKE")],
       [txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)"), "R"],
       [txt("Pausa", "Pause"), "Esc"],
       [txt("Gamepad · sterzo", "Gamepad · steering"), "LS"],

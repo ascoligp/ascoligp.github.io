@@ -158,3 +158,13 @@ for(let i=0;i<110;i++) trapped.step(dt,{stop:true,left:true});
 assert(trapped.player.reverse>0 && trapped.player.lat<1 && !trapped.penalty);
 for(let i=0;i<30;i++) trapped.step(dt,{});
 assert.equal(trapped.player.reverse,0);
+
+// Already steering at a shallow angle to either wall, before pressing brake.
+for (const assist of [0,1,2]) for (const side of [-1,1]) {
+  const r=road(assist,0), p=r.player;
+  Object.assign(p,{s:2600,lat:side*3.25,yaw:side*0.15,steer:side});
+  for(let i=0;i<120;i++) r.step(dt,{stop:true,tilt:side});
+  assert(p.reverse>2 && p.s<2599 && p.delta*side>0.5);
+  for(let i=0;i<30;i++) r.step(dt,{go:true,tilt:side});
+  assert(!p.reverse && !p.heldBrake);
+}
