@@ -134,7 +134,7 @@
     const active = rivals.filter((r) => !r.finish);
     if (!active.length) return;
     const running = active.filter((r) => r.pit < 0);
-    const cars = [...running, p].filter((r) => session.solid(r));
+    const cars = [...running, p].filter((r) => r.pit<0 && session.solid(r));
     // Lateral speed of a car, for the closing speed of a side contact.
     const drift = (r) => (r === p ? r.v * Math.sin(r.yaw) + r.vy * Math.cos(r.yaw) : r.stepping / dt);
     // Plan against the same snapshot, then integrate and resolve contacts.
@@ -193,5 +193,6 @@
     }
     for (const r of active) session.timing(r);
   }
-  Object.assign(AP, { teams, grid, opponents, racingLine, advance, gap });
+  const raceNumber = value => clamp(Math.round(Number(value)||1),1,99);
+  Object.assign(AP, { raceNumber, teams, grid, opponents, racingLine, advance, gap });
 })(AP);

@@ -14,7 +14,7 @@
     reverse:0, heldBrake:0, throttle:0, pressure:0, autoBrake:0, esc:false, lockup:0, wheelspin:0, abs:false, tc:false });
 
   class Session {
-    constructor(tr, cfg, order = null) {
+    constructor(tr, cfg, order = null, numbers = null) {
       this.tr = tr;
       this.cfg = { ...cfg };
       this.qualifying = !!(cfg.mode && cfg.qualifying && !order);
@@ -47,6 +47,13 @@
           const j = Math.floor(Math.random() * (i + 1));
           [this.rivals[i], this.rivals[j]] = [this.rivals[j], this.rivals[i]];
         }
+      }
+      this.player.number = AP.raceNumber(cfg.number);
+      const available = Array.from({length:99},(_,i)=>i+1).filter(n=>n!==this.player.number);
+      for (const r of this.rivals) {
+        const previous=available.indexOf(numbers?.[r.id]);
+        const index=previous<0 ? Math.floor(Math.random()*available.length) : previous;
+        r.number=available.splice(index,1)[0];
       }
       this.cars = [...this.rivals, this.player];
       this.cars.forEach((car, i) => {
@@ -104,7 +111,7 @@
         return b.s - a.s;
       });
     }
-    solid(p) { return this.race && !p.finish && p.pit < 0 && !p.merging; }
+    solid(p) { return !p.finish && (p.pit>=0 || (this.race && !p.merging)); }
     checkMerge(p) {
       if (p.merging && p.s > p.clearAt && !this.cars.some((b) =>
         b !== p && !b.finish && b.pit < 0 && Math.abs(AP.gap(p, b, this.tr.L)) < 8 &&
@@ -131,7 +138,7 @@
       if (p.choosing) {
         p.pendingTyre=id;
         p.choosing=false;
-        p.pitTime=3+5*p.damage;
+        if (p.pit===pitRules.stop(p.id)) this.beginService(p);
       } else p.compound=id;
       return true;
     }
@@ -192,9 +199,10 @@
       if (p.drs && !p.brakes && p.pit < 0) p.drs = 3 - p.drs;
       return p.drs;
     }
-    get onLimiter() { return this.player.pit >= 0 && this.player.pit < pitRules.release; }
+    get pitPilot() { return this.player.pit >= 0 && this.player.pit < pitRules.release; }
+    get onLimiter() { return this.pitPilot && this.player.pit >= pitRules.start; }
     autoGear(p) {
-      if (this.cfg.gearbox && !this.onLimiter) return;
+      if (this.cfg.gearbox && !this.pitPilot) return;
       const kmh = Math.round(p.v * 3.6);
       p.gear = 1;
       while (p.gear < 8 && kmh >= gearTops[p.gear - 1]) p.gear++;
@@ -208,7 +216,7 @@
     // Sequential gearbox: +1 up, -1 down. A downshift that takes the revs more than 2% over the limiter is refused.
     shift(direction) {
       const p = this.player, gear = p.gear + direction;
-      if (!this.cfg.gearbox || this.onLimiter || gear < 1 || gear > 8 ||
+      if (!this.cfg.gearbox || this.pitPilot || gear < 1 || gear > 8 ||
         (direction < 0 && p.v * 3.6 > 1.02 * gearTops[gear - 1])) return false;
       p.gear = gear;
       return true;
@@ -290,7 +298,7 @@
       if (this.damage && AP.body) AP.body.hit(p, point, normal, speed, half);
     }
     resetRoad() {
-      if (this.onLimiter) return;
+      if (this.pitPilot) return;
       Object.assign(this.player, { ...motion(), lat: 0, yaw: 0, v: 0, steer: 0, brakes: false, gear: 1, yawRate:0, slide:0 });
       this.penalty += 2;
       this.invalid = true;
@@ -299,7 +307,7 @@
       const { L, entry } = this.tr;
       const origin = Math.floor(prev / L) * L + entry;
       if (prev < 0 || p.completed + 1 >= this.laps || prev >= origin || p.s < origin) return;
-      Object.assign(p, { ...motion(), pit: 0, origin, entryLat: p.lat, served: false, pitTime: 0,
+      Object.assign(p, { ...motion(), pit: 0, origin, entryLat: p.lat, pendingTyre:null, waiting:false, served: false, pitTime: 0,
         yaw: 0, steer: 0, yawRate:0, slide:0, lockup:0, wheelspin:0, tc:false, abs:false, drs: 0, drsAt: -1, tow: 0, dirty: 0, wake: 0 });
       if (!this.race) {
         p.outLap = origin - entry + 2*L;
@@ -309,10 +317,22 @@
       }
       if (p === this.player) this.pitRequest = false;
     }
+    beginService(p) {
+      p.pitTime = 3 + 5*p.damage;
+      p.brakes = true;
+    }
+    // A car in the fast lane has priority over a car leaving its marks.
+    // Reserve room for the whole pull-out, including a closing car behind.
+    safeRelease(p) {
+      return !this.cars.some(b => {
+        if (b===p || b.finish || b.pit<0 || b.lat>1.45) return false;
+        const gap=b.pit-p.pit;
+        return gap<8 && gap > -6 - 1.15*b.v;
+      });
+    }
     drivePit(p, dt) {
-      const { tr } = this, { release, offset, limit } = pitRules;
+      const { tr } = this, { start, release, offset, limit } = pitRules;
       const stop = pitRules.stop(p.id);
-      if (p.choosing) return;
       if (p.pitTime > 0) {
         p.pitTime = Math.max(0, p.pitTime - dt);
         if (!p.pitTime) {
@@ -328,28 +348,52 @@
         }
         return;
       }
-      const target = p.pit >= release ? Math.min(37, this.pitSpeed[tr.pit.at(p.pit).i])
-        : p.served ? limit : Math.min(limit, Math.sqrt(23 * Math.max(0, stop - p.pit)));
+      if (p.pit === stop) {
+        if (p.choosing) return;
+        p.waiting = p.served && !this.safeRelease(p);
+        if (p.waiting) return;
+      }
+      const lane = -1.32;
+      // The approach is automatic but unrestricted until the 60 board.
+      // Brake progressively on the separate branch, after the fork.
+      const here = tr.pit.at(p.pit);
+      let target = p.pit < start ? Math.min(this.pitSpeed[here.i]+3,
+        Math.sqrt(limit*limit + 29*(start-p.pit))) :
+        p.pit >= release ? Math.min(37, this.pitSpeed[here.i]) :
+        p.served ? limit : Math.min(limit, Math.sqrt(23 * Math.max(0, stop - p.pit)));
+      let room = Infinity;
+      for (const b of this.cars) {
+        if (b===p || b.finish || b.pit<0 || b.pit<p.pit || (b.pit===p.pit && b.id>p.id)) continue;
+        // A parked car occupies its own marks, outside the through lane.
+        // Adjacent boxes are ten metres apart. The diagonal clears the
+        // next stationary car before their longitudinal envelopes meet.
+        if (b.pit===pitRules.stop(b.id) && b.lat===offset) continue;
+        if (p.lat>1.45 && p.pit<stop && b.lat< -0.85 && b.pit>=stop) continue;
+        room = Math.min(room,Math.max(0,b.pit-p.pit-5.8));
+        target = Math.min(target,Math.sqrt(b.v*b.v+24*room),b.v+room*1.6);
+      }
       p.brakes = p.v > target;
-      p.v = Math.min(target, p.v + dt * 10);
-      p.pit = Math.min(tr.pit.L, p.pit + dt * p.v);
+      p.v = clamp(target,Math.max(0,p.v-21*dt),p.v+10*dt);
+      const oldPit=p.pit, old=p.lat;
+      p.pit += Math.min(room,p.v*dt);
+      if (p.pit>=start && p.pit<release) {
+        p.v=Math.min(limit,p.v);
+        if (p===this.player && !p.served && !p.choosing && p.pendingTyre==null) {
+          p.choosing=true;
+          p.stoppedAt=this.t;
+        }
+      }
       if (p.pit >= stop - 0.01 && !p.served) {
         p.pit = stop;
         p.v = 0;
-        if (p === this.player) {
-          p.choosing = true;
-          p.stoppedAt = this.t;
-        } else {
-          p.pendingTyre = this.strategy(p);
-          p.pitTime = 3 + 5*p.damage;
-        }
         p.brakes = true;
+        if (p!==this.player) p.pendingTyre = this.strategy(p);
+        if (!p.choosing) this.beginService(p);
       }
-      p.travel += dt * p.v;
-      const old = p.lat;
-      p.lat = p.entryLat * (1 - smooth(p.pit / 30)) +
-        offset * smooth(1 - Math.abs(p.pit - stop) / 15);
-      p.yaw = Math.atan2(p.lat - old, Math.max(0.01, dt * p.v));
+      p.travel += p.pit-oldPit;
+      const through = lerp(p.entryLat,lane,smooth(p.pit/26)) * (1-smooth((p.pit-260)/40));
+      p.lat = lerp(through,offset,smooth(1-Math.abs(p.pit-stop)/7.6));
+      p.yaw = Math.atan2(p.lat-old,Math.max(0.01,p.pit-oldPit));
       this.pitProgress(p);
     }
     pitProgress(p) {
@@ -367,7 +411,16 @@
     driveRoad(p, dt, key) {
       const prev = p.s, pit = p.pit >= 0;
       const next = AP.vehicle.advance(this,p,dt,key);
-      if (pit) p.pit = Math.max(pitRules.release, next);
+      if (pit) {
+        // Keep the manual exit on the same physical lane as the AI.
+        let end=next;
+        for (const b of this.rivals) if (!b.finish && b.pit>=p.pit && b.pit>=0 &&
+          Math.abs(b.lat-p.lat)<2.1 && b.pit-end<5.4) {
+          end=Math.max(p.pit,b.pit-5.4);
+          p.v=Math.min(p.v,b.v);
+        }
+        p.pit=Math.max(pitRules.release,end);
+      }
       else p.s = next;
       if (!pit && prev > (this.cutUntil ?? -1) && AP.runoff(mod(next,this.tr.L),Math.sign(p.lat))
         && AP.offTrack(this.tr,p)) {
@@ -508,7 +561,7 @@
       if (this.variable) this.weatherStep(dt);
       this.hit = Math.max(0, this.hit - 3 * dt);
       const p = this.player, prevSpeed=p.v;
-      if (this.onLimiter) this.drivePit(p, dt);
+      if (this.pitPilot) this.drivePit(p, dt);
       else {
         const exiting = p.pit >= 0;
         this.driveRoad(p, dt, key);
@@ -518,7 +571,7 @@
       this.autoGear(p);
       if (this.rivals.length) AP.advance(this, dt);
       const sample=this.sample;
-      this.suspend(p,sample,prevSpeed,dt,this.onLimiter ? sample.k*p.v : p.yawRate);
+      this.suspend(p,sample,prevSpeed,dt,this.pitPilot ? sample.k*p.v : p.yawRate);
       for (const car of this.cars)
         car.flap = clamp(car.flap + dt * (car.drs === 2 ? 4 : -7), 0, 1);
       for (const car of this.cars) if (car.body && car.body.awake) AP.body.step(car.body, dt);

@@ -105,7 +105,7 @@ button:active {
   isolation: isolate;
 }
 /* Keep the wheels above the controls without stretching the paving or skyline. */
-#menu::before {
+#teamCover {
   content: "";
   position: absolute;
   z-index: -2;
@@ -113,7 +113,9 @@ button:active {
   right: 0;
   height: calc(106.5% - clamp(112px, 17vh, 180px));
   aspect-ratio: 16 / 9;
-  background: url(assets/grid.png) center / cover no-repeat;
+  width:auto;
+  object-fit:cover;
+  pointer-events:none;
   mask-image: linear-gradient(90deg, transparent, black 26%);
 }
 #menu::after {
@@ -1124,12 +1126,12 @@ progress::-webkit-progress-value {
   :root {
     --edge: 5.7vw;
   }
-  #menu::before {
+  #teamCover {
     top: auto;
     bottom: calc(24% + max(72px, 8.5vh) + 82px + env(safe-area-inset-bottom));
     height: clamp(56.25vw, 35vh, 85vw);
     width: 100%;
-    background-position: 91% center;
+    object-position: 91% center;
     mask-image: linear-gradient(transparent, black 15%, black 91%, transparent);
   }
   #menu::after {
@@ -1532,13 +1534,13 @@ progress::-webkit-progress-value {
     grid-template-columns: 1fr 1fr;
   }
   #setup button:only-child { grid-column: 1 / -1; }
-  #menu::before { bottom: calc(24% + max(72px, 8.5vh) + 99px + env(safe-area-inset-bottom)); }
+  #teamCover { bottom: calc(24% + max(72px, 8.5vh) + 99px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 1100px) and (orientation: landscape) {
   #setup button { padding: 0 8px; gap: 6px; font-size: 14px; }
 }
 @media (max-height: 570px) and (orientation: landscape) {
-  #menu::before { height: 87%; }
+  #teamCover { height: 87%; }
   #menu::after {
     background:
       linear-gradient(90deg, #080c12ed, #080c1299 30%, transparent 62%),
@@ -1619,8 +1621,8 @@ progress::-webkit-progress-value {
   grid-template-columns:100%;
   overflow-y:auto;
 }
-#menu::before, #hero, #menu header { grid-area:1/1/2/2; }
-#menu::before { height:100%; }
+#teamCover, #hero, #menu header { grid-area:1/1/2/2; }
+#teamCover { height:100%; }
 #dock {
   grid-area:2/1/3/2;
   position:relative;
@@ -1632,11 +1634,10 @@ progress::-webkit-progress-value {
 .byline { grid-area:2/1/3/2; bottom:calc(7px + env(safe-area-inset-bottom)); }
 @media (max-aspect-ratio:1/1) {
   #menu:not([hidden]) { grid-template-rows:minmax(320px,1fr) auto; }
-  #menu::before {
+  #teamCover {
     height:54%;
     bottom:calc(7vh + 17px);
-    background-size:cover;
-    background-position:80% center;
+    object-position:80% center;
   }
   #hero { top:14%; height:calc(86% - 10px); }
   #dock { padding-top:5px; gap:9px; }
@@ -1656,3 +1657,15 @@ progress::-webkit-progress-value {
   .compound-list i { width:42px; }
   #inside { padding:14px 20px; }
 }
+
+.squads { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0; }
+.squads label, #raceNumber {
+  display:flex; align-items:center; gap:9px; min-height:48px; padding:6px 12px;
+  background:#0c111b; color:white; border:1px solid #ffffff47; border-radius:6px;
+  cursor:pointer; font:inherit;
+}
+.squads label:has(:checked) { background:#361921; border-color:#ff5949; }
+.squads input { accent-color:#ff3426; margin:0; }
+.squads .livery { flex:none; }
+#raceNumber { width:82px; text-align:center; font:italic 800 24px Race; }
+@media(max-width:500px) { .squads { grid-template-columns:1fr; } }

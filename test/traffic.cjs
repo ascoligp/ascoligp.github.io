@@ -16,7 +16,8 @@ for (const car of AP.grid) {
   Object.assign(p, { s: tr.entry, lat: 0 });
   session.enterPit(p, tr.entry - 1);
   for (let i = 0; i < 2000 && !p.choosing; i++) session.drivePit(p, 1 / 90);
-  assert(p.choosing);
+  assert(p.choosing && session.onLimiter && p.v>0 && p.pit<AP.pitRules.stop(p.id));
+  for (let i=0;i<2000 && p.v>0;i++) session.drivePit(p,1/90);
   assert.equal(p.pit, AP.pitRules.stop(car.id));
   assert.equal(p.lat, AP.pitRules.offset);
 }
@@ -24,6 +25,55 @@ assert.equal(new AP.Session(tr, { mode: 0, weather: 0, assist: 0 }).rivals.lengt
 const race = (weather) => new AP.Session(tr, { mode: 1, weather, assist: 0 });
 const grid = () => race(0).order().map(p => p.id).join(",");
 assert(new Set(Array.from({ length: 5 }, grid)).size > 1);
+
+// Both player and AI must wait for fast traffic before pulling out.
+for (const playerFirst of [true,false]) {
+  const pit = new AP.Session(tr,{mode:1,number:71});
+  assert.equal(pit.player.number,71);
+  const pair=[pit.player,pit.rivals[0]];
+  const [leaving,passing]=playerFirst ? pair : pair.reverse();
+  const stop=AP.pitRules.stop(leaving.id);
+  for (const p of pair) Object.assign(p,{origin:tr.entry,entryLat:0,served:true});
+  Object.assign(leaving,{pit:stop,lat:AP.pitRules.offset,v:0});
+  Object.assign(passing,{pit:stop-14,lat:-1.32,v:AP.pitRules.limit});
+  pit.drivePit(leaving,1/90);
+  assert(leaving.waiting && leaving.pit===stop && leaving.v===0);
+  passing.pit=stop+9;
+  pit.drivePit(leaving,1/90);
+  assert(!leaving.waiting && leaving.pit>stop);
+}
+
+// Send the full field through the pits at 0.4 second intervals.
+// Cycle the order across adjacent stalls and check the whole queue clears.
+{
+  const session=race(0);
+  const cars=[...session.cars].sort((a,b)=>(a.id*5)%12-(b.id*5)%12);
+  let exits=0;
+  for(let n=0;n<4500 && exits<12;n++) {
+    for(const [i,p] of cars.entries()) {
+      if(n===i*36) {
+        Object.assign(p,{s:tr.entry,v:20,lat:0});
+        session.enterPit(p,tr.entry-0.1);
+      }
+      if(p.pit<0) continue;
+      if(p.pit<AP.pitRules.start) assert(!p.choosing);
+      session.drivePit(p,1/90);
+      if(p.choosing) {
+        assert(session.onLimiter && p.pit<AP.pitRules.start+0.2);
+        session.chooseTyre(1);
+        assert.equal(p.pitTime,0);
+      }
+      if(p.pit>=AP.pitRules.release) {
+        assert.equal(p.pitVisits,1);
+        p.pit=-1;
+        exits++;
+      }
+    }
+    for(const p of cars) if(p.pit>=0) for(const b of cars) if(b.pit>=0 && b.id>p.id)
+      assert(Math.abs(p.pit-b.pit)>=5.33 || Math.abs(p.lat-b.lat)>=2,"Pit overlap");
+  }
+  assert.equal(exits,12);
+}
 
 // The gap uses the previous passage at this line, independent of car speeds.
 const clock = race(0), driver = clock.player;
@@ -134,7 +184,11 @@ for (let i = 0; i <= 600 * 90 && !quali.finished; i++) quali.step(1 / 90, { go: 
 assert.equal(quali.t, 600);
 assert(quali.finished && quali.cars.every((r) => Number.isFinite(r.best) && !r.pitVisits));
 const order = quali.order().map((r) => r.id);
-const longRace = new AP.Session(tr, cfg, order);
+const numbers = Object.fromEntries(quali.cars.map(p=>[p.id,p.number]));
+assert.equal(quali.player.number,1);
+assert.equal(new Set(Object.values(numbers)).size,12);
+const longRace = new AP.Session(tr, cfg, order, numbers);
+for (const p of longRace.cars) assert.equal(p.number,numbers[p.id]);
 assert(longRace.wear && longRace.race);
 for (const [i, id] of order.entries()) assert.equal(longRace.order()[i].id, id);
 let stopped = 0, released = false;
@@ -149,11 +203,12 @@ for (let i = 0; i < 800 * 90 && !longRace.finished; i++) {
     assert.equal(p.lat, AP.pitRules.offset);
     assert.equal(p.v, 0);
   }
-  if (p.pit > 0 && p.pit < AP.pitRules.release) assert(p.v <= AP.pitRules.limit);
+  if (longRace.onLimiter) assert(p.v <= AP.pitRules.limit);
   if (p.pit > AP.pitRules.release && p.v > 25) released = true;
   if (i % 18 === 0) {
     for (const r of longRace.cars) {
-      if (r.pit >= 0 || r.merging) assert(!longRace.solid(r));
+      if (r.pit >= 0) assert(longRace.solid(r));
+      else if (r.merging) assert(!longRace.solid(r));
       assert(Number.isFinite(longRace.sampleFor(r).x + r.lat + r.s));
     }
   }

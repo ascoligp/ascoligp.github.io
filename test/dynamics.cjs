@@ -20,6 +20,8 @@ assert(pb && pb.time<solo.t/1.5);
 solo.pitRequest=true;
 rollUntil(()=>p.choosing);
 assert(!solo.ghost && !solo.trace.length);
+assert(solo.onLimiter && p.v>0 && p.pit<AP.pitRules.stop(p.id));
+rollUntil(()=>p.v===0);
 const stopped = solo.t;
 for(let i=0;i<180;i++) solo.step(dt,{go:true});
 assert(solo.t-stopped>1.99 && p.choosing && p.v===0 && p.compound===1);

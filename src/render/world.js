@@ -87,6 +87,7 @@
     const lamps = roads(B, tr, scene);
     B.flush(scene);
     const shadow = AP.sector.sunlight(renderer, scene, sky);
+    const service=AP.pitCrew(scene);
     const users = new Map(), bots = AP.grid.map(makeRival);
     const ghost = makeRival({ number: "", team: { color: "#82f6ff", accent: "#fff", name: "Ghost" } });
     const glass = new T.MeshBasicMaterial({ color: 0x7deeff, transparent: true, opacity: 0.26,
@@ -159,6 +160,7 @@
     function align(car, p, r, lean = 0, steer = 0) {
       car.position.set(...at(p, r.lat, 0.075+(r.heave||0)));
       car.rotation.set(Math.atan(p.grade)+(r.pitch||0), Math.atan2(-p.dx, -p.dz) - lean, r.roll||0, "YXZ");
+      car.userData.setNumber?.(r.number);
       car.userData.deform(r.body);
       car.userData.drive(-(r.delta ?? steer * 0.3), r.travel / 0.36, r.brakes || false, r.flap, r);
     }
@@ -169,6 +171,7 @@
       const touring = view.type === "tour",
         s = view.run,
         d = cfg.camera || 0;
+      service(touring ? null : s);
       marker.visible = touring;
       traces[0].visible = touring && view.overview;
       traces[1].visible = touring && !view.overview;
@@ -232,7 +235,7 @@
           const b = bots[bot.id], sample = s.sampleFor(bot);
           align(b, sample, bot, bot.yaw, bot.steer);
           b.visible = b.position.distanceTo(user.position) < 280 &&
-            (s.solid(bot) && s.solid(r) || b.position.distanceTo(user.position) > 4);
+            (bot.pit>=0 || r.pit>=0 || s.solid(bot) && s.solid(r) || b.position.distanceTo(user.position) > 4);
         }
         const replay = s.ghost;
         if (replay) {

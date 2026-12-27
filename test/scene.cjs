@@ -78,6 +78,7 @@ for (const m of [
   "render/city",
   "render/model",
   "render/circuit",
+  "render/crew",
   "render/world",
 ])
   file("src/" + m + ".js");
@@ -191,7 +192,7 @@ const depth = (p) => p.y - land.high(p.x, -390);
 assert(Math.abs(depth(crossing) - depth(tr.at(1010))) < 0.15);
 assert(Math.abs(crossing.y + tr.tufilla.bankRise(crossing) - tr.at(1200).y) < 0.01);
 assert(crossing.y + tr.tufilla.spring + tr.tufilla.radius < tr.at(1200).y - 0.9);
-for (let s = 270; s <= 1200; s++) {
+for (let s = 270; s <= tr.tufilla.bankEnd; s++) {
   const p = tr.at(s);
   for (const r of [-p.w, 0, p.w])
     assert(land.high(p.x - p.dz * r, p.z + p.dx * r) < p.y, "Terrain crosses road at " + s);
@@ -215,6 +216,11 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const packed = require("fs").readFileSync(path.resolve(__dirname, "../public/geo/city.bin"));
   const city = AP.model.parse(await AP.model.inflate(packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.length)));
   assert(city.faces > 50000 && city.data.length === city.faces * 9 && city.mapping.length === city.mapped * 6);
+  assert(city.images.slice(8,15).every(img=>!img.byteLength));
+  for (let i=0;i<city.faces;i++) {
+    const [a,b,c,d,e,f]=Array.from({length:6},(_,k)=>city.data[i+(k+3)*city.faces]);
+    assert(a*e!==b*d || b*f!==c*e || c*d!==a*f,"Zero area in city.bin at "+i);
+  }
   assert(city.buildings.length > 300 && city.buildings.every((i) => i < osm.buildings.length));
   assert(city.groups.reduce((n, g) => n + g[3] + g[4], 0) === city.faces);
   const count = (scene, test) => scene.children.filter(test).reduce((n, o) => n + o.geometry.index.count / 3, 0);
@@ -223,6 +229,16 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const before = count(drawn, walls);
   const world = await makeWorld({}, tr, osm, land, {}, () => {}, city);
   world.render({ run, count: 2 }, { weather: 0, camera: 0 });
+  const service = new AP.Session(tr, {mode:1});
+  for (const p of [service.player,service.rivals[0]])
+    Object.assign(p,{pit:AP.pitRules.stop(p.id),lat:AP.pitRules.offset,pitTime:1.55,pendingTyre:1});
+  world.render({run:service,count:0},{weather:0,camera:0});
+  const crew=drawn.children.filter(o=>o.name==="Pit crew");
+  assert.equal(crew.length,3);
+  assert(crew.every(o=>o.visible && o.count>=8 && o.instanceMatrix.array.every(Number.isFinite)));
+  assert.equal(crew[2].count,8*5);
+  world.render({run,count:0},{weather:0,camera:0});
+  assert(crew.every(o=>!o.visible && o.count===0));
   const chase = new AP.Session(tr, { mode: 0, weather: 0, assist: 1 });
   for (const [s,v,yaw,lat,heave] of [[0,0,0,0,0],[680,75,0,2,0.04],[3290,5,1.25,-1,-0.05]]) {
     Object.assign(chase.player,{s,v,yaw,lat,heave,pit:-1});

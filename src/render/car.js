@@ -210,6 +210,7 @@
       );
       parent.add(m);
       if (parent === body) skins.push(m);
+      return m;
     }
     const light = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, color: 0x740400 });
     const shadow = new T.Mesh(
@@ -357,7 +358,15 @@
           false,
         );
       }
-      decal(0.224, 0.244, 0, 0.526, -1.58, -P / 2 - 0.2, badge(number), true);
+    }
+    if (number !== "") {
+      const plate = decal(0.224, 0.244, 0, 0.526, -1.58, -P / 2 - 0.2, badge(number), true);
+      body.userData.setNumber = value => {
+        if (value === number) return;
+        number = value;
+        plate.material.map = badge(value);
+        body.name = "CT27 • " + name + " " + value;
+      };
     }
     // Driver seat, visor, roll protection, mirrors.
     oval(0, 0.631, -0.086, 0.283, 0.097, 0.491, ebony);
@@ -870,7 +879,9 @@
     };
     body.userData.drive = (steer, wheelRadians, braking, opening = 0, car) => {
       if (car?.suspension) {
-        stripe.color.set(AP.tyres[car.compound].color);
+        const replacing=car.pitTime>0 && car.pitTime<1.47 && car.pendingTyre!=null;
+        stripe.color.set(AP.tyres[replacing ? car.pendingTyre : car.compound].color);
+        for (const wheel of rolls) wheel.visible=!(car.pitTime>0.74 && car.pitTime<2.2);
         for (let i=0;i<4;i++) {
           const axle=axles[i];
           axle.position.y+=car.suspension[i]-(axle.userData.travel||0);
