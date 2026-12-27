@@ -7,7 +7,7 @@
   // the monuments from 3D Warehouse, which bring their own photos and coordinates.
 
   // Metres covered by one repeat of each texture.
-  const spans = { stone: 6, rubble: 3.2, intonaco: 4, brick: 1.6, tile: 4, serranda: 1.6, grille: 1 };
+  const spans = { stone: 6, travertine: 6, rubble: 3.2, intonaco: 4, brick: 1.6, tile: 4, serranda: 1.6, grille: 1 };
 
   async function inflate(buffer) {
     const bytes = new Uint8Array(buffer);
@@ -47,7 +47,7 @@
   // courses as the game for plain surfaces, preserving the original UVs
   // only where windows, arches, clock faces or reliefs live in the image.
   const surfaces = new Map([
-    [0,"stone"], [1,"rubble"], [2,"coppi"], [4,"stone"], [6,"stone"], [11,"stone"],
+    [0,"travertine"], [1,"rubble"], [2,"coppi"], [4,"travertine"], [6,"travertine"], [11,"travertine"],
     [13,"lastricato"], [14,"coppi"], [15,"coppi"], [16,"stone"], [17,"stone"],
     [18,"plain"], [20,"stone"], [22,"lastricato"], [32,"stone"], [33,"lastricato"],
     [34,"coppi"], [35,"coppi"]
@@ -95,8 +95,9 @@
     const { smooth } = AP;
     for (let i = 0; i < position.length; i += 3) {
       const x = position[i], z = position[i + 2];
-      if (x > -275 && x < -205 && z > 18 && z < 64)
-        position[i + 2] += 3.4 * smooth(Math.min(x + 275, -205 - x, 64 - z) / 12);
+      if (x > -275 && x < -190 && z > 15.5 && z < 64)
+        position[i + 2] += AP.arringo.setback * smooth(Math.min(x + 275, 64 - z) / 12) *
+          smooth((-190-x)/8) * (x > -225 ? 1 : smooth((z-15.5)/2));
       if (x > 282 && x < 330 && z > -55 && z < -5)
         position[i] += 6 * smooth(Math.min(x - 282 - 5 * smooth((-z - 14) / 10), 330 - x, z + 55, -5 - z) / 6);
       if (x > 180 && x < 230 && z < -18 && z > -32)
@@ -133,7 +134,7 @@
     let crossBuilt = false, duomoCross = false;
     city.images.forEach((bytes, i) => {
       if (bridge.has("@"+i) || surfaces.has("@"+i)) return;
-      materials["@" + i] = relief(bytes, i>=36 ? materials.intonaco : materials.stone);
+      materials["@" + i] = relief(bytes, i>=36 ? materials.intonaco : i<15 ? materials.travertine : materials.stone);
     });
     // One mesh for each texture in each cell, as the batches of geometry.js.
     const parts = new Map();
@@ -190,7 +191,7 @@
           if (part.name === "plain" && Math.abs(x+247.79)<0.15 &&
               Math.abs(z-47.95)<0.64 && Math.min(ay,ay+ey,ay+fy)>199.85) {
             if (!duomoCross) {
-              const foot = {x:-247.79,y:199.88,z:47.95+(land ? 3.4 : 0),dx:1,dz:-0.095};
+              const foot = {x:-247.79,y:199.88,z:47.95+(land ? AP.arringo.setback : 0),dx:1,dz:-0.095};
               deck.box(foot,0.17,3.32,0.17,0x35463f);
               deck.box({...foot,y:201.98},1.87,0.16,0.17,0x35463f);
               duomoCross = true;

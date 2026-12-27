@@ -181,7 +181,10 @@
         p.drs = +(!this.race || (p.completed > 0 && this.gapAhead(p) < 1));
       }
       p.drsAt = p.s;
-      if (p.brakes || this.wet || p.pit >= 0) p.drs = 0;
+      // Braking normally shuts the wing before Arringo. A coasting car
+      // or a wall contact must not carry DRS past the Musa steps.
+      const station = mod(p.s,this.tr.L);
+      if (p.brakes || this.wet || p.pit >= 0 || (station>=3290 && station<drsLines[1])) p.drs = 0;
       else if (p.drs && p !== this.player) p.drs = 2;
     }
     toggleDrs() {

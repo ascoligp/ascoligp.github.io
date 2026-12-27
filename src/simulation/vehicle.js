@@ -63,12 +63,11 @@
     p.throttle *= p.pressure ? 0 : clamp(-demand/3, 0, 1);
   }
 
-  // Back away from a wall at walking pace. Only a deliberate brake hold
-  // at rest engages reverse. The same tyres, yaw and barriers still apply.
-  function recover(p,q,key,dt) {
-    const facing = Math.sign(p.lat)*Math.sin(p.yaw)>0.25 && Math.abs(p.lat)>q.w-3;
-    const stopped = p.v<0.15 && Math.abs(p.vy)<0.25 && Math.abs(p.yawRate)<0.25;
-    if (key.stop && !key.go && ((facing && stopped) || p.reverse)) p.heldBrake+=dt;
+  // One short reverse manoeuvre per deliberate brake hold. Neither rack
+  // position nor the angle of a nearby wall determines gear selection.
+  function recover(p,key,dt) {
+    const stopped = p.v<0.15 && Math.abs(p.vy)<0.25;
+    if (p.pressure && !key.go && (stopped || p.heldBrake>0.6)) p.heldBrake+=dt;
     else p.heldBrake=0;
     const target = p.heldBrake>0.6 && p.heldBrake<2.1 ? 2.5*p.pressure : 0;
     p.reverse=approach(p.reverse,target,dt*(target ? 5 : 10));
@@ -164,16 +163,12 @@
       extent*Math.hypot(1,slope));
     if (Math.abs(p.lat)<=edge) return;
     p.lat = side*Math.max(0,edge);
-    if (p.reverse && nx>0) {
-      p.reverse=0;
-      p.heldBrake=0;
-    }
     const arm = x*ny-y*nx;
-    const closing = -(p.v*nx + p.vy*ny + p.yawRate*arm);
+    const closing = -((p.v-p.reverse)*nx + p.vy*ny + p.yawRate*arm);
     if (closing<=0) return;
     const impulse = closing*(1+car.restitution)/(1+arm*arm/car.inertia);
     // Include contact rotation and the angular response to the normal impulse.
-    const tangent = -p.v*ny+p.vy*nx - extent*(p.yawRate+arm*impulse/car.inertia);
+    const tangent = -(p.v-p.reverse)*ny+p.vy*nx - extent*(p.yawRate+arm*impulse/car.inertia);
     const friction = line ? 0 : clamp(-tangent/(1+extent*extent/car.inertia), -car.friction*impulse, car.friction*impulse);
     p.v = Math.max(0,p.v + impulse*nx-friction*ny);
     p.vy += impulse*ny+friction*nx;
@@ -191,9 +186,9 @@
     const pit = p.pit>=0, path = pit ? run.tr.pit : run.tr;
     const q = run.sample, profile = profiles[run.cfg.assist] || profiles[0];
     commands(p,key,profile,dt);
-    recover(p,q,key,dt);
+    recover(p,key,dt);
     const grip = run.grip(p);
-    if (profile.pilot) pilot(run,path,p,q,grip,dt);
+    if (profile.pilot && !p.reverse) pilot(run,path,p,q,grip,dt);
     p.brakes = p.pressure>0;
     if (!pit) run.updateDrs(p);
     run.autoGear(p);
