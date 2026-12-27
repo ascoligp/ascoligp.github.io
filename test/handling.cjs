@@ -168,3 +168,24 @@ for (const assist of [0,1,2]) for (const side of [-1,1]) {
   for(let i=0;i<30;i++) r.step(dt,{go:true,tilt:side});
   assert(!p.reverse && !p.heldBrake);
 }
+
+// Piazza Arringo. The assisted driver brakes before the narrow passage.
+// In manual modes a full-throttle pursuit of the bend runs into the steps.
+for (const assist of [0,1,2]) {
+  const r=road(assist,46), p=r.player;
+  Object.assign(p,{s:3220,drs:2,drsAt:3220,flap:1});
+  let braking=0;
+  for(let i=0;i<540 && p.s<3327 && r.lastImpact<0;i++) {
+    const q=r.sample, d=Math.max(6,p.v*0.36), a=tr.at(p.s+d);
+    const bearing=Math.atan2(a.z-q.z-q.dx*p.lat,a.x-q.x+q.dz*p.lat)-p.yaw-Math.atan2(q.dz,q.dx);
+    const tilt=Math.atan(2*AP.vehicle.wheelbase*Math.sin(bearing)/d)/AP.vehicle.steeringRange(p.v);
+    r.step(dt,{go:true,tilt:assist ? tilt : 0});
+    if (p.brakes && !braking) {
+      braking=p.s;
+      assert(!p.drs);
+    }
+  }
+  assert(!p.drs && !p.flap);
+  if (!assist) assert(braking>3220 && braking<3280 && p.s>=3327 && r.lastImpact<0);
+  else assert(!braking && r.lastImpact>0 && p.lat>0 && p.s>3299 && p.s<3309);
+}

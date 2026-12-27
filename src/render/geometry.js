@@ -116,6 +116,20 @@
         grit(c, w, h, 29);
       }),
     );
+    // Cool, porous travertine on Piazza Arringo. Keep the stream used
+    // for the other facades and the distribution of trees unchanged.
+    const saved = seed;
+    seed = 16433;
+    mk("travertine", tex(512,512,(c,w,h) => {
+      stone(c,w,h,"#e1d9c9",32);
+      for (let i=0;i<12000;i++) {
+        const x=rand()*w, y=rand()*h;
+        c.fillStyle = i%3 ? "#54432f25" : "#fffceb50";
+        c.fillRect(x,y,1+rand()*5,0.6+rand());
+      }
+      grit(c,w,h,34);
+    }));
+    seed = saved;
     for (let k = 0; k < 5; k++) mk("wall" + k, facade(k));
     // Reclaimed pantiles. Shade the curved barrel independently of the
     // patches of pale lime, fired clay and darkened joints in each course.
@@ -363,9 +377,10 @@
         B = add(b, v),
         C = add(c, v),
         D = add(d, v);
-      const u = name === "stone" ? width / 6 : 1,
-        t = name === "stone" ? length / 6 : 1,
-        h = name === "stone" ? height / 6 : 1;
+      const masonry = name === "stone" || name === "travertine";
+      const u = masonry ? width / 6 : 1,
+        t = masonry ? length / 6 : 1,
+        h = masonry ? height / 6 : 1;
       quad(name, a, b, B, A, color, shade * 0.82, u, h);
       quad(name, c, d, D, C, color, shade * 0.74, u, h);
       quad(name, d, a, A, D, color, shade * 0.57, t, h);

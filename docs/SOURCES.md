@@ -62,3 +62,7 @@ The views supplied by the player and the local OSM extract guide the building fo
 The [Federazione Italiana Giochi Storici](https://www.feditgiochistorici.it/ascolipiceno/ita_def.asp) lists the colours of the six sestieri. The liveries and car numbers are original to the game.
 
 The bridge locations use the bundled OpenStreetMap ways. The models interpret the [river spans and road arch of Ponte Nuovo](https://www.habitualtourist.com/ascoli-piceno/ascoli-piceno-citta/campo-parignano/ponte-nuovo), [Ponte Tufillo](https://it.wikipedia.org/wiki/Ponte_Tufillo) and [Ponte Maggiore](https://www.habitualtourist.com/ascoli-piceno/ascoli-piceno-citta/porta-maggiore/ponte-maggiore). Dimensions are approximate.
+
+### Piazza Arringo and the Porta della Musa
+
+The side entrance and street-facing masonry follow the supplied view of 11 Piazza Arringo from November 2014 and the existing monument models credited in STREETVIEW.md. Additional visual references were the simplified views of the [cathedral](https://github.com/g95g95/Gioco_Oca_AScoli/blob/develop/docs/img/caselle/c51.jpg) and [Baptistery](https://github.com/g95g95/Gioco_Oca_AScoli/blob/develop/docs/img/caselle/c56.jpg). The new stone courses and architectural details are generated locally. No reference images were added to the build.

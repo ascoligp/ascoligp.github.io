@@ -19,6 +19,10 @@ Porta Gemina has two travertine arches beside the existing building. The seven-m
 
 `src/render/arringo.js` adds Santa Croce, San Giuliano, the courthouse, Santa Maria della Carità, the memorial in Piazza Roma, the loggia of Palazzo dell’Arengo, the bishop’s palace and the gardens. The 28 additional sign records preserve OSM node IDs, projected positions and separate facade anchors. Only generic categories appear. Dimensions, colours and reliefs are visual estimates based on the aerial views and references in SOURCES.md. All generic roof slots now sample the same coppi material, including the legacy tile groups in city.bin.
 
+The north wall of Sant’Emidio and the south wall of San Giovanni share a 5.36 m minimum racing corridor with barriers against the stone bases. The sampled centreline turns left at the end of the Baptistery and back right around the Porta della Musa landing. The two flights of steps follow the rear of the right barrier. Track samples drive the collision boundary, braking profile and rendered asphalt. The timing distances and pit connection are unchanged.
+
+The packed cathedral moves up to 1.04 m south, down from 3.40 m. Its spire cross and the new north arcade use the same offset. The west fronts, campanile, octagonal arcade, portal and stair dimensions are artistic estimates. The local travertine texture uses six-metre repeats and its own random seed.
+
 The pit exit curves towards the monument from pit station 480 m. A solid line begins near 545 m. The car follows a parallel taper to a point 4.12 m right of the main centreline at lap station 260 m. Steering guidance protects the left edge of the exit lane and the AI favours the far side of the straight. The corridor is a game adaptation of the garden approach. DRS activation lines are at 2500 and 3368 m.
 
 ## Road and terrain

@@ -18,7 +18,7 @@ for (const p of tr.pit.nodes) if (p.s < 120) assert(Math.abs(p.k) < 0.07);
 assert(tr.at(1147).w > 4.05);
 assert(tr.at(3301).k < -0.02 && tr.at(3311).k > 0.02);
 for (const side of [-1, 1]) {
-  assert(!AP.hasBarrier(1147, side) && !AP.hasBarrier(3290, side));
+  assert(!AP.hasBarrier(1147, side) && AP.hasBarrier(3290, side));
   assert(AP.hasBarrier(1130, side) && AP.hasBarrier(1160, side));
 }
 assert(tr.street(0) === "Corso Vittorio Emanuele");
@@ -271,7 +271,7 @@ assert.equal(drsAt({ mode: 0, weather: 2 }).toggleDrs(), 0);
 assert.equal(drsAt({ mode: 1 }, 30, 0).player.drs, 0);
 assert.equal(drsAt({ mode: 1 }, 30, 1).player.drs, 1);
 assert.equal(drsAt({ mode: 1 }, 150, 1).player.drs, 0);
-// A fixed endpoint never closes the flap. Only the next line grants another activation.
+// Lifting on the straight leaves DRS open. Only a new line grants another activation.
 const shut = drsAt({ mode: 0 }), flap = drsAt({ mode: 0 });
 assert.equal(flap.toggleDrs(), 2);
 flap.step(1 / 90, { go: true });
@@ -288,6 +288,14 @@ assert(flap.player.flap > 0 && flap.player.flap < 1);
 assert.equal(flap.player.drs, 0);
 flap.step(1 / 90, {});
 assert.equal(flap.toggleDrs(), 0);
+
+// The first zone ends before the steps, even on a slow approach without braking.
+for (const lap of [0,1]) {
+  const slow = onRoad({mode:0,assist:1,weather:0});
+  Object.assign(slow.player,{s:lap*tr.L+3289.9,v:12,drs:2,flap:1});
+  for(let i=0;i<20;i++) slow.step(1/90,{});
+  assert(!slow.player.brakes && !slow.player.flap && !slow.toggleDrs());
+}
 
 // The second activation survives the timing line, including a lap change.
 flap.player.s = AP.drsLines[1] + 1;

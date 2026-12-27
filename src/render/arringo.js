@@ -36,7 +36,180 @@
     [938142609,"FORNO",-164.1,70.9,-166.43,71.13,3.22,3.8],
   ];
 
+  // Distances in metres along the surveyed north face. Positive depth
+  // projects towards the track. Keep the spire and facade on the same fit.
+  const setback=1.04;
+  function churches(B,tr,{point,turn,block,panel,ring,windowArch,portal,pediment}) {
+    const pale=0xfffaf0, shade=0xb3a99a, iron=0x46534c;
+    const ashlar=(p,x,y,f,w,h,d,col=pale)=>block(p,x,y,f,w,h,d,col,"travertine");
+    const wall=point(-232.5,157.4,20.63+setback,-pi/2-Math.atan(0.095));
+    const bay=4.2, span=9*bay;
+    ashlar(wall,0,-0.6,-0.2,span,13.63,0.5,0xe4ddcf);
+    for(let i=-4;i<=4;i++) {
+      const x=i*bay;
+      AP.landmarks.arch(B,adj(wall,0,0,0.16),x,10.45,1.77,12.88,0.36,0.19);
+      if(i%2===0) {
+        const slit=adj(wall,x,7.3,0.07);
+        windowArch(slit,0.37,3.04,0x353639);
+        for(let j=1;j<5;j++) panel(slit,0,j*0.63,0.02,0.74,0.04,iron);
+      }
+    }
+    for(let i=0;i<=9;i++) {
+      const x=i*bay-span/2;
+      ashlar(wall,x,0,0.09,0.66,12.88,0.49);
+      for(const [h,w] of [[10.14,0.8],[10.3,1.02],[10.45,1.15]])
+        ashlar(wall,x,h,0.15,w,0.15,0.52);
+      if(i===2 || i===6) {
+        const pipe=adj(wall,x,0,0.43);
+        ring(pipe,0,0.083,12.9,0.083,iron,"plain",8);
+        for(let y=1.8;y<12;y+=2.6) ring(pipe,y,0.105,0.065,0.105,0x312f2b,"plain",8);
+      }
+    }
+    for(const [y,h,d,col] of [[-0.8,2.1,0.34,0xd3cabb],[1.3,0.14,0.4,pale],[1.51,0.08,0.36,pale],
+      [12.69,0.14,0.46,shade],[12.83,0.24,0.54,pale],[13.07,0.12,0.69,pale]])
+      ashlar(wall,0,y,0,span+0.69,h,d*2,col);
+
+    // West front facing Piazza Arringo. Keep the four existing columns.
+    const front=point(-251.93,157.7,38.38+setback,pi-Math.atan(0.095));
+    ashlar(front,0,-0.5,-0.03,31.9,14.95,0.28);
+    portal(adj(front,0,0,0.16),3.7,4.92);
+    pediment(adj(front,0,7.36,0.46),8.22,1.98);
+    for(const side of [-1,1]) {
+      windowArch(adj(front,side*11,0.36,0.18),1.43,2.77,0x897961);
+      ashlar(front,side*11,7.04,0.21,3.34,0.22,0.36);
+      windowArch(adj(front,side*0.68,9.33,0.16),0.52,1.68);
+    }
+    for(const y of [11.77,12.12,14.25]) ashlar(front,0,y,0.46,32.42,0.32,1.12);
+    for(let i=0;i<4;i++) ashlar(front,0,-0.31+i*0.14,1.08,7.44,0.14,3.21-i*0.71);
+    ashlar(front,0,14.55,0.17,32.28,1.22,1.41);
+    ashlar(front,0,15.77,0.31,32.54,0.21,1.74);
+    ashlar(front,10.86,15.9,-2.61,6.17,3.94,6.29);
+    ashlar(front,10.86,19.84,-2.61,6.42,0.26,6.53);
+    const tower=point(-247.79,174.38,47.95+setback,pi-Math.atan(0.095));
+    ashlar(tower,0,0,0,6.11,16.82,6.11);
+    for(let i=0;i<4;i++) {
+      const face=adj(turn(tower,i*pi/2),0,0,3.13);
+      for(const x of [-1.22,1.22]) windowArch(adj(face,x,10.48),0.86,3.64);
+      for(const y of [4.3,9.95,15.77]) ashlar(face,0,y,0,6.64,0.32,0.46);
+      panel(face,0,5.83,0,0.43,1.48,iron);
+    }
+
+    // The survey has untextured cut faces beyond the portal. Return the
+    // plinth around the projecting chapel and dress its gable in stone.
+    ashlar(wall,20.18,0,-0.31,2.83,12.9,0.55);
+    const chapel=point(-204.77,157.24,17.09,-pi/2-Math.atan(0.095));
+    ashlar(chapel,0,-0.6,-1.34,13.07,11.06,2.96);
+    ashlar(chapel,0,1.29,-1.34,13.24,0.24,3.23);
+    ashlar(chapel,0,10.15,-0.21,13.4,0.36,1.13);
+    pediment(adj(chapel,0,10.48,0.18),12.86,2.32);
+    for(const x of [-4,0,4]) windowArch(adj(chapel,x,4.4,0.19),0.54,3.3);
+    // Paving over the old wider alignment and the side lane.
+    for(const p of tr.nodes) if(p.s>3294 && p.s<3325) {
+      const q=tr.point(p.i+1);
+      for(const side of [-1,1]) B.quad("lastricato",
+        at(p,side*p.w,-0.07),at(q,side*q.w,-0.07),at(q,side*(q.w+8),-0.07),
+        at(p,side*(p.w+8),-0.07),0xe6d9c6,0.9,tr.ds/8,1,p.s/8);
+    }
+
+    // Porta della Musa. Recessed timber leaves, carved jambs, lunette,
+    // concentric archivolts and a projecting metal weather hood.
+    const door=adj(wall,3*bay,2,0.22);
+    ashlar(door,0,0,0,3.24,4.41,0.55);
+    panel(door,0,0,0.29,2.4,4.12,0x281e19);
+    for(const side of [-1,1]) {
+      ashlar(door,side*1.38,0,0.34,0.37,4.13,0.29);
+      ashlar(door,side*1.38,0,0.38,0.52,0.53,0.39,shade);
+      ashlar(door,side*1.38,3.81,0.37,0.55,0.29,0.41);
+      for(let j=0;j<5;j++) {
+        const x=side*0.59, y=j*0.79+0.09;
+        block(door,x,y,0.32,1.08,0.72,0.07,0x70442c,"plain");
+        panel(door,x,y+0.075,0.36,0.89,0.56,0x503225);
+      }
+      ring(adj(door,side*0.19,1.43,0.41),0,0.05,0.23,0.05,0xb28449,"plain",8);
+    }
+    for(const [h,w] of [[4.1,3.43],[4.28,3.69]]) ashlar(door,0,h,0.27,w,0.18,0.81);
+    const arc=(i,r,f)=>at(door,r*Math.cos(i*pi/24),4.46+r*Math.sin(i*pi/24),f);
+    for(let i=0;i<24;i++) {
+      B.push("travertine",[arc(i,1.3,0.21),arc(i+1,1.3,0.21),arc(0,0,0.21)],
+        shade,0.83,[0,0,0.03,0,0,0.22],[0,1,2]);
+      for(const [r,t,f,col] of [[1.27,0.16,0.41,pale],[1.43,0.21,0.52,0xe4d5bb],[1.64,0.12,0.68,iron]]) {
+        B.quad("travertine",arc(i,r,f),arc(i+1,r,f),arc(i+1,r+t,f),arc(i,r+t,f),col,0.85+i%3*0.06,0.08,0.06);
+        for(const a of [r,r+t]) B.quad("plain",arc(i,a,0),arc(i+1,a,0),arc(i+1,a,f),arc(i,a,f),col,0.6);
+      }
+    }
+    block(door,0,6.17,0.27,0.09,0.76,0.09,iron,"plain");
+    block(door,0,6.57,0.27,0.47,0.09,0.09,iron,"plain");
+
+    // Cut each tread against the actual outer barrier edge. Both flights
+    // meet the level landing, with no strip of sidewalk behind the wall.
+    const edge=tr.nodes.filter(p=>p.s>3296 && p.s<3328).map(p=>adj(p,p.w+0.32));
+    const section=x=>{
+      const i=edge.findIndex(q=>q.x>=x), a=edge[i-1], b=edge[i];
+      const z=AP.lerp(a.z,b.z,(x-a.x)/(b.x-a.x));
+      return (y,front)=>[x,wall.y+y,front ? z : wall.z-0.095*(x-wall.x)+0.4];
+    };
+    const flight=(start,end)=>{
+      for(let i=0;i<10;i++) {
+        const a=section(AP.lerp(start,end,i/10)), b=section(AP.lerp(start,end,(i+1)/10));
+        const y=0.38+i*0.18;
+        B.quad("travertine",a(-0.5,true),b(-0.5,true),b(y,true),a(y,true),shade,0.78,0.08,y/6);
+        B.quad("travertine",a(y-0.18,false),a(y-0.18,true),a(y,true),a(y,false),pale,0.65,0.5,0.04);
+        B.quad("travertine",a(y,false),a(y,true),b(y,true),b(y,false),pale,1,0.5,0.06);
+      }
+    };
+    flight(-225.2,-221.65);
+    flight(-214.2,-218.15);
+    const left=section(-221.65), right=section(-218.15);
+    B.quad("travertine",left(2,false),left(2,true),right(2,true),right(2,false),pale,1,0.52,0.58);
+    B.quad("travertine",left(-0.5,true),right(-0.5,true),right(2,true),left(2,true),pale,0.75,0.66,0.42);
+
+    // Carry the stone base past the return flight, up to the pit opening.
+    const corners=[-214.2,...edge.filter(p=>p.x>-214.2 && p.s<3325).map(p=>p.x)];
+    for(let i=1;i<corners.length;i++) {
+      const a=section(corners[i-1]), b=section(corners[i]);
+      B.quad("travertine",a(-0.5,true),b(-0.5,true),b(1.13,true),a(1.13,true),shade,0.81,0.3,0.27);
+      B.quad("travertine",a(1.13,true),b(1.13,true),b(1.13,false),a(1.13,false),pale,0.92,0.3,0.68);
+    }
+    for(const x of [corners[0],corners.at(-1)]) {
+      const end=section(x);
+      B.quad("travertine",end(-0.5,true),end(-0.5,false),end(1.13,false),end(1.13,true),shade,0.83,0.8,0.27);
+    }
+
+    // South face of San Giovanni. Keep the surveyed octagon, cupola and
+    // lantern, with deeper reveals and a pantile drip at the square base.
+    const bapt=point(-234.665,157.45,14.77,pi/2-Math.atan(0.078));
+    const west=point(-241.02,157.45,9.35,pi-Math.atan(0.078));
+    ashlar(west,0,-0.5,0.04,11.92,7.32,0.28);
+    ashlar(west,0,-0.2,0.12,12,0.68,0.35,shade);
+    for(let i=0;i<4;i++) ashlar(west,0,0.16*i,0.52,2.54,0.16,1.8-0.34*i);
+    portal(adj(west,0,0.64,0.27),1.62,3.13,false);
+    windowArch(adj(west,0,5.64,0.25),0.24,0.91);
+    ashlar(bapt,0,-0.6,0.03,11.81,7.45,0.26);
+    ashlar(bapt,0,-0.6,0.15,11.85,1.92,0.54,0xd6cdbd);
+    ashlar(bapt,0,1.32,0.23,11.86,0.13,0.45);
+    for(const x of [-5.64,5.64]) ashlar(bapt,x,1.45,0.12,0.54,5.18,0.22);
+    ashlar(bapt,0,6.63,0.11,11.91,0.25,0.39);
+    B.quad("coppi",at(bapt,-6,6.88,0.39),at(bapt,6,6.88,0.39),
+      at(bapt,6,7.08,-0.41),at(bapt,-6,7.08,-0.41),0xffe6ca,0.95,3,0.22);
+    for(let i=0;i<8;i++) {
+      const face=point(-235.12,157.45,8.86,pi/2-Math.atan(0.078)+i*pi/4);
+      const drum=adj(face,0,0,5.96);
+      ashlar(drum,0,6.76,-0.15,4.99,5.51,0.42,0xe6dece);
+      for(const y of [7.62,12.21]) ashlar(drum,0,y,0,5.02,0.16,0.28);
+      for(const x of [-1.57,0,1.57]) {
+        AP.landmarks.arch(B,adj(drum,0,0,0.08),x,11.02,0.66,12.2,0.24,0.12);
+        if(!x && !(i%2)) panel(drum,0,8.45,0.07,0.46,1.92,0x393435);
+      }
+      for(const x of [-2.355,-0.785,0.785,2.355]) {
+        const col=adj(drum,x,0,0.11);
+        ring(col,7.78,0.13,3.04,0.1,pale,"travertine",8);
+        ashlar(col,0,10.82,0,0.36,0.2,0.33);
+      }
+    }
+  }
+
   function build(B,land,osm,tr,kit) {
+    churches(B,tr,kit);
     const {point,turn,block,panel,hip,gable,ring,windowArch,cross,facade,sign,portal,oculus,pediment}=kit;
     const stone=0xfff1de, trim=0xfffbef, grey=0xb6a48e, bronze=0x48605a, glass=0x353942;
     const ground=(x,z,a=0)=>point(x,land.streetLevel(x,z),z,a);
@@ -267,5 +440,5 @@
       for(const f of [-2,2]) block(shelter,0,-0.5,f,0.48,1.04,0.13,bronze,"plain");
     }
   }
-  AP.arringo={buildings,shops,build};
+  AP.arringo={setback,buildings,shops,build};
 })();

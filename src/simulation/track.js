@@ -122,6 +122,12 @@
           x -= 0.35 * Math.exp(-(((s - 1850) / 6) ** 2));
           z -= 2.9 * smooth((s - 1822) / 23) * smooth((1874 - s) / 13);
         }
+        // Follow the north wall of the Duomo, then turn around the Musa
+        // steps just after clearing the south-east corner of the Baptistery.
+        if (loop && s > 3241 && s < 3327) {
+          z -= 0.32*smooth((s-3241)/28)*smooth((3327-s)/12);
+          z -= 1.14*smooth((s-3296)/12)*smooth((3327-s)/15);
+        }
         if (!loop && (s < 45 || (s > 72 && s < 120) || s > 480)) {
           // Two tangent curves along the cathedral and onto Viale De Gasperi.
           const entry = s < 45, bend = s < 120;
@@ -208,11 +214,15 @@
             [3100, 4.35],
             [3140, 5.65],
             [3230, 5.55],
-            [3268, 4.25],
-            [3280, 3.32],
-            [3293, 3.12],
-            [3302, 3.12],
-            [3315, 4.44],
+            [3254, 4.35],
+            [3269, 3.18],
+            [3283, 2.96],
+            [3294, 2.89],
+            [3301, 2.68],
+            [3303, 2.68],
+            [3310, 2.87],
+            [3316, 3.15],
+            [3327, 4.68],
             [3350, 5.15],
             [3420, 6.6],
             [L, 6.6],
@@ -289,10 +299,9 @@
       cap[i % N] = Math.min(cap[i % N], Math.sqrt(cap[(i + 1) % N] ** 2 + 2 * tr.ds * 13.2 * g));
     return cap;
   }
-  // The gate piers and the two church walls take the place of race barriers.
-  function hasBarrier(s, side) {
-    if (s >= 1142 && s <= 1152) return false;
-    return side < 0 ? s < 3277 || s > 3303 : s < 3268 || s > 3335;
+  // At Porta Tufilla the gate piers are the barriers.
+  function hasBarrier(s) {
+    return s < 1142 || s > 1152;
   }
   global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
 })(globalThis);
