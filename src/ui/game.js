@@ -27,14 +27,19 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0 }, get("game", {})),
-    records = get("times-dynamics", []);
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0 }, get("game", {})),
+    records = get("times-ct27-v2", []);
+  // Preserve the saved transmission on the existing profile. Defaults apply
+  // only on first selection of another profile.
+  cfg.gearsByMode ??= {};
+  cfg.gearsByMode[cfg.assist] = cfg.gearbox;
   if (cfg.damage > 2) cfg.damage=2;
   cfg.laps = AP.raceLaps(cfg.laps);
   const tiltable = !!window.DeviceOrientationEvent && matchMedia("(pointer:coarse)").matches,
-    sensor = AP.tilt(),
+    sensor = AP.tilt(), padInput = AP.gamepad(),
+    diagnostics = new URLSearchParams(window.location?.search).has("physics"),
     fps = new URLSearchParams(window.location?.search).has("fps") && { n: 0, ms: 0 };
-  const ghostKey = () => "ghost-dynamics-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
+  const ghostKey = () => "ghost-ct27-v2-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
   let language = get("language", "it") === "en" ? "en" : "it";
   const txt = (it, en) => language === "en" ? en : it;
   const km = (metres) => (metres / 1000).toFixed(2).replace(".", txt(",", "."));
@@ -77,10 +82,10 @@
         [
           "assist",
           txt("Assistita", "Assisted"),
-          txt("Frenata assistita, aiuto parziale in curva, ABS e controllo di trazione.", "Assisted braking, partial steering assistance, ABS and traction control."),
+          txt("Frenata progressiva e sterzo assistito. Sterza per scegliere la traiettoria.", "Progressive braking and steering assistance. Steer to choose your line."),
         ],
-        ["steer", "Sport", txt("Sterzo e frenata manuali, con ABS e controllo di trazione.", "Manual steering and braking with ABS and traction control.")],
-        ["expert", txt("Esperta", "Expert"), txt("Guida manuale senza ABS né controllo di trazione. Dosa gas e freno.", "Manual driving without ABS or traction control. Modulate throttle and brakes.")],
+        ["steer", "Sport", txt("Sterzo e frenata manuali. ABS, trazione e stabilità moderata.", "Manual steering and braking. ABS, traction and moderate stability control.")],
+        ["expert", txt("Esperta", "Expert"), txt("Nessun aiuto elettronico. Dosa gas e freno.", "No electronic aids. Modulate throttle and brakes.")],
       ],
     ],
   ];
@@ -299,8 +304,12 @@
       [txt("Apri o chiudi il DRS", "Open or close the DRS"), "E"],
       [txt("Marcia su (cambio sequenziale)", "Shift up (sequential gearbox)"), "X", txt("Tasto destro", "Right button")],
       [txt("Marcia giù (cambio sequenziale)", "Shift down (sequential gearbox)"), "Z", txt("Tasto sinistro", "Left button")],
+      [txt("Retromarcia da fermo contro un muro", "Reverse when stopped against a wall"), txt("Tieni FRENO", "Hold BRAKE")],
       [txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)"), "R"],
       [txt("Pausa", "Pause"), "Esc"],
+      [txt("Gamepad · sterzo", "Gamepad · steering"), "LS"],
+      [txt("Gas / freno", "Throttle / brake"), "RT", "LT"],
+      [txt("Marcia su / giù", "Shift up / down"), "RB", "LB"],
     ];
     show(
       txt("Comandi", "Controls"),
@@ -350,7 +359,7 @@
       laps: cfg.laps, wear: cfg.wear, qualifying: cfg.qualifying };
     if (idx < 0) records.push(rec);
     else records[idx] = rec;
-    save("times-dynamics", records);
+    save("times-ct27-v2", records);
     return true;
   }
   function recordList() {
@@ -493,6 +502,8 @@
   function release() {
     key = {};
     thumbs.clear();
+    stripPointer = null;
+    place(0);
     document.querySelectorAll(".held").forEach((e) => e.classList.remove("held"));
   }
   const { prepareAudio, quiet, tone, motor, radio } = AP.sound(cfg, () => state === "drive");
@@ -608,7 +619,7 @@
         fmt(run.time) +
         '</p><div class="stack">' +
         action("resume", txt("Riprendi", "Resume"), true) +
-        (run.player.pit<0 ? action("reset", txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)")) : "") +
+        (!run.onLimiter ? action("reset", txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)")) : "") +
         action("start", txt("Ricomincia", "Restart")) +
         action("menu", txt("Menu principale", "Main menu")) +
         "</div>",
@@ -748,6 +759,7 @@
         break;
       case "gearbox":
         cfg.gearbox = +!cfg.gearbox;
+        cfg.gearsByMode[cfg.assist] = cfg.gearbox;
         save("game", cfg);
         setup();
         break;
@@ -759,6 +771,7 @@
         break;
       case "choice":
         cfg[b.dataset.keyname] = Number(b.dataset.val);
+        if (b.dataset.keyname === "assist") cfg.gearbox = cfg.gearsByMode[cfg.assist] ?? +(cfg.assist === 2);
         if (!cfg.mode && cfg.weather === 3) cfg.weather = 0;
         settings = sessionSettings();
         save("game", cfg);
@@ -894,7 +907,7 @@
     if (e.code === "KeyX") shift(1);
     if (e.code === "KeyZ") shift(-1);
     if (e.code === "KeyM") toggleAudio();
-    if (e.code === "KeyR" && count <= 0 && run.player.pit<0) {
+    if (e.code === "KeyR" && count <= 0 && !run.onLimiter) {
       run.resetRoad();
       message(txt("Riposizionamento · +2 s", "Reset · +2 s"));
     }
@@ -906,8 +919,8 @@
   // The way the driver holds the phone during the countdown, or on resuming, is straight ahead.
   let sensed = 0;
   addEventListener("deviceorientation", (e) => {
-    if (!cfg.tilt || !tiltable || e.beta == null || e.gamma == null) return;
-    sensor.sample(e.beta, e.gamma, screen.orientation?.angle ?? window.orientation ?? 0, (e.timeStamp - sensed) / 1000);
+    if (state !== "drive" || !cfg.tilt || !tiltable || !Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return;
+    sensor.sample(e.beta, e.gamma, screen.orientation?.angle ?? window.orientation ?? 0, recentre ? 0 : (e.timeStamp - sensed) / 1000);
     sensed = e.timeStamp;
     if (count > 0 || recentre) sensor.centre();
     recentre = false;
@@ -952,7 +965,7 @@
       if (!press) return;
       if (under && under!==press.pedal) tread(e.pointerId,under,e.clientY);
       else {
-        press.amount=clamp(1+(e.clientY-press.y)/95,0.08,1);
+        press.amount=clamp(1+(e.clientY-press.y)/clamp(innerHeight*0.23,72,112),0.05,1);
         syncPedals();
       }
     };
@@ -960,6 +973,7 @@
     el.oncontextmenu = (e) => e.preventDefault();
   }
   // The steering strip: the distance of the thumb from the centre is the steering angle.
+  let stripPointer = null;
   const strip = $("strip"), knob = strip.firstElementChild;
   // The knob is 30 px wide and stays inside the strip.
   const place = (at) => (knob.style.left = "calc(50% + " + at + " * (50% - 15px))");
@@ -971,14 +985,18 @@
   }
   strip.onpointerdown = (e) => {
     e.preventDefault();
+    if (stripPointer !== null) return;
+    stripPointer = e.pointerId;
     strip.setPointerCapture(e.pointerId);
     strip.classList.add("held");
     thumb(e);
   };
   strip.onpointermove = (e) => {
-    if (strip.classList.contains("held")) thumb(e);
+    if (stripPointer === e.pointerId) thumb(e);
   };
-  strip.onpointerup = strip.onlostpointercapture = strip.onpointercancel = () => {
+  strip.onpointerup = strip.onlostpointercapture = strip.onpointercancel = (e) => {
+    if (e.pointerId !== stripPointer) return;
+    stripPointer = null;
     delete key.tilt;
     strip.classList.remove("held");
     place(0);
@@ -1020,36 +1038,38 @@
     updateTour();
   };
   let tele = {};
-  // The assisted brake pulses at every step, so the pedals show their mean pressure.
+  // Show the actual demand after automatic braking and throttle cuts.
   const pedal = { gas: 0, brake: 0 };
   function pedals(dt) {
     const f = 1 - Math.exp(-dt * 9),
       p = run.player;
-    pedal.gas = lerp(pedal.gas, key.go && !p.brakes ? key.throttle ?? 1 : 0, f);
-    pedal.brake = lerp(pedal.brake, p.brakes ? key.pressure ?? 1 : 0, f);
+    pedal.gas = lerp(pedal.gas, p.throttle, f);
+    pedal.brake = lerp(pedal.brake, run.onLimiter ? +p.brakes : p.pressure, f);
   }
   function hud() {
     let p = run.player,
       s = run.sample,
-      speed = Math.round(p.v * 3.6);
+      speed = Math.round(Math.hypot(p.v-p.reverse,p.vy) * 3.6);
     const rpm = Math.min(1,run.revs(p)+0.24*p.wheelspin);
     $("rev").firstElementChild.style.clipPath = "inset(0 " + (100 - (Math.round(rpm * 15) / 15) * 100) + "% 0 0)";
     $("rpm").textContent = String(Math.round(80 + rpm * 160) * 50).replace(/(\d{3})$/, " $1");
     $("kmh").textContent = speed;
-    $("gear").textContent = p.gear;
+    $("gear").textContent = p.reverse ? "R" : p.gear;
+    if (diagnostics) {
+      const row = $("physics");
+      row.hidden = false;
+      row.textContent = "δ " + (p.delta*180/Math.PI).toFixed(1) + "°  vy " + p.vy.toFixed(1) +
+        " m/s  ω " + p.yawRate.toFixed(2) + " rad/s  grip ×" + run.grip(p).toFixed(2) +
+        (p.abs ? " ABS" : "") + (p.tc ? " TC" : "") + (p.esc ? " ESC" : "");
+    }
     $("gas").style.strokeDasharray = Math.round(pedal.gas * 100) + " 100";
     $("brake").style.strokeDasharray = Math.round(pedal.brake * 100) + " 100";
-    // G-forces from the change of speed and heading since the last frame, smoothed.
-    const heading = Math.atan2(s.dz, s.dx) + p.yaw,
-      step = run.t - tele.t;
-    if (tele.run !== run) tele = { run, lat: 0, lon: 0 };
-    else if (step > 0) {
-      const f = 1 - Math.exp(-step * 9),
-        turn = Math.atan2(Math.sin(heading - tele.h), Math.cos(heading - tele.h));
-      tele.lat = lerp(tele.lat, clamp((p.v * turn) / step / 9.81, -3, 3), f);
-      tele.lon = lerp(tele.lon, clamp((p.v - tele.v) / step / 9.81, -3, 3), f);
-    }
-    Object.assign(tele, { t: run.t, v: p.v, h: heading });
+    // Body accelerations include tyre sideslip, even with no heading change.
+    if (tele.run !== run) tele = { run, lat: 0, lon: 0, t: 0 };
+    const f = 1 - Math.exp(-(run.t-tele.t)*9);
+    tele.lat = lerp(tele.lat, clamp(p.ay/9.81,-3,3), f);
+    tele.lon = lerp(tele.lon, clamp(p.ax/9.81,-3,3), f);
+    tele.t = run.t;
     // The dot shows the force on the driver: up under braking, left in a right-hand bend.
     const reach = 50 / Math.max(3, Math.hypot(tele.lat, tele.lon));
     $("gdot").style.left = 50 - tele.lat * reach + "%";
@@ -1084,7 +1104,7 @@
     const tyre = AP.tyres[p.compound];
     const life = Math.ceil(100 * clamp(1 - run.tyreAge(p) / tyre.life, 0, 1));
     $("tyres").textContent = tyre.code + (run.wear ? " " + life + "%" : "") +
-      (p.abs ? " ABS" : p.tc ? " TC" : p.lockup>0.3 ? " LOCK" : p.wheelspin>0.32 ? " SLIP" : " "+Math.round(p.heat)+"°");
+      (p.esc ? " ESC" : p.abs ? " ABS" : p.tc ? " TC" : p.lockup>0.3 ? " LOCK" : p.wheelspin>0.32 ? " SLIP" : " "+Math.round(p.heat)+"°");
     $("tyres").style.color = tyre.color;
     $("tyres").classList.toggle("worn", life <= 20);
     $("tyreBar").hidden = !run.wear;
@@ -1152,7 +1172,8 @@
     $("notice").classList.toggle("danger", danger);
     const bp = document.querySelector("[data-act=pit]");
     if (bp) bp.setAttribute("aria-pressed", run.pitRequest || p.pit >= 0);
-    motor(rpm, key.go && !p.brakes);
+    motor(rpm, p.throttle, Math.min(1, p.v/10) *
+      clamp((Math.max(Math.abs(p.slipF),Math.abs(p.slipR))-0.07)*5 + p.wheelspin+p.lockup,0,1));
     drawMap(true);
   }
   function wetFx(t) {
@@ -1217,11 +1238,14 @@
       count -= dt;
       if (Math.ceil(prev) !== Math.ceil(count) && count > -1 && prev < 3.1) tone(count <= 0 ? 970 : 495);
       if (count <= 0) {
-        let rem = Math.min(dt, -count);
-        while (rem > 1e-6) {
-          let step = Math.min(1 / 90, rem);
+        let pad;
+        try {
+          pad = window.navigator?.getGamepads?.().find(p => p?.mapping === "standard");
+        } catch { /* Embedded browsers can deny gamepad access. */ }
+        const controls = padInput(picking ? null : pad,key,shift);
+        run.frame(Math.min(dt, -count), step => {
           const lap = run.lapTimes.length;
-          run.step(step, key);
+          run.step(step, controls);
           if (run.player.choosing && !picking) tyrePicker("stop");
           pedals(step);
           if (!run.race && run.lapTimes.length > lap) {
@@ -1231,14 +1255,19 @@
             message((!run.lastValid ? txt("Giro non valido", "Invalid lap") :
               pb ? txt("Nuovo record", "New best") : txt("Giro ", "Lap ") + (lap + 1)) + " · " + fmt(time), 3200);
           }
-          rem -= step;
-        }
+        });
         if (run.wear && run.lap < run.laps && !run.pitRequest && run.player.pit < 0 &&
           run.tyreAge(run.player) >= AP.tyres[run.player.compound].life-1 && run.warnedSet !== run.pitVisits) {
           run.warnedSet = run.pitVisits;
           message(txt("Gomme usurate · Prenota i box", "Worn tyres · Request a stop"), 3500);
         }
-        if (run.hit > 0.95 && run.t - run.lastImpact < dt) tone(72);
+        if (run.hit && run.lastImpact !== run.feedbackAt) {
+          run.feedbackAt = run.lastImpact;
+          if (run.t-run.lastImpact < 0.16) {
+            tone(72);
+            if (cfg.audio && run.hit>0.45) window.navigator?.vibrate?.(Math.round(36*run.hit));
+          }
+        }
       }
       world.render({ run, count }, cfg);
       if (picking==="stop") {

@@ -878,7 +878,10 @@
         }
       }
       flap.rotation.x = -0.655 - 0.86 * AP.smooth(opening);
-      for (const m of steering) m.rotation.y = steer + m.userData.toe;
+      // Ackermann geometry from the physical bicycle angle and hub positions.
+      const curvature = Math.tan(steer)/AP.vehicle.wheelbase;
+      for (const m of steering)
+        m.rotation.y = Math.atan2(Math.tan(steer),1 + m.position.x*curvature) + m.userData.toe;
       for (let i=0;i<rolls.length;i++) {
         const extra=i%2 ? car?.rearSlip : -car?.frontSlip;
         rolls[i].rotation.x=-wheelRadians-(extra||0)/0.36;

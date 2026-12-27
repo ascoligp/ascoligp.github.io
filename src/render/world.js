@@ -160,7 +160,7 @@
       car.position.set(...at(p, r.lat, 0.075+(r.heave||0)));
       car.rotation.set(Math.atan(p.grade)+(r.pitch||0), Math.atan2(-p.dx, -p.dz) - lean, r.roll||0, "YXZ");
       car.userData.deform(r.body);
-      car.userData.drive(-steer * 0.3, r.travel / 0.36, r.brakes || false, r.flap, r);
+      car.userData.drive(-(r.delta ?? steer * 0.3), r.travel / 0.36, r.brakes || false, r.flap, r);
     }
     const chunks = scene.children.filter((m) => m.userData.chunk);
     function render(view, cfg) {
@@ -241,44 +241,32 @@
           ghost.visible = distance < 240 && distance > 1;
           glass.opacity = 0.28 * clamp((distance - 1) / 4, 0, 1);
         }
-        let f = d === 1 ? -0.7 : d === 2 ? 11.8 : 7.85,
-          up = d === 1 ? 1.36 : d === 2 ? 5.22 : 2.83;
-        const along = (delta) => {
-          if (r.pit < 0) {
-            const after = r.s - r.origin - (tr.L - tr.entry + tr.exit) + delta;
-            if (r.served && after < 0) return AP.geometry.adj(tr.pit.at(tr.pit.L + after),-AP.pitExit.offset);
-            return tr.at(r.s + delta);
-          }
-          const s = r.pit + delta;
-          if (s < 0) return tr.at(tr.entry + s);
-          if (s > tr.pit.L) return AP.geometry.adj(tr.at(tr.exit + s - tr.pit.L),AP.pitExit.offset);
-          return tr.pit.at(s);
+        // Follow the chassis in world space. A little velocity lead lets
+        // the driver see the rear step out without swinging through a spin.
+        const cockpit = d === 1;
+        const yaw = r.yaw + (cockpit ? 0 : clamp(0.35*r.slide,-0.2,0.2));
+        const forward = Math.atan2(p.dz,p.dx) + yaw;
+        const grade = p.grade*Math.cos(yaw);
+        const point = (distance, height) => {
+          const eye = offset(p,r.lat,height + grade*distance,0);
+          eye.x += distance*Math.cos(forward);
+          eye.z += distance*Math.sin(forward);
+          return eye;
         };
-        const back = along(-f), forward = along(10);
-        camera.position.copy(offset(back, r.lat * (d === 1 ? 1 : 0.87), up, 0));
-        let target = offset(p, r.lat * 0.93 + (d === 1 ? 1 : 0.68) * r.yaw * 9, 1.03, 9);
-        target.y += 9 * p.grade;
-        target.lerp(offset(forward, r.lat * 0.6, 1.02, 0), d === 1 ? 0.26 : 0.48);
-        if (d === 1) {
-          camera.position.copy(offset(p, r.lat, 1.34+r.heave, 0.37));
-          target.y += 0.21+r.heave+7*r.pitch;
-        } else {
-          // Limit the look into a hairpin so the rear wheels stay clear of
-          // the side panels. Leave room below them for the touch controls.
-          const dx = user.position.x - camera.position.x, dz = user.position.z - camera.position.z;
-          const scale = Math.hypot(target.x - camera.position.x, target.z - camera.position.z) /
-            Math.max(1, Math.hypot(dx, dz));
-          const follow = clamp(Math.abs(p.k) * 9, 0, 0.82);
-          target.x = lerp(target.x, camera.position.x + dx * scale, follow);
-          target.z = lerp(target.z, camera.position.z + dz * scale, follow);
-          if (innerHeight <= 570) target.y -= 0.85;
-        }
+        // Shorten the boom when the car rotates across a narrow street.
+        const boom = d === 2 ? 11.8 : 7.85;
+        const room = p.w + Math.sign(Math.sin(yaw))*r.lat;
+        const back = clamp((room-0.4)/Math.max(0.01,Math.abs(Math.sin(yaw))),3.5,boom);
+        camera.position.copy(cockpit ? point(0.37,1.34+r.heave) :
+          point(-back,(d===2 ? 5.22 : 2.83)+0.4*r.heave));
+        const target = point(9, cockpit ? 1.24+r.heave+7*r.pitch :
+          1.03+2*r.pitch-(innerHeight<=570 ? 0.85 : 0));
         if (s.hit) {
           camera.position.y += Math.sin(s.t * 129) * s.hit * 0.095;
           camera.position.x += Math.cos(s.t * 113) * s.hit * 0.055;
         }
         camera.lookAt(target);
-        camera.rotateZ(0.52*r.roll-0.007*r.steer);
+        camera.rotateZ(0.52*r.roll-0.02*r.delta);
         camera.fov =
           (d === 1 ? 73 : d === 2 ? 59 : 57) + r.v * 0.115 + clamp((1.28 - camera.aspect) * 24, 0, 27);
         camera.near = 0.1;
