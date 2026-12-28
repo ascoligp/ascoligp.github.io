@@ -1419,7 +1419,7 @@ progress::-webkit-progress-value {
   color: #bac1ca;
   font-size: 13px;
 }
-.byline strong, .byline a {
+.byline a {
   font-size: inherit;
   letter-spacing: 0.015em;
   font-weight: 700;
@@ -1606,7 +1606,7 @@ progress::-webkit-progress-value {
   .brand {
     font-size: 14px;
   }
-  .byline a {
+  .byline {
     font-size: 11px;
   }
   .identity {

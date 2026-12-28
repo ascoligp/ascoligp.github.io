@@ -369,7 +369,7 @@
       for (const b of this.cars) {
         if (b===p || b.finish || b.pit<0 || b.pit<p.pit || (b.pit===p.pit && b.id>p.id)) continue;
         // A parked car occupies its own marks, outside the through lane.
-        // Adjacent boxes are ten metres apart. The diagonal clears the
+        // Adjacent boxes are twelve metres apart. The diagonal clears the
         // next stationary car before their longitudinal envelopes meet.
         if (b.pit===pitRules.stop(b.id) && b.lat===offset) continue;
         if (p.lat>1.45 && p.pit<stop && b.lat< -0.85 && b.pit>=stop) continue;
@@ -379,7 +379,8 @@
       p.brakes = p.v > target;
       p.v = clamp(target,Math.max(0,p.v-21*dt),p.v+10*dt);
       const oldPit=p.pit, old=p.lat;
-      p.pit += Math.min(room,p.v*dt);
+      // Project speed onto the pit axis while crossing to the fast lane.
+      p.pit += Math.min(room,p.v*dt*Math.cos(p.yaw));
       if (p.pit>=start && p.pit<release) {
         p.v=Math.min(limit,p.v);
         if (p===this.player && !p.served && !p.choosing && p.pendingTyre==null) {
@@ -394,11 +395,22 @@
         if (p!==this.player) p.pendingTyre = this.strategy(p);
         if (!p.choosing) this.beginService(p);
       }
-      p.travel += p.pit-oldPit;
-      const through = p.entryLat*(1-smooth(p.pit/20)) +
-        lane*smooth((p.pit-40)/24)*(1-smooth((p.pit-260)/40));
-      p.lat = lerp(through,offset,smooth(1-Math.abs(p.pit-stop)/7.6));
-      p.yaw = Math.atan2(p.lat-old,Math.max(0.01,p.pit-oldPit));
+      // Symmetric S bend with curvature fading to zero at both ends.
+      // Sample the tangent even at walking pace or when held in traffic.
+      const line = s => {
+        const through = p.entryLat*(1-smooth(s/20)) +
+          lane*smooth((s-40)/24)*(1-smooth((s-273)/33));
+        const u=clamp(Math.abs(s-stop)/11.6,0,1);
+        // Integrate a smooth steering ramp into a short diagonal.
+        const ramp=0.36, x=Math.min(u,1-u)/ramp;
+        const d=ramp*(x<1 ? x*x*x*(1-x/2) : x-0.5)/(1-ramp);
+        return lerp(offset,through,u<0.5 ? d : 1-d);
+      };
+      p.lat=line(p.pit);
+      p.travel+=Math.hypot(p.pit-oldPit,p.lat-old);
+      const ahead=line(p.pit+0.5), behind=line(p.pit-0.5);
+      p.yaw=Math.atan(ahead-behind);
+      p.delta=Math.atan(3.34*4*(ahead+behind-2*p.lat)*Math.cos(p.yaw)**3);
       this.pitProgress(p);
     }
     pitProgress(p) {
@@ -636,7 +648,9 @@
     const outbound=clamp((away-0.85)/2,0,1);
     const t=p.served ? 3 : p.pitTime>0 ? Math.max(0,3-p.pitTime) : 0;
     const lift=smooth((t-0.28)/0.38)*smooth((2.83-t)/0.48);
-    return {t,lift,away,inbound,outbound,distance,go:p.crewReleased!=null};
+    const pull=smooth((t-0.8)/0.43)*smooth((2.26-t)/0.48);
+    const swap=pull*(1-2*smooth((t-1.24)/0.55));
+    return {t,lift,pull,swap,away,inbound,outbound,distance,go:p.crewReleased!=null};
   }
   Object.assign(AP, { servicePose, tyres, raceLaps, gearTops, Session });
 })(AP);

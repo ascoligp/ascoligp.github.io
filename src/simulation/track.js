@@ -68,7 +68,7 @@
   const pitRules = {
     fork: 21, divider: 24, paintFrom: 18,
     guide: s => lerp(-2.28,-3.65,smooth((s-18)/6)),
-    start: 52, stop: (id) => 139 + id * 10, offset: 2.25, release: 310, limit: 60 / 3.6 };
+    start: 52, stop: (id) => 127 + id * 12, offset: 2.25, release: 310, limit: 60 / 3.6 };
   const drsLines = [2500, 3368];
   // Pit distances are measured from the cathedral. At the end of the
   // solid line the car is still on the right of Corso Vittorio Emanuele.

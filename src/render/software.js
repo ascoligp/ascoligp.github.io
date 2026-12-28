@@ -174,6 +174,7 @@
           c.fill();
         };
         disc(0,h,0.194,color);
+        disc(0,h-0.078,0.135,accent);
         box(-0.16,h-0.045,0.32,0.09,"#142333");
         if(role==="flag") {
           const raise=AP.smooth(pose.away/0.25);
@@ -188,9 +189,13 @@
           box(-0.25,-0.11,0.5,0.11,accent);
           box(-0.06,h+0.4,0.12,-h-0.4,"#9ea2a8");
         } else if(kneel>0) {
-          const pull=AP.smooth((pose.t-0.8)/0.43)*AP.smooth((2.26-pose.t)/0.48);
+          const {pull}=pose;
           box(r>0?-0.68:0,-0.46,0.68,0.14,accent);
-          if(pull) box(Math.sign(r)*(pull*0.52-0.8)-0.18,-0.72,0.36,0.68,"#17171b");
+          if(pull) {
+            const x=Math.sign(r)*(pull*0.52-0.8), y=-0.79+0.12*pull;
+            box(x-0.18,y,0.36,0.68,"#17171b");
+            box(x-0.15,y,0.03,0.68,AP.tyres[pose.t<1.53?driver.compound:driver.pendingTyre].color);
+          }
         }
         c.restore();
       }
@@ -334,7 +339,7 @@
           const returning = path === tr.pit && p.s >= AP.pitExit.line;
           if (returning && side < 0) polygon([u,v,project(q,b+0.22),project(p,w+0.22)],"#fff");
           if (path === tr ? AP.hasBarrier(roadS,side) && !(side>0 && roadS>tr.entry-4 && roadS<tr.entry+AP.pitRules.fork) && !(side>0 && roadS>=tr.exit-44 && roadS<tr.exit-9)
-            : side < 0 ? p.s>=AP.pitRules.divider && !returning : p.s>=10 && p.s < 132 || (p.s > 257 && p.s < path.L-9))
+            : side < 0 ? p.s>=AP.pitRules.divider && !returning : p.s>=10 && p.s < 119 || (p.s > 267 && p.s < path.L-9))
             polygon([project(p,outer),project(q,end),project(q,end,1.1),project(p,outer,1.1)],turn ? "#dd3425" : "#e9ebea");
           polygon(
             [project(p, w - side * (r0 ? 0.16 : 0.34)), project(p, w - side * (r0 ? 0 : 0.18)),
