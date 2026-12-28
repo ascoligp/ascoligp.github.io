@@ -269,18 +269,17 @@
     suspend(p,q,v0,dt,rate) {
       const ax=clamp((p.v-v0)/dt,-32,20), ay=clamp(p===this.player && p.pit<0 ? p.ay : rate*p.v,-36,36);
       if (p!==this.player || this.pitPilot) {
+        const frame=AP.chassis.sample(p.pit>=0?this.tr.pit:this.tr,q,p,this.footprint ??= AP.chassis.footprint());
         const y=p.suspension, speed=p.damper;
         const aero=0.0000038*p.v*p.v*(1-0.22*p.wake);
         let unload=0;
         for(let i=0;i<4;i++) {
           const side=i<2 ? -1 : 1, front=i%2===0;
-          const x=p.lat+side*0.81+(front ? 1.66 : -1.68)*Math.sin(p.yaw);
-          const kerb=p.pit<0 && Math.abs(x)>q.w-0.72 && Math.abs(x)<q.w+1.05 &&
-            Math.sign(x)*q.k>0.012 ? 0.024+0.013*Math.sin(5.1*(p.s+(front?1.66:-1.68))) : 0;
-          const equilibrium=aero + (front ? -1 : 1)*ax*0.00115 - side*ay*0.001 + kerb;
+          const kerb=frame.hits[i].rise;
+          const equilibrium=aero + (front ? -1 : 1)*ax*0.00115 - side*ay*0.001 - kerb;
           speed[i]+=dt*(480*(equilibrium-y[i])-31*speed[i]);
           y[i]=clamp(y[i]+speed[i]*dt,-0.05,0.073);
-          unload+=Math.abs(y[i]-aero)*0.45+Math.abs(speed[i])*0.024+kerb*1.35;
+          unload+=Math.abs(y[i]-aero)*0.45+Math.abs(speed[i])*0.024+Math.abs(kerb)*1.35;
         }
         p.heave=-(y[0]+y[1]+y[2]+y[3])/4;
         p.pitch=(y[1]+y[3]-y[0]-y[2])/6.68;

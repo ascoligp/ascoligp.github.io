@@ -23,7 +23,7 @@
         let aw = p.w,
           bw = q.w;
         const shade = pit ? 0.9 : s > 1077 && s < 1093 ? 0.49 : s > 1250 && s < 2300 ? 0.86 : 0.99;
-        const h = pit ? -0.035 : 0;
+        const h = path.pavement;
         stripe(p, q, -aw, aw, -bw, bw, h, 0xffffff, "tarmac", 1, path.ds / 13, s / 13, shade);
         for (let side of [-1, 1]) {
           let a = aw * side,
@@ -52,8 +52,8 @@
             if (!pit && s>=3268 && s<3325 && !AP.hasBarrier(s,side)) {
               const lip=(v,r,y)=>at(v,side*(v.w-r),y);
               const red=i%2 ? 0xd52d27 : 0xfff9ed;
-              const width=0.56+0.71*AP.smooth(Math.min(s-3268,3325-s)/14);
-              const next=0.56+0.71*AP.smooth(Math.min(t-3268,3325-t)/14);
+              const width=AP.kerbWidth(s);
+              const next=AP.kerbWidth(t);
               quad("plain",lip(p,width,0.015),lip(q,next,0.015),lip(q,0.23,0.145),lip(p,0.23,0.145),red);
               const backA=-0.16-runA, backB=-0.16-runB;
               quad("plain",lip(p,0.23,0.145),lip(q,0.23,0.145),lip(q,backB,0.145),lip(p,backA,0.145),red,0.76);

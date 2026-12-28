@@ -75,6 +75,7 @@
   const pitExit = { start: 480, line: 545, parallel: 552, join: 260, offset: 4.12, width: 2.25 };
   const sectors = [{ start: 0 }, { start: 1200 }, { start: 2340 }];
   const sectorColors = { neutral: "#dce3ed", slower: "#ffda32", personal: "#39e88d", fastest: "#ff49d2" };
+  const kerbWidth=s=>0.56+0.71*smooth(Math.min(s-3268,3325-s)/14);
   function trackFrom(data) {
     const crossing = 1084.5, approach = 520, junction = 1186;
     function elevation(s) {
@@ -279,7 +280,41 @@
           i: idx(i),
         };
       }
-      return { nodes, at, L, n, ds, point };
+      // Same two triangles as the tarmac strip in circuit.js. The search
+      // starts on the car's branch, never on a bridge above or below it.
+      const pavement=loop ? 0 : -0.035;
+      function ground(i,x,z,out) {
+        let a=point(i), b=point(i+1);
+        for(let step=0;step<7;step++) {
+          if((x-a.x)*a.dx+(z-a.z)*a.dz < -1e-8 && (loop || i>0)) {
+            b=a; a=point(--i);
+          } else if((x-b.x)*b.dx+(z-b.z)*b.dz > 1e-8 && (loop || i<n-2)) {
+            a=b; i++; b=point(i+1);
+          } else break;
+        }
+        const ax=a.x+a.dz*a.w, az=a.z-a.dx*a.w;
+        const bx=b.x-b.dz*b.w, bz=b.z+b.dx*b.w;
+        const v=(bx-ax)*(z-az)-(bz-az)*(x-ax)>=0 ? a : b;
+        const span=(bx-ax)*v.dx+(bz-az)*v.dz;
+        const u=Math.abs(span)>1e-6 ? clamp(((x-ax)*v.dx+(z-az)*v.dz)/span,0,1) : 0;
+        const base=lerp(a.y,b.y,u)+pavement;
+        const r=lerp((z-a.z)*a.dx-(x-a.x)*a.dz,(z-b.z)*b.dx-(x-b.x)*b.dz,u);
+        const side=Math.sign(r), edge=lerp(a.w,b.w,u)-Math.abs(r);
+        let lip=0;
+        if(loop && edge<1.4) {
+          const s=a.s, run=runoff(s,side), next=runoff(b.s,side);
+          if(s>=3268 && s<3325 && !hasBarrier(s,side)) {
+            const width=lerp(kerbWidth(s),kerbWidth(b.s),u);
+            if(edge<width) lip=lerp(0.015,0.145,clamp((width-edge)/(width-0.23),0,1));
+          } else if(run || next) {
+            if(edge<0 && -edge<=Math.min(1.05,lerp(run,next,u))) lip=0.028;
+          } else if(edge<(side*a.k>0.012?0.73:0.45)) lip=0.018;
+        }
+        out.base=base;
+        out.height=base+lip;
+        return out;
+      }
+      return { nodes, at, L, n, ds, point, ground, pavement };
     }
     const path = makePath(data.points, data.length, true),
       // Resample the extra distance at the original pit spacing so the
@@ -314,5 +349,5 @@
     if (s>=3268 && s<3325) return side>0 && s>=3297 && s<3310;
     return s < 1142 || s > 1152;
   }
-  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
+  global.AP = { trackFrom, kerbWidth, axles, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
 })(globalThis);
