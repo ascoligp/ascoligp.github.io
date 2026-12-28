@@ -177,20 +177,20 @@
     mk(
       "tarmac",
       tex(1024, 1024, (c, w, h) => {
-        c.fillStyle = "#65676a";
+        c.fillStyle = "#55585b";
         c.fillRect(0, 0, w, h);
         for (let i = 0; i < 4000; i++) {
           let x = rand() * w;
-          c.fillStyle = rand() < 0.6 ? "#00000006" : "#ffffff05";
-          c.fillRect(x, rand() * h, rand() * 3, rand() * 450);
+          c.fillStyle = rand() < 0.6 ? "#00000004" : "#ffffff03";
+          c.fillRect(x, rand() * h, rand() * 3, rand() * 98);
         }
-        for (let x of [44, 254, 342, 678, 766, 980]) {
-          let g = c.createLinearGradient(x - 79, 0, x + 79, 0);
+        for (let x of [351, 508, 673]) {
+          let g = c.createLinearGradient(x - 115, 0, x + 115, 0);
           g.addColorStop(0, "#171a1f00");
-          g.addColorStop(0.5, "#0c11182c");
+          g.addColorStop(0.5, x===508 ? "#0c111808" : "#0c11181c");
           g.addColorStop(1, "#171a1f00");
           c.fillStyle = g;
-          c.fillRect(x - 79, 0, 158, h);
+          c.fillRect(x - 115, 0, 230, h);
         }
         for (let x of [0, w]) {
           let g = c.createLinearGradient(x, 0, x === 0 ? 130 : w - 130, 0);
@@ -199,7 +199,7 @@
           c.fillStyle = g;
           c.fillRect(Math.min(x, w - 130), 0, 130, h);
         }
-        grit(c, w, h, 43);
+        grit(c, w, h, 21);
       }),
     );
     // The modelled city (model.js) tints these near-white surfaces with the surveyed colours.

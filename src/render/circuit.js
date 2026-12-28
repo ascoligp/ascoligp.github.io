@@ -24,7 +24,25 @@
           bw = q.w;
         const shade = pit ? 0.9 : s > 1077 && s < 1093 ? 0.49 : s > 1250 && s < 2300 ? 0.86 : 0.99;
         const h = path.pavement;
-        stripe(p, q, -aw, aw, -bw, bw, h, 0xffffff, "tarmac", 1, path.ds / 13, s / 13, shade);
+        // A single diagonal across a steep bend creates a ridge on the
+        // racing line. Sample the suspension surface for the interior too.
+        const bend=Math.abs(p.dx*q.dz-p.dz*q.dx)*Math.abs(q.y-p.y);
+        const cols=clamp(Math.ceil(bend*aw/0.009),1,12);
+        const rows=cols>1 || Math.abs(q.grade-p.grade)>0.003 ? 3 : 1;
+        const points=[], uv=[], indices=[];
+        for(let j=0;j<=rows;j++) {
+          const u=j/rows;
+          for(let k=0;k<=cols;k++) {
+            const v=k/cols, side=2*v-1, r=side*lerp(aw,bw,u);
+            const x=lerp(p.x-p.dz*side*aw,q.x-q.dz*side*bw,u);
+            const z=lerp(p.z+p.dx*side*aw,q.z+q.dx*side*bw,u);
+            const a=points.length, b=a+cols+1;
+            points.push([x,path.roadY(p,q,u,r)+h,z]);
+            uv.push(v,(s+u*path.ds)/13);
+            if(j<rows && k<cols) indices.push(a,a+1,b+1,a,b+1,b);
+          }
+        }
+        push("tarmac",points,0xffffff,shade,uv,indices);
         for (let side of [-1, 1]) {
           let a = aw * side,
             b = bw * side;

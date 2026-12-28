@@ -311,6 +311,7 @@
       if (prev < 0 || p.completed + 1 >= this.laps || prev >= origin || p.s < origin) return;
       Object.assign(p, { ...motion(), pit: 0, origin, entryLat: p.lat, pendingTyre:null, crewReleased:null, waiting:false, served: false, pitTime: 0,
         yaw: 0, steer: 0, yawRate:0, slide:0, lockup:0, wheelspin:0, tc:false, abs:false, drs: 0, drsAt: -1, tow: 0, dirty: 0, wake: 0 });
+      if (p!==this.player) p.pendingTyre=this.strategy(p);
       if (!this.race) {
         p.outLap = origin - entry + 2*L;
         p.nextSector = 0;
@@ -341,6 +342,7 @@
           p.served = true;
           p.pitVisits++;
           p.freshAt = (p.completed + 1) * tr.L;
+          p.usedCompound=p.compound;
           p.compound = p.pendingTyre;
           p.heat=70;
           p.scrub=0;
@@ -391,7 +393,6 @@
         p.pit = stop;
         p.v = 0;
         p.brakes = true;
-        if (p!==this.player) p.pendingTyre = this.strategy(p);
         if (!p.choosing) this.beginService(p);
       }
       // Symmetric S bend with curvature fading to zero at both ends.
@@ -646,10 +647,22 @@
     const inbound=clamp((60-distance)/42,0,1);
     const outbound=clamp((away-0.85)/2,0,1);
     const t=p.served ? 3 : p.pitTime>0 ? Math.max(0,3-p.pitTime) : 0;
-    const lift=smooth((t-0.28)/0.38)*smooth((2.83-t)/0.48);
-    const pull=smooth((t-0.8)/0.43)*smooth((2.26-t)/0.48);
-    const swap=pull*(1-2*smooth((t-1.24)/0.55));
-    return {t,lift,pull,swap,away,inbound,outbound,distance,go:p.crewReleased!=null};
+    const lift=smooth((t-0.16)/0.38)*smooth((2.72-t)/0.31);
+    return {t,lift,away,inbound,outbound,distance,go:p.crewReleased!=null};
   }
-  Object.assign(AP, { servicePose, tyres, raceLaps, gearTops, Session });
+  // LF, LR, RF, RR. Use the same hand-off times for the car and crew.
+  function tyreChange(t,index) {
+    const clock=t-[0.03,0.10,0,0.06][index];
+    const removed=clock>=0.68, fitted=clock>=1.98;
+    return {
+      removed, fitted, off:removed && !fitted,
+      remove:smooth((clock-0.68)/0.62),
+      fit:smooth((clock-1.30)/0.68),
+      retract:smooth((clock-0.53)/0.25)*smooth((2.06-clock)/0.28),
+      clear:smooth((clock-2.27)/0.28),
+      gun:smooth((clock-0.28)/0.1)*smooth((0.58-clock)/0.1)
+        +smooth((clock-1.97)/0.08)*smooth((2.32-clock)/0.09)
+    };
+  }
+  Object.assign(AP, { servicePose, tyreChange, tyres, raceLaps, gearTops, Session });
 })(AP);
