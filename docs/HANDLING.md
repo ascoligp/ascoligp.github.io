@@ -22,7 +22,19 @@ LAB_SOURCE="$old/src" node tools/phone/lab.cjs --quick --laps 2 --seeds 3
 LAB_SOURCE="$old/src" node tools/phone/lab.cjs --quick --laps 2 --seeds 3 --wet
 ```
 
-## Baseline and results
+## Four-contact release
+
+Use `45cfe45` as the comparison revision with the lab commands above. Each row gives the average seconds per lap using the simulated phone strip with three seeds and two flying laps per seed.
+
+| Profile | Previous dry | Current dry | Previous wet | Current wet |
+| --- | ---: | ---: | ---: | ---: |
+| Assistita | 99.4 | 100.1 | 122.1 | 122.2 |
+| Sport | 115.7 | 115.6 | 140.0 | 138.6 |
+| Esperta | 117.1 | 118.1 | 142.4 | 142.6 |
+
+All 144 timed laps in the four-input test completed without penalties. There was one contact in dry Esperta using simulated 55° tilt at the cathedral approach. The full-power corner exit reached 0.023 rad of sideslip in Sport and 0.260 rad in Esperta. The chassis test also checks the static load, loss of all four contacts, landing, load transfer and front wheel angles. Physical phone testing is still needed.
+
+## Historical baseline and results before cannon-es
 
 The old release cleared steering on release or reversal, prescribed yaw from curvature and replaced the heading on wall contact. Its assisted brake applied full pressure above a threshold. The original lab used the main path in the pit lane, inverted an obsolete controller, skipped the first timed lap and averaged absent results as zeros.
 

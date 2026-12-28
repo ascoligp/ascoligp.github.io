@@ -202,7 +202,7 @@
     get pitPilot() { return this.player.pit >= 0 && this.player.pit < pitRules.release; }
     get onLimiter() { return this.pitPilot && this.player.pit >= pitRules.start; }
     autoGear(p) {
-      if (this.cfg.gearbox && !this.pitPilot) return;
+      if (this.cfg.gearbox && !this.pitPilot && !p.finish) return;
       const kmh = Math.round(p.v * 3.6);
       p.gear = 1;
       while (p.gear < 8 && kmh >= gearTops[p.gear - 1]) p.gear++;
@@ -239,23 +239,25 @@
     // mass settles under downforce, with independent kerb input per tyre.
     suspend(p,q,v0,dt,rate) {
       const ax=clamp((p.v-v0)/dt,-32,20), ay=clamp(p===this.player && p.pit<0 ? p.ay : rate*p.v,-36,36);
-      const y=p.suspension, speed=p.damper;
-      const aero=0.0000038*p.v*p.v*(1-0.22*p.wake);
-      let unload=0;
-      for(let i=0;i<4;i++) {
-        const side=i<2 ? -1 : 1, front=i%2===0;
-        const x=p.lat+side*0.81+(front ? 1.66 : -1.68)*Math.sin(p.yaw);
-        const kerb=p.pit<0 && Math.abs(x)>q.w-0.72 && Math.abs(x)<q.w+1.05 &&
-          Math.sign(x)*q.k>0.012 ? 0.024+0.013*Math.sin(5.1*(p.s+(front?1.66:-1.68))) : 0;
-        const equilibrium=aero + (front ? -1 : 1)*ax*0.00115 - side*ay*0.001 + kerb;
-        speed[i]+=dt*(480*(equilibrium-y[i])-31*speed[i]);
-        y[i]=clamp(y[i]+speed[i]*dt,-0.05,0.073);
-        unload+=Math.abs(y[i]-aero)*0.45+Math.abs(speed[i])*0.024+kerb*1.35;
+      if (p!==this.player || this.pitPilot) {
+        const y=p.suspension, speed=p.damper;
+        const aero=0.0000038*p.v*p.v*(1-0.22*p.wake);
+        let unload=0;
+        for(let i=0;i<4;i++) {
+          const side=i<2 ? -1 : 1, front=i%2===0;
+          const x=p.lat+side*0.81+(front ? 1.66 : -1.68)*Math.sin(p.yaw);
+          const kerb=p.pit<0 && Math.abs(x)>q.w-0.72 && Math.abs(x)<q.w+1.05 &&
+            Math.sign(x)*q.k>0.012 ? 0.024+0.013*Math.sin(5.1*(p.s+(front?1.66:-1.68))) : 0;
+          const equilibrium=aero + (front ? -1 : 1)*ax*0.00115 - side*ay*0.001 + kerb;
+          speed[i]+=dt*(480*(equilibrium-y[i])-31*speed[i]);
+          y[i]=clamp(y[i]+speed[i]*dt,-0.05,0.073);
+          unload+=Math.abs(y[i]-aero)*0.45+Math.abs(speed[i])*0.024+kerb*1.35;
+        }
+        p.heave=-(y[0]+y[1]+y[2]+y[3])/4;
+        p.pitch=(y[1]+y[3]-y[0]-y[2])/6.68;
+        p.roll=(y[0]+y[1]-y[2]-y[3])/3.24;
+        p.load=clamp(1-unload,0.76,1);
       }
-      p.heave=-(y[0]+y[1]+y[2]+y[3])/4;
-      p.pitch=(y[1]+y[3]-y[0]-y[2])/6.68;
-      p.roll=(y[0]+y[1]-y[2]-y[3])/3.24;
-      p.load=clamp(1-unload,0.76,1);
       // A single tread temperature per set. Work heats the rubber while
       // water and standing still cool it. Locked tyres scrub faster.
       const moving=Math.min(1,p.v/25), slip=p.wheelspin+p.lockup+smooth((Math.abs(p.slide)-0.07)/0.32);
@@ -300,6 +302,7 @@
     resetRoad() {
       if (this.pitPilot) return;
       Object.assign(this.player, { ...motion(), lat: 0, yaw: 0, v: 0, steer: 0, brakes: false, gear: 1, yawRate:0, slide:0 });
+      this.chassis=null;
       this.penalty += 2;
       this.invalid = true;
     }
@@ -307,7 +310,7 @@
       const { L, entry } = this.tr;
       const origin = Math.floor(prev / L) * L + entry;
       if (prev < 0 || p.completed + 1 >= this.laps || prev >= origin || p.s < origin) return;
-      Object.assign(p, { ...motion(), pit: 0, origin, entryLat: p.lat, pendingTyre:null, waiting:false, served: false, pitTime: 0,
+      Object.assign(p, { ...motion(), pit: 0, origin, entryLat: p.lat, pendingTyre:null, crewReleased:null, waiting:false, served: false, pitTime: 0,
         yaw: 0, steer: 0, yawRate:0, slide:0, lockup:0, wheelspin:0, tc:false, abs:false, drs: 0, drsAt: -1, tow: 0, dirty: 0, wake: 0 });
       if (!this.race) {
         p.outLap = origin - entry + 2*L;
@@ -315,7 +318,7 @@
         p.splits = [];
         if (p === this.player) { this.trace=[]; this.splitStatus=[]; }
       }
-      if (p === this.player) this.pitRequest = false;
+      if (p === this.player) { this.pitRequest = false; this.chassis=null; }
     }
     beginService(p) {
       p.pitTime = 3 + 5*p.damage;
@@ -352,6 +355,7 @@
         if (p.choosing) return;
         p.waiting = p.served && !this.safeRelease(p);
         if (p.waiting) return;
+        if (p.served && p.pitVisits && p.crewReleased==null) p.crewReleased=this.t;
       }
       const lane = -1.32;
       // The approach is automatic but unrestricted until the 60 board.
@@ -391,7 +395,8 @@
         if (!p.choosing) this.beginService(p);
       }
       p.travel += p.pit-oldPit;
-      const through = lerp(p.entryLat,lane,smooth(p.pit/26)) * (1-smooth((p.pit-260)/40));
+      const through = p.entryLat*(1-smooth(p.pit/20)) +
+        lane*smooth((p.pit-40)/24)*(1-smooth((p.pit-260)/40));
       p.lat = lerp(through,offset,smooth(1-Math.abs(p.pit-stop)/7.6));
       p.yaw = Math.atan2(p.lat-old,Math.max(0.01,p.pit-oldPit));
       this.pitProgress(p);
@@ -586,6 +591,27 @@
       this.recordFrame(this.time - this.lapStart);
       this.position = this.rivals.length ? this.order().indexOf(p) + 1 : 1;
     }
+    // Keep the flag time and the completed lap immutable. The driver
+    // hands over to the assisted rack while the other cars race to the line.
+    coolDown(seconds) {
+      if (!this.player.finish) return false;
+      const p=this.player, dt=1/90;
+      this.coolRemainder=(this.coolRemainder||0)+clamp(seconds,0,0.15);
+      this.coolTicks ??= 0;
+      while (this.coolRemainder+1e-10>=dt && this.coolTicks<288) {
+        this.coolRemainder-=dt;
+        this.coolTicks++;
+        this.t+=dt;
+        this.hit=0;
+        p.drs=p.flap=0;
+        const v=p.v;
+        p.s=AP.vehicle.advance(this,p,dt,{go:v<24,throttle:0.35,stop:v>28,pressure:0.24});
+        p.travel+=p.v*dt;
+        this.suspend(p,this.sample,v,dt,p.yawRate);
+        AP.advance(this,dt);
+      }
+      return this.coolTicks===288;
+    }
     // Run the remaining field to the flag for actual gaps. Keep a stalled
     // car from blocking classification indefinitely.
     classify() {
@@ -599,5 +625,18 @@
       this.position = this.order().indexOf(this.player) + 1;
     }
   }
-  Object.assign(AP, { tyres, raceLaps, gearTops, Session });
+  // Shared choreography in seconds of simulation, fixed to the bay
+  // even when the car has already left. No crew for a time-trial spawn.
+  function servicePose(p,time) {
+    if(p.pit<0 || (p.served && !p.pitVisits)) return null;
+    const distance=pitRules.stop(p.id)-p.pit;
+    const away=p.crewReleased==null ? 0 : Math.max(0,time-p.crewReleased);
+    if(distance>=60 || away>=2.85) return null;
+    const inbound=clamp((60-distance)/42,0,1);
+    const outbound=clamp((away-0.85)/2,0,1);
+    const t=p.served ? 3 : p.pitTime>0 ? Math.max(0,3-p.pitTime) : 0;
+    const lift=smooth((t-0.28)/0.38)*smooth((2.83-t)/0.48);
+    return {t,lift,away,inbound,outbound,distance,go:p.crewReleased!=null};
+  }
+  Object.assign(AP, { servicePose, tyres, raceLaps, gearTops, Session });
 })(AP);

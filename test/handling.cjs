@@ -43,8 +43,8 @@ assert(AP.vehicle);
 for (const assist of [1,2]) {
   const r = road(assist,62), p = r.player;
   for (let i=0;i<90;i++) r.step(dt,{go:true});
-  assert.equal(p.vy,0);
-  assert.equal(p.yawRate,0);
+  assert(Math.abs(p.vy)<1e-10);
+  assert(Math.abs(p.yawRate)<1e-10);
   const angle = p.yaw + Math.atan2(r.sample.dz,r.sample.dx);
   for (let i=0;i<4;i++) r.step(dt,{right:true});
   const peak=p.steer;
