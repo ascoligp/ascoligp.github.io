@@ -1,4 +1,4 @@
-// Service is timed by Session. All bays share three instanced meshes.
+// Service is timed by Session. All bays share instanced tools and a pool of animated suits.
 // Local car axes: +X to the driver's right and -Z towards the nose.
 (function (T) {
   function pitCrew(scene) {
@@ -12,8 +12,8 @@
       scene.add(mesh);
       return mesh;
     }
-    const ball=pool(new T.SphereGeometry(1,10,7),22);
-    const tube=pool(new T.CylinderGeometry(1,1,1,10),19);
+    const ball=pool(new T.SphereGeometry(1,10,7),3);
+    const tube=pool(new T.CylinderGeometry(1,1,1,10),5);
     const wheel=pool(new T.CylinderGeometry(1,1,1,20).rotateZ(Math.PI/2),5);
     const pools=[ball,tube,wheel];
     const frame=new T.Object3D(), part=new T.Object3D(), matrix=new T.Matrix4();
@@ -37,61 +37,79 @@
       part.quaternion.setFromUnitVectors(up,dir.normalize());
       put(tube,col);
     }
-    // A fitted fire suit, neck seal and two-tone full-face helmet.
-    function uniform(suit,trim,x,y,z,dx,dz,tilt) {
-      shape(ball,rubber,x,y+0.12,z,0.135,0.09,0.135);
-      const h=y+0.28-tilt*0.04, a=x+dx*(0.035+0.05*tilt), b=z+dz*(0.035+0.05*tilt);
-      shape(ball,suit,a,h,b,0.172,0.188,0.172);
-      shape(ball,trim,a,h+0.074,b,0.163,0.124,0.163);
-      shape(ball,visor,a+dx*0.079,h-0.018*tilt,b+dz*0.079,dx?0.121:0.169,0.092,dx?0.169:0.121);
-      shape(ball,0x7495ad,a+dx*0.18,h+0.031-0.018*tilt,b+dz*0.18,dx?0.012:0.082,0.012,dx?0.082:0.012);
-      shape(ball,suit,a+dx*0.087,h-0.099,b+dz*0.087,0.11,0.067,0.11);
-      for(const k of [-1,1]) shape(ball,alloy,a+k*dz*0.167,h,b+k*dx*0.167,0.027,0.027,0.027);
+    // Racer poses share topology. Interpolate only the mechanics in use.
+    // 0..12 walk, 13..19 kneel, 20 lift, 21 pull, 22..24 jack, 25..26 paddle.
+    const {vertices,faces,data}=AP.pitSuit;
+    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+    const triangles=new T.BufferAttribute(new Uint16Array(bytes.buffer,0,3*faces),1);
+    const poses=new Int16Array(bytes.buffer,6*faces,27*vertices*3);
+    const colors=bytes.subarray(bytes.length-vertices);
+    const cloth=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+    const suits=[];
+    let active=0;
+    function dress(p,x,z,yaw,pose,travel,outbound,distance) {
+      let suit=suits[active];
+      if(!suit) {
+        const g=new T.BufferGeometry();
+        g.setIndex(triangles);
+        for(const name of ["position","color"])
+          g.setAttribute(name,new T.BufferAttribute(new Float32Array(vertices*3),3).setUsage(T.DynamicDrawUsage));
+        suit=new T.Mesh(g,cloth);
+        suit.name="Pit suit";
+        suit.frustumCulled=suit.matrixAutoUpdate=false;
+        suits.push(suit);
+        scene.add(suit);
+      }
+      active++;
+      const {color,position}=suit.geometry.attributes;
+      if(suit.userData.team!==p.team) {
+        const palette=[p.team.color,p.team.accent,rubber].map(c=>new T.Color(c));
+        for(let i=0;i<vertices;i++) palette[colors[i]].toArray(color.array,3*i);
+        color.needsUpdate=true;
+        suit.userData.team=p.team;
+      }
+      const walk=12*((travel*distance/1.53)%1);
+      const moving=AP.smooth(Math.min(travel,1-travel)*7);
+      const step=outbound ? Math.PI/2 : -Math.PI/2;
+      const angle=yaw+Math.atan2(Math.sin(step-yaw),Math.cos(step-yaw))*moving;
+      part.position.set(x,-0.035,z);
+      part.rotation.set(0,angle,0);
+      part.scale.setScalar(1);
+      part.updateMatrix();
+      suit.matrix.multiplyMatrices(frame.matrix,part.matrix);
+      suit.matrixWorldNeedsUpdate=true;
+      const n=vertices*3, a=Math.floor(pose)*n,b=Math.ceil(pose)*n,c=Math.floor(walk)*n;
+      const t=pose%1,u=walk%1;
+      for(let j=0;j<n;j++) {
+        const ready=AP.lerp(poses[a+j],poses[b+j],t);
+        const stride=AP.lerp(poses[c+j],poses[c+n+j],u);
+        position.array[j]=0.001*AP.lerp(ready,stride,moving);
+      }
+      position.needsUpdate=true;
+      suit.geometry.computeVertexNormals();
+      suit.visible=true;
     }
     function mechanic(p,side,z,pose) {
-      const {t,away,inbound,outbound,lift,distance}=pose;
+      const {t,away,inbound,outbound,lift,distance,pull,swap}=pose;
       const travel=AP.smooth(inbound)*(1-AP.smooth(outbound));
-      const walking=Math.sin(Math.PI*travel);
-      const stride=Math.sin(9*Math.PI*travel)*walking;
-      const suit=p.team.color, trim=p.team.accent;
-      const crouch=AP.smooth((2-distance)/2)*AP.smooth(t/0.48)*(1-AP.smooth(away/0.46));
-      const {pull,swap}=pose;
+      const crouch=AP.smooth((2-distance)/2)*AP.smooth(t/0.55)*(1-AP.smooth(away/0.56));
       const hub=side*(0.81+pull*0.52), height=0.43+0.115*lift-0.12*pull;
       const wheelZ=z+side*0.37*swap;
       const recoil=0.018*Math.sin(t*82)*(AP.smooth((t-0.48)/0.08)*AP.smooth((0.82-t)/0.08)
         +AP.smooth((t-2.23)/0.08)*AP.smooth((2.56-t)/0.08));
-      // Stage the left rear gunner clear of the diagonal approach.
-      if (side<0 && z>0) z-=1.55*(1-AP.smooth((2-distance)/2));
+      if(side<0 && z>0) z-=1.55*(1-AP.smooth((2-distance)/2));
       z+=side*0.52*(1-travel);
       const clear=side<0 && z<0 ? 0.67*AP.smooth(away/0.43) : 0;
-      const hip=AP.lerp(3.28,side*(1.94-0.14*crouch+clear),travel);
-      const shoulder=hip-side*(0.08+0.28*crouch-0.18*pull);
-      const y=0.91-0.44*crouch+0.055*Math.abs(stride), chest=y+0.48-0.14*crouch;
-      const reach=AP.lerp(hip-side*0.39,hub+side*(0.32+recoil),crouch);
-      const hand=AP.lerp(y+0.04,height,crouch);
-      limb(suit,0.187,hip,y,z,shoulder,chest,z);
-      shape(ball,suit,hip,y,z,0.18,0.14,0.21);
-      shape(ball,trim,shoulder,chest,z,0.18,0.14,0.253);
-      shape(ball,rubber,hip,y+0.06,z,0.195,0.049,0.212);
-      uniform(suit,trim,shoulder,chest,z+0.08*side*swap,-side,0,crouch);
+      const hip=AP.lerp(3.28,side*(1.94-0.14*crouch+clear+0.18*pull),travel);
       const gripZ=z+side*0.32*swap;
-      for(const k of [-1,1]) {
-        const leg=z+k*0.14, arm=z+k*0.22;
-        const knee=hip-side*(0.08+0.31*crouch)+k*stride*0.16;
-        const ky=0.49-crouch*(k>0?0.34:0.1);
-        const ankle=hip+side*k*0.18*crouch+k*stride*0.32;
-        const foot=0.125*Math.max(0,k*stride);
-        limb(suit,0.105,hip,y,leg,knee,ky,leg);
-        limb(suit,0.083,knee,ky,leg,ankle,0.11+foot,leg);
-        shape(ball,trim,knee,ky,leg,0.107,0.1,0.1);
-        shape(ball,rubber,ankle-side*0.05,0.075+foot,leg,0.161,0.081,0.097);
-        const elbow=shoulder+side*(0.08-0.12*crouch)-k*stride*0.18;
-        limb(suit,0.078,shoulder,chest,arm,elbow,chest-0.245,arm);
-        limb(trim,0.065,elbow,chest-0.245,arm,reach,hand,gripZ+k*(0.08+0.12*pull));
-        shape(ball,rubber,reach,hand,gripZ+k*(0.08+0.12*pull),0.078,0.079,0.069);
+      dress(p,hip,gripZ,-side*Math.PI/2,13+6*crouch+lift+pull,travel,outbound,3.28-side*1.94);
+      const reach=AP.lerp(hip-side*0.35,hub+side*(0.32+recoil),crouch);
+      const hand=AP.lerp(1.02,height,crouch);
+      if(travel>0.93) {
+        limb(alloy,0.058,reach+side*0.07,hand,gripZ,reach-side*0.19,hand,gripZ);
+        limb(rubber,0.042,reach,hand,gripZ,reach+side*0.03,hand-0.15,gripZ);
+        shape(ball,p.team.accent,reach,hand,gripZ,0.103,0.077,0.082);
       }
-      limb(alloy,0.058,reach+side*0.07,hand,gripZ,reach-side*0.19,hand,gripZ);
-      limb(rubber,0.042,reach,hand,gripZ,reach+side*0.03,hand-0.15,gripZ);
       if (pull>0) {
         const stripe=AP.tyres[t<1.53?p.compound:p.pendingTyre].color;
         shape(wheel,rubber,hub,height,wheelZ,0.36,0.38,0.36);
@@ -104,36 +122,15 @@
     // A front marshal with the release paddle and a rear jack operator.
     function specialist(p,pose,jack) {
       const {t,go,away,inbound,outbound,lift}=pose;
-      const suit=p.team.color, trim=p.team.accent;
+      const trim=p.team.accent;
       const travel=AP.smooth(inbound)*(1-AP.smooth(outbound));
-      const stride=Math.sin(8*Math.PI*travel)*Math.sin(Math.PI*travel);
       const reach=AP.smooth(t/0.44)*(1-AP.smooth(away/0.64));
       const x=AP.lerp(3.32,jack ? 1.15*(1-reach) : 1.71,travel);
       const z=jack ? 3.81 : -3.48;
-      const crouch=jack ? 0.18*reach+0.36*lift : 0;
-      const y=0.92-crouch+0.06*Math.abs(stride);
-      const chest=y+0.47-0.2*crouch;
-      const lean=jack ? -0.42*crouch : 0;
-      limb(suit,0.19,x,y,z,x,chest,z+lean);
-      shape(ball,trim,x,chest,z+lean,0.25,0.14,0.18);
-      shape(ball,rubber,x,y+0.06,z,0.214,0.05,0.195);
-      uniform(suit,trim,x,chest,z+lean,0,jack?-1:1,crouch);
       const raise=go?AP.smooth(away/0.25):0;
+      dress(p,x,z,jack?-Math.PI:0,jack ? 22+2*lift : 25+raise,travel,outbound,jack?2.17:1.61);
       const handY=jack ? 0.98-0.58*lift : 1.16+raise*0.22;
       const handZ=z+(jack?-0.4:0.28);
-      for(const k of [-1,1]) {
-        const a=x+k*0.149, foot=a+k*stride*0.26;
-        const kneeZ=z-0.47*crouch;
-        limb(suit,0.105,a,y,z,a,0.45,kneeZ);
-        const step=0.12*Math.max(0,k*stride);
-        limb(suit,0.092,a,0.45,kneeZ,foot,0.1+step,z);
-        shape(ball,rubber,foot,0.078+step,z,0.11,0.08,0.174);
-        shape(ball,trim,a,0.45,kneeZ,0.11,0.095,0.11);
-        const elbow=a+k*0.1;
-        limb(suit,0.085,a,chest,z+lean,elbow,chest-0.21,handZ);
-        limb(trim,0.07,elbow,chest-0.21,handZ,a,handY,handZ);
-        shape(ball,rubber,a,handY,handZ,0.095,0.078,0.078);
-      }
       if(jack) {
         const pad=handZ-0.34-reach*0.66;
         limb(rubber,0.092,x-0.26,0.1,pad,x+0.26,0.1,pad);
@@ -150,6 +147,7 @@
       }
     }
     return run=>{
+      active=0;
       for(const m of pools) m.count=0;
       if (run) for (const p of run.cars) {
         const pose=AP.servicePose(p,run.t);
@@ -163,6 +161,7 @@
         specialist(p,pose,true);
         specialist(p,pose,false);
       }
+      for(let i=active;i<suits.length;i++) suits[i].visible=false;
       for(const m of pools) {
         m.visible=m.count>0;
         if(!m.visible) continue;

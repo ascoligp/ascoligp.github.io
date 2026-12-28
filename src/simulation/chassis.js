@@ -3,14 +3,14 @@
 // momentum, pitch, roll and all four contact constraints between ticks.
 (function (C) {
   "use strict";
-  const {clamp,smooth}=AP;
-  const mass=798, radius=0.36, stiffness=155000;
+  const {clamp,smooth,axles}=AP;
+  const mass=798, radius=0.36, stiffness=345000;
   const sag=mass*9.81/(4*stiffness);
   const force=new C.Vec3(), arm=new C.Vec3(), euler=new C.Vec3();
   function create(car) {
     const world=new C.World({gravity:new C.Vec3(0,0,-9.81)});
     world.solver.iterations=12;
-    // Normal compliance models tyre + suspension. Our combined-slip law
+    // Contact compliance models the tyre. Our combined-slip law
     // supplies the two tangential forces so Cannon must not add dry friction.
     Object.assign(world.defaultContactMaterial,{friction:0,restitution:0,
       contactEquationStiffness:stiffness,contactEquationRelaxation:3});
@@ -19,7 +19,7 @@
     const wheels=[];
     for(const side of [-1,1]) for(const front of [true,false]) {
       const index=wheels.length, bit=1<<index;
-      const x=front?car.front:-car.rear, y=side*(front?0.825:0.793);
+      const [x,track]=axles[front?0:1], y=side*track;
       const tyre=new C.Sphere(radius), plane=new C.Plane();
       // One local road patch per tyre. A kerb under one corner cannot
       // raise the road under the other three colliders.
@@ -27,34 +27,59 @@
       body.addShape(tyre,new C.Vec3(x,y,radius-car.height));
       const road=new C.Body({mass:0,shape:plane});
       world.addBody(road);
-      wheels.push({index,x,y,front,road,tyre,normal:mass*9.81/4,touching:true,spin:0,lock:0});
+      wheels.push({index,x,y,front,road,tyre,normal:mass*9.81/4,touching:true,spin:0,lock:0,travel:0,speed:0,gap:0});
     }
     body.inertia.set(mass*0.52,mass*1.72,mass*car.inertia);
     body.invInertia.set(1/body.inertia.x,1/body.inertia.y,1/body.inertia.z);
     world.addBody(body);
-    return {world,body,wheels};
+    return {world,body,wheels,ground:footprint()};
   }
 
-  function surface(p,q,w,path) {
-    if(p.pit>=0) return 0;
-    const c=Math.cos(p.yaw), s=Math.sin(p.yaw);
-    const along=w.x*c-w.y*s, lateral=w.x*s+w.y*c;
-    const at=path.at(q.s+along);
-    const offset=p.lat+lateral-0.5*q.k*along*along;
-    const edge=at.w-Math.abs(offset);
-    const station=AP.mod(at.s,path.L);
-    if(station>=3268 && station<3325 && !AP.hasBarrier(station,Math.sign(offset))) {
-      const width=0.56+0.71*smooth(Math.min(station-3268,3325-station)/14);
-      return 0.145*clamp((width-edge)/(width-0.23),0,1);
+  // Fit a moving tangent plane to the four tyre patches. Gradients
+  // rotate the frame, while road twist and kerbs load individual springs.
+  function footprint() {
+    return {hits:Array.from({length:4},()=>({}))};
+  }
+  function sample(path,q,p,frame) {
+    const yaw=p.yaw||0, c=Math.cos(yaw), s=Math.sin(yaw);
+    const fx=q.dx*c-q.dz*s, fz=q.dz*c+q.dx*s;
+    const x=q.x-q.dz*p.lat, z=q.z+q.dx*p.lat;
+    const hits=frame.hits, scale=1/Math.hypot(1,q.grade*c);
+    for(let i=0;i<4;i++) {
+      const axle=axles[i%2], right=(i<2?-1:1)*axle[1];
+      const along=axle[0]*scale;
+      path.ground(q.i,x+fx*along-fz*right,z+fz*along+fx*right,hits[i]);
     }
-    if(edge<0 && AP.runoff(station,Math.sign(offset))) return 0.028;
-    return edge<0.73 && Math.sign(offset)*at.k>0.012 ?
-      (0.024+0.012*Math.sin(5.1*at.s))*smooth((0.73-edge)/0.28) : 0;
+    const front=(hits[0].base+hits[2].base)/2, rear=(hits[1].base+hits[3].base)/2;
+    const slope=(front-rear)/(axles[0][0]-axles[1][0]);
+    const cross=((hits[2].base-hits[0].base)/axles[0][1]+(hits[3].base-hits[1].base)/axles[1][1])/4;
+    frame.y=front-slope*axles[0][0];
+    frame.pitch=Math.asin(clamp(slope,-0.95,0.95));
+    frame.roll=Math.atan(cross);
+    for(let i=0;i<4;i++) {
+      const plane=(i%2?rear:front)+(i<2?-1:1)*axles[i%2][1]*cross;
+      const rise=hits[i].height-plane;
+      hits[i].rise=rise;
+      hits[i].twist=hits[i].base-plane;
+    }
+    return frame;
+  }
+
+  // Massless upright: Fcontact - preload = k * travel + c * speed.
+  // Implicit damping and separate bump/rebound rates at each corner.
+  function suspension(w,load,dt) {
+    const k=w.front?225000:245000;
+    const equilibrium=(load-mass*9.81/4)/k;
+    const damping=equilibrium>w.travel ? 7400 : 9300;
+    const next=clamp(w.travel+(equilibrium-w.travel)*dt/(dt+damping/k),-0.035,0.055);
+    w.speed=(next-w.travel)/dt;
+    w.travel=next;
   }
 
   function integrate(run,p,q,profile,grip,dt,car) {
     const rig=run.chassis ??= create(car);
     const {body,world,wheels}=rig;
+    const ground=sample(p.pit>=0?run.tr.pit:run.tr,q,p,rig.ground);
     const v=p.v, u=p.vy, r=p.yawRate, speed2=v*v;
     const normal=9.81+car.downforce*speed2*(1-0.12*p.flap)*9.81/car.grip;
     const mu=car.grip/9.81*grip*(1-car.wetLoss*run.water);
@@ -70,7 +95,13 @@
     let skid=0,spin=0;
     p.slipF=p.slipR=0;
     for(const w of wheels) {
-      w.road.position.z=surface(p,q,w,run.tr);
+      // Cross-linked suspension lets the two diagonals articulate over
+      // twisted pavement without heaving the entire chassis. Bumps and
+      // kerbs still act through the spring, as do the travel stops.
+      const articulation=ground.hits[w.index].twist;
+      w.stroke=clamp(w.travel+articulation,-0.055,0.065);
+      body.shapeOffsets[w.index].z=radius-car.height+w.stroke;
+      w.road.position.z=ground.hits[w.index].rise;
       w.road.aabbNeedsUpdate=true;
       const speed=Math.max(5,v-w.y*r);
       const delta=w.front ? Math.atan2(Math.tan(p.delta),1-w.y*Math.tan(p.delta)/(car.front+car.rear)) : 0;
@@ -118,7 +149,7 @@
     const esc=profile.stability*smooth((Math.abs(p.slipR)-0.04)/0.08)*Math.sign(p.slipR);
     p.esc=Math.abs(esc)>0.05;
     body.torque.z-=mass*car.escBrake*car.halfTrack*esc;
-    body.force.x-=mass*(car.rolling+car.drag*run.drag(p)*speed2+9.81*q.grade*Math.cos(p.yaw)+car.escBrake*Math.abs(esc));
+    body.force.x-=mass*(car.rolling+car.drag*run.drag(p)*speed2+9.81*Math.sin(ground.pitch)+car.escBrake*Math.abs(esc));
     body.force.z-=mass*(normal-9.81);
     p.ax=body.force.x/mass;
     p.ay=body.force.y/mass;
@@ -141,11 +172,15 @@
     let spread=0;
     for(const w of wheels) {
       if(!w.touching) w.normal=0;
-      p.suspension[w.index]=clamp(w.road.position.z-p.heave-w.x*p.pitch-w.y*p.roll,-0.05,0.085);
+      suspension(w,w.normal,dt);
+      body.quaternion.vmult(body.shapeOffsets[w.index],arm);
+      w.gap=w.touching ? 0 : Math.max(0,body.position.z+arm.z-radius-w.road.position.z);
+      p.suspension[w.index]=w.stroke;
+      p.damper[w.index]=w.speed;
       spread+=Math.abs(w.normal/(normal*mass)-0.25);
     }
     p.load=clamp(1-0.038*spread,0.87,1);
     return turn;
   }
-  AP.chassis={create,integrate};
+  AP.chassis={create,integrate,sample,footprint};
 })(typeof require==="function" ? require("../../public/vendor/cannon-es.min.js") : CANNON);

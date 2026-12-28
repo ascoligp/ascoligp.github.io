@@ -214,7 +214,7 @@
     }
     const light = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, color: 0x740400 });
     const shadow = new T.Mesh(
-      new T.PlaneGeometry(2.98, 5.95),
+      new T.PlaneGeometry(2.98, 5.95, 2, 6),
       new T.MeshBasicMaterial({
         map: contact(),
         transparent: true,
@@ -226,7 +226,7 @@
       }),
     );
     shadow.rotation.x = -P / 2;
-    shadow.position.y = 0.024;
+    shadow.position.y = 0;
     shadow.renderOrder = 1;
     body.add(shadow);
     // Flat bottom and tapered venturi tunnels.
@@ -533,8 +533,7 @@
       }
     }
     for (const s of [-1, 1]) {
-      wheel(s * 0.825, -1.658, false, s);
-      wheel(s * 0.793, 1.682, true, s);
+      for(const [forward,track] of AP.axles) wheel(s*track,-forward,forward<0,s);
       // Overcut pods taper into the beam wing.
       shell(
         [
@@ -877,16 +876,37 @@
         axle.rotation.z = Math.atan2(y, Math.hypot(x, z));
       }
     };
+    // Place the bottom of each tyre on the triangle below its own hub.
+    // The local Y axis is tilted by grade, dive and roll. Correct along
+    // that axis, preserving real gaps in flight and on the pit jack.
+    const patch={}, point=new T.Vector3();
+    body.userData.seatWheels=(path,index,rig,lift)=>{
+      body.updateMatrix();
+      const m=body.matrix, vertical=m.elements[5];
+      for(let i=0;i<4;i++) {
+        const axle=axles[i], gap=rig?.wheels[i].gap || 0;
+        point.copy(axle.position);
+        point.y-=0.36;
+        point.applyMatrix4(m);
+        const y=path.ground(index,point.x,point.z,patch).height;
+        const travel=(y+gap+lift-point.y)/vertical;
+        axle.position.y+=travel;
+        axle.userData.travel=travel;
+      }
+      // The contact shadow belongs to the road even when the car lifts.
+      const pos=shadow.geometry.attributes.position;
+      for(let i=0;i<pos.count;i++) {
+        point.set(pos.getX(i),0,-pos.getY(i)).applyMatrix4(m);
+        const y=path.ground(index,point.x,point.z,patch).height;
+        pos.setZ(i,(y+0.009-point.y)/vertical);
+      }
+      pos.needsUpdate=true;
+    };
     body.userData.drive = (steer, wheelRadians, braking, opening = 0, car) => {
       if (car?.suspension) {
         const replacing=car.pitTime>0 && car.pitTime<1.47 && car.pendingTyre!=null;
         stripe.color.set(AP.tyres[replacing ? car.pendingTyre : car.compound].color);
         for (const wheel of rolls) wheel.visible=!(car.pitTime>0.74 && car.pitTime<2.2);
-        for (let i=0;i<4;i++) {
-          const axle=axles[i];
-          axle.position.y+=car.suspension[i]-(axle.userData.travel||0);
-          axle.userData.travel=car.suspension[i];
-        }
       }
       flap.rotation.x = -0.655 - 0.86 * AP.smooth(opening);
       // Ackermann geometry from the physical bicycle angle and hub positions.
