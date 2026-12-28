@@ -6,29 +6,82 @@
     x = clamp(x, 0, 1);
     return x * x * (3 - 2 * x);
   }
-  // Inside paving from white line to barrier. The narrowest radii
-  // constrain the offset as well as the surrounding walls.
+  // Survey stations in metres, side (-1 left), extra pavement to the
+  // face of the wall, and optional lengths of the two transitions.
   const openings = [
-    [272,307,-1,2.95], [380,424,1,1.22], [454,494,-1,1.26],
+    [272,307,-1,2.95], [257,287,1,3.8,14,12],
+    [380,424,1,1.22], [454,494,-1,1.26], [462,489,1,4.2,11,13],
     [515,540,-1,0.95], [603,626,-1,1.32],
     [1166,1184,-1,2.45], [1184,1201,1,1.28],
     [1314,1340,1,3.04], [1338,1349,-1,1.22], [1355,1369,1,1.2],
     [1369,1390,-1,0.91], [1428,1449,-1,0.92], [1490,1527,-1,0.88],
     [1541,1565,-1,0.78], [1568,1597,1,2.7], [1647,1675,1,2.85],
-    [1697,1722,-1,0.37], [1826,1842,-1,1.55], [1835,1870,1,3.4],
-    [2323,2352,-1,1.38], [3296,3309,-1,0.68],
+    [1658,1697,-1,3.8,13,16], [1697,1722,-1,0.74],
+    [1826,1842,-1,1.55], [1835,1870,1,3.4],
+    [1842,1864,-1,4.2,8,11],
+    [2323,2352,-1,1.38], [2330,2379,1,3.7,19,17],
+    [3010,3049,-1,2.55,17,16], [3153,3260,1,3.35,28,34],
+    [3296,3309,-1,0.68],
   ];
   function runoff(s, side) {
-    for (const [a,b,dir,extra] of openings)
-      if (side === dir && s>a && s<b) return extra*smooth(Math.min(s-a,b-s)/Math.min(8,(b-a)/2));
+    for (const [a,b,dir,extra,entry,exit] of openings) {
+      if (side!==dir || s<=a || s>=b) continue;
+      const ramp=Math.min(8,(b-a)/2);
+      return extra*smooth(Math.min((s-a)/(entry||ramp),(b-s)/(exit||ramp)));
+    }
     return 0;
+  }
+  // Apex kerbs mount the pavement. Flatter exit kerbs leave room to
+  // unwind the steering. The remaining paved spaces stay flush.
+  const kerbs = [
+    [274,306,-1,1.08,0.055], [385,421,1,0.91,0.045],
+    [458,491,-1,0.94,0.045], [480,489,1,0.86,0.022],
+    [516,539,-1,0.74,0.035], [604,625,-1,0.85,0.032],
+    [1166,1184,-1,1.06,0.05], [1184,1201,1,0.96,0.04],
+    [1316,1339,1,1.12,0.055], [1338,1349,-1,0.86,0.04],
+    [1355,1369,1,0.96,0.048], [1370,1390,-1,0.78,0.04],
+    [1429,1448,-1,0.75,0.028], [1495,1526,-1,0.72,0.035],
+    [1543,1564,-1,0.72,0.04], [1569,1595,1,1.05,0.05],
+    [1648,1674,1,1.06,0.052], [1664,1684,-1,1.32,0.024],
+    [1699,1720,-1,0.65,0.036], [1826,1842,-1,0.94,0.042],
+    [1842,1868,1,1.15,0.055], [2324,2352,-1,1.06,0.05],
+    [2346,2371,1,1.34,0.024],
+  ];
+  function shoulder(s,side) {
+    const space=runoff(s,side);
+    if(space>0) for(const [a,b,dir,w,h] of kerbs) {
+      if(side!==dir || s<=a || s>=b) continue;
+      const width=Math.min(space,w*smooth(Math.min(s-a,b-s)/4.5));
+      return {space,width,height:h*width/w};
+    }
+    return {space,width:0,height:0};
+  }
+  // Share the bevel cross section between the wheel contacts and mesh.
+  const bevel=[[0,0],[0.55,1],[0.78,1],[1,0]];
+  function protection(s,side) {
+    const outside=side>0 ?
+      (s>=266 && s<310 || s>=456 && s<498 || s>=1160 && s<1184 ||
+       s>=1541 && s<1563 || s>=1696 && s<1722 || s>=2318 && s<2360 || s>=3232 && s<3267) :
+      (s>=389 && s<424 || s>=1185 && s<1204 || s>=1348 && s<1372 ||
+       s>=1652 && s<1680 || s>=1842 && s<1870);
+    if(outside) return "impact";
+    if(s>=310 && s<560 || s>=1140 && s<1640 || s>=1680 && s<1825 ||
+       s>=2378 && s<2490 || s>=2900 && s<3135) return "rail";
+    return "concrete";
   }
   // Tyre centres and half widths from the CT27 model, metres. Forward
   // distances are positive here. The footprint is 14 cm long.
   const axles = [[1.658,0.825,0.166],[-1.682,0.793,0.203]];
+  function limit(q,side) {
+    // At the Baptistery the large temporary kerb sits inside the
+    // masonry corridor, with the line at its foot.
+    if(q.s>=3268 && q.s<3325 && !hasBarrier(q.s,side))
+      return q.w-arringoKerb(q.s,side).width;
+    return q.w;
+  }
   function offTrack(path, car) {
     const p = path.at(car.s);
-    if (Math.abs(car.lat) < p.w-1) return false;
+    if (Math.abs(car.lat) < limit(p,Math.sign(car.lat))-1) return false;
     const c=Math.cos(car.yaw), s=Math.sin(car.yaw);
     const x=p.x-p.dz*car.lat, z=p.z+p.dx*car.lat;
     const fx=p.dx*c-p.dz*s, fz=p.dz*c+p.dx*s;
@@ -49,7 +102,8 @@
       const steer=forward>0 ? car.delta ?? (car.steer||0)*0.3 : 0;
       const dx=fx*Math.cos(steer)-fz*Math.sin(steer), dz=fz*Math.cos(steer)+fx*Math.sin(steer);
       const local=(q,k) => {
-        const u=q.x-q.dz*q.w*k-wx, v=q.z+q.dx*q.w*k-wz;
+        const r=limit(q,k)*k;
+        const u=q.x-q.dz*r-wx, v=q.z+q.dx*r-wz;
         return [v*dx-u*dz,u*dx+v*dz];
       };
       // Look beyond the wheelbase on tight hairpins, where the inner
@@ -115,6 +169,7 @@
     // Smooth only the affected stretches, keeping the surveyed joins and timing distances.
     function reshape(points, length, loop) {
       const ds = length / (points.length - (loop ? 0 : 1));
+      const transitions=[[1553,22,2.65],[1659,21,3.25],[1710,24,3.7],[2338,32,1.55]];
       return points.map(([x, z, y], i) => {
         const s = i * ds;
         if (loop) y = profile(s, y);
@@ -130,6 +185,22 @@
             x = lerp(282 + 10 * Math.sin(a), x, t);
             z = lerp(-25 + 10 * Math.cos(a), z, t);
           }
+        }
+        // Blend the turn-in and exit at the two square junctions, the
+        // Clementi dogleg and the hairpin in Piazza Cecco. A symmetric
+        // filter keeps the straights tangent and preserves stationing.
+        if (loop) for(const [centre,span,sigma] of transitions) {
+          const weight=smooth((span-Math.abs(s-centre))/11);
+          if(!weight) continue;
+          let dx=0,dz=0,sum=0;
+          for(let j=-6;j<=6;j++) {
+            const gain=Math.exp(-0.5*(j*ds/sigma)**2);
+            dx+=gain*(points[i+j][0]-x);
+            dz+=gain*(points[i+j][1]-z);
+            sum+=gain;
+          }
+          x+=weight*dx/sum;
+          z+=weight*dz/sum;
         }
         // Tuck the right-hander into Piazza Sant’Agostino before the original
         // corner of the building at the entrance to Corso Mazzini.
@@ -194,7 +265,8 @@
             [0, 6.6],
             [215, 6.6],
             [270, 6.4],
-            [295, 6.25],
+            [289, 6.35],
+            [295, 6.2],
             [308, 4.48],
             [385, 4.4],
             [510, 4.4],
@@ -210,7 +282,8 @@
             [1500, 4.4],
             [1560, 4.05],
             [1800, 4.1],
-            [1826, 4.2],
+            [1811, 4.14],
+            [1826, 4.65],
             [1842, 6.35],
             [1851, 6.35],
             [1862, 4.15],
@@ -218,8 +291,10 @@
             [1876, 4.4],
             [1900, 4.45],
             [2250, 4.6],
-            [2300, 5.15],
+            [2280, 5.08],
+            [2300, 5.62],
             [2312, 6.15],
+            [2339, 5.85],
             [2368, 6.15],
             [2380, 5.05],
             [2490, 4.9],
@@ -228,6 +303,7 @@
             [3020, 5.25],
             [3060, 4.35],
             [3100, 4.35],
+            [3110, 4.82],
             [3140, 5.65],
             [3230, 5.55],
             [3254, 4.35],
@@ -264,7 +340,18 @@
       nodes.forEach((v, i) => {
         let a = point(i - 2),
           b = point(i + 2);
-        v.k = Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz) / (4 * ds);
+        if(loop) v.edges=[shoulder(v.s,-1),shoulder(v.s,1)];
+        // The timing stations stay fixed. After easing a corner their
+        // physical separation changes, so measure curvature along the arc.
+        let span=4*ds;
+        if(loop) {
+          span=0;
+          for(let j=i-2;j<i+2;j++) {
+            const u=point(j), w=point(j+1);
+            span+=Math.hypot(w.x-u.x,w.z-u.z);
+          }
+        }
+        v.k = Math.atan2(a.dx * b.dz - a.dz * b.dx, a.dx * b.dx + a.dz * b.dz) / span;
         v.w = Math.min(v.w, Math.max(3.75, 0.9 / (Math.abs(v.k) + 0.0001)));
       });
       function at(s) {
@@ -288,6 +375,13 @@
           s,
           i: idx(i),
         };
+      }
+      // Interpolate the actual barrier vertices, including the last
+      // tapered segment where the painted edge and wall meet.
+      function wallDistance(s,side) {
+        const u=(loop ? mod(s,L) : clamp(s,0,L))/ds, i=Math.floor(u);
+        const a=point(i),b=point(i+1),k=side>0?1:0;
+        return lerp(a.w+(loop?a.edges[k].space:0),b.w+(loop?b.edges[k].space:0),u-i);
       }
       // Cubic elevation across successive cross sections. On a bank of
       // switchbacks the inner edge is shorter than the outer edge. Scale
@@ -318,21 +412,29 @@
         const base=roadY(a,b,u,r)+pavement;
         const side=Math.sign(r), edge=lerp(a.w,b.w,u)-Math.abs(r);
         let lip=0;
+        out.debris=0;
         if(loop && edge<1.4) {
-          const s=a.s, run=runoff(s,side), next=runoff(b.s,side);
+          const s=a.s;
           if(s>=3268 && s<3325 && !hasBarrier(s,side)) {
             const start=arringoKerb(s,side), end=arringoKerb(b.s,side);
             const width=lerp(start.width,end.width,u);
             if(edge<width) lip=lerp(0.015,lerp(start.height,end.height,u),clamp((width-edge)/(width-0.23),0,1));
-          } else if(run || next) {
-            if(edge<0 && -edge<=Math.min(1.05,lerp(run,next,u))) lip=0.028;
-          } else if(edge<(side*a.k>0.012?0.73:0.45)) lip=0.018;
+          } else if(edge<0) {
+            const i=side>0?1:0, first=a.edges[i], last=b.edges[i];
+            const width=lerp(first.width,last.width,u);
+            if(-edge<width) {
+              const t=-edge/width;
+              lip=lerp(first.height,last.height,u)*Math.min(t/bevel[1][0],1,(1-t)/(1-bevel[2][0]));
+            }
+            // Dust and rubber debris build up beyond the painted edge.
+            out.debris=smooth((-edge-width)/0.55);
+          }
         }
         out.base=base;
         out.height=base+lip;
         return out;
       }
-      return { nodes, at, L, n, ds, point, ground, pavement, roadY };
+      return { nodes, at, L, n, ds, point, ground, pavement, roadY, wallDistance };
     }
     const path = makePath(data.points, data.length, true),
       // Resample the extra distance at the original pit spacing so the
@@ -367,5 +469,5 @@
     if (s>=3268 && s<3325) return side>0 && s>=3297 && s<3311;
     return s < 1142 || s > 1152;
   }
-  global.AP = { trackFrom, arringoKerb, axles, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
+  global.AP = { trackFrom, arringoKerb, shoulder, bevel, protection, axles, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
 })(globalThis);

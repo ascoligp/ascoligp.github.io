@@ -260,6 +260,8 @@
           eye.z += distance*Math.sin(forward);
           return eye;
         };
+        const cameraSide=-Math.sign(Math.sin(yaw));
+        const room=(r.pit>=0?p.w:tr.wallDistance(p.s,cameraSide))-cameraSide*r.lat;
         if (d === 0) {
           // Rotate a rigid offset with the road grade about the chassis.
           // Clip foreground masonry during a spin instead of moving the eye.
@@ -270,11 +272,9 @@
           camera.position.z -= back*Math.sin(forward);
           camera.position.y += (2.755 - 7.85*grade)*scale;
           const lateral = Math.sin(yaw);
-          const room = p.w + Math.sign(lateral)*r.lat;
           camera.near = clamp(back - (room-0.4)/Math.max(0.01,Math.abs(lateral)),0.1,4.8);
           camera.fov = 61;
         } else {
-          const room = p.w + Math.sign(Math.sin(yaw))*r.lat;
           const back = clamp((room-0.4)/Math.max(0.01,Math.abs(Math.sin(yaw))),3.5,11.8);
           camera.position.copy(cockpit ? point(0.37,1.34+r.heave) : point(-back,5.22+0.4*r.heave));
           if (s.hit) {

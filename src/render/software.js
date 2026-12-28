@@ -341,26 +341,35 @@
             const rise = tr.tufilla.bankRise;
             polygon([project(p, w - 2), project(q, b - 2), project(q, b - 2, rise(q)), project(p, w - 2, rise(p))], "#b9a284");
           }
-          const r0 = path === tr ? AP.runoff(roadS,side) : 0;
-          const r1 = path === tr ? AP.runoff(mod(q.s,tr.L),side) : 0;
-          const outer=w+side*r0, end=b+side*r1;
-          if (r0 || r1) {
-            polygon([u,v,project(q,end),project(p,outer)],"#baa99b");
-            polygon([u,v,project(q,b+side*Math.min(1.05,r1)),project(p,w+side*Math.min(1.05,r0))],
-              p.i%2 ? "#cd3030" : "#fff8ec");
+          const first=path===tr ? AP.shoulder(roadS,side) : null;
+          const last=path===tr ? AP.shoulder(mod(q.s,tr.L),side) : null;
+          const outer=w+side*(first?.space||0), end=b+side*(last?.space||0);
+          if (first?.space || last?.space) {
+            polygon([u,v,project(q,end),project(p,outer)],wet?"#444b52":"#525356");
+            if(first.width || last.width)
+              polygon([u,v,project(q,b+side*last.width),project(p,w+side*first.width)],
+                p.i%2 ? "#cd3030" : "#fff8ec");
           }
+          let inset=path===tr ? 0 : 0.18, nextInset=inset;
           if (path===tr && roadS>=3268 && roadS<3325 && !AP.hasBarrier(roadS,side)) {
-            const first=AP.arringoKerb(roadS,side), last=AP.arringoKerb(mod(q.s,tr.L),side);
-            polygon([u,v,project(q,b-side*last.width),project(p,w-side*first.width)],p.i%2?"#df322a":"#fff7e6");
+            inset=AP.arringoKerb(roadS,side).width;
+            nextInset=AP.arringoKerb(mod(q.s,tr.L),side).width;
+            polygon([u,v,project(q,b-side*nextInset),project(p,w-side*inset)],p.i%2?"#df322a":"#fff7e6");
           }
           const returning = path === tr.pit && p.s >= AP.pitExit.line;
           if (returning && side < 0) polygon([u,v,project(q,b+0.22),project(p,w+0.22)],"#fff");
           if (path === tr ? AP.hasBarrier(roadS,side) && !(side>0 && roadS>tr.entry-4 && roadS<tr.entry+AP.pitRules.fork) && !(side>0 && roadS>=tr.exit-44 && roadS<tr.exit-9)
             : side < 0 ? p.s>=AP.pitRules.divider && !returning : p.s>=10 && p.s < 119 || (p.s > 267 && p.s < path.L-9))
-            polygon([project(p,outer),project(q,end),project(q,end,1.1),project(p,outer,1.1)],turn ? "#dd3425" : "#e9ebea");
+          {
+            const type=path===tr ? AP.protection(roadS,side) : "concrete";
+            const col=type==="impact" ? (turn?"#de2a23":"#f5f4ed") : type==="rail"?"#969da2":"#c3c4c0";
+            polygon([project(p,outer),project(q,end),project(q,end,1.04),project(p,outer,1.04)],col);
+            if(type!=="concrete") for(const y of [0.31,0.68])
+              polygon([project(p,outer,y),project(q,end,y),project(q,end,y+0.055),project(p,outer,y+0.055)],"#43464b");
+          }
           polygon(
-            [project(p, w - side * (r0 ? 0.16 : 0.34)), project(p, w - side * (r0 ? 0 : 0.18)),
-              project(q, b - side * (r1 ? 0 : 0.18)), project(q, b - side * (r1 ? 0.16 : 0.34))],
+            [project(p,w-side*(inset+0.16)),project(p,w-side*inset),
+              project(q,b-side*nextInset),project(q,b-side*(nextInset+0.16))],
             "#fffefa",
           );
         }

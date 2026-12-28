@@ -386,3 +386,27 @@ const service = (damage) => {
   return stopped;
 };
 assert(service(0.5) > service(0) + 90);
+
+// At the new paved escapes a CT27 can cross the white line completely
+// without touching the outside wall. Returning to the road re-arms timing.
+for(const [s,side] of [[274,1],[475,1],[1675,-1],[1852,-1],[2353,1],[3030,-1],[3199,1]]) {
+  const run=onRoad({mode:0,assist:1,weather:0});
+  const p=run.player;
+  Object.assign(p,{s,lat:side*(tr.at(s).w+1.35),v:10});
+  for(let i=0;i<3;i++) run.step(1/90,{});
+  assert(run.invalid && run.offCourse && run.penalty===3 && !run.hit,"Paved escape at "+s);
+  p.lat=0;
+  run.step(1/90,{});
+  assert(!run.offCourse && run.invalid && run.penalty===3);
+}
+const excursion=onRoad({mode:0,assist:1,weather:0});
+for(const s of [3179,3193,3210,3220,3228]) {
+  Object.assign(excursion.player,{s,lat:tr.at(s).w+1.25,v:15,yaw:0});
+  excursion.step(1/90,{});
+  assert(excursion.offCourse && excursion.penalty===3);
+}
+for(const p of tr.nodes) for(const side of [-1,1]) {
+  const q=tr.point(p.i+1);
+  const mid=(p.w+q.w+AP.runoff(p.s,side)+AP.runoff(q.s,side))/2;
+  assert(Math.abs(tr.wallDistance(p.s+tr.ds/2,side)-mid)<1e-8);
+}

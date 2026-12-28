@@ -84,3 +84,23 @@ function shoulder(s,side) {
 }
 assert(shoulder(3296.9,1)<0.035 && shoulder(3312,1)<0.035);
 assert(shoulder(3297,-1)>0.14 && shoulder(3317,1)>0.14);
+
+// The road stays level up to the white line. Wheel-height samples follow
+// both ramps and the crown of the same kerb section used to build the mesh.
+function atEdge(p,side,d) {
+  const r=side*(p.w+d),hit={};
+  tr.ground(p.i,p.x-r*p.dz,p.z+r*p.dx,hit);
+  return hit;
+}
+for(const [station,side] of [[292,-1],[406,1],[1326,1],[1659,1],[1673,-1],[2358,1]]) {
+  const p=tr.point(tr.at(station).i), edge=p.edges[side>0?1:0];
+  assert(edge.width>0 && edge.width<=edge.space);
+  for(const [u,height] of [[0,0],[0.275,0.5],[0.66,1],[0.89,0.5],[1,0]]) {
+    const hit=atEdge(p,side,u*edge.width);
+    assert(Math.abs(hit.height-hit.base-height*edge.height)<0.0001);
+  }
+}
+const straight=tr.point(tr.at(3200).i);
+assert.equal(shoulder(3200,1),0);
+assert.equal(atEdge(straight,1,1.3).debris,1);
+assert.equal(atEdge(straight,1,-0.01).debris,0);

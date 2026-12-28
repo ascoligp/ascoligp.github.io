@@ -85,6 +85,7 @@
       this.personalSectors = sectors.map(() => Infinity);
       this.splitStatus = [];
       this.penalty = 0;
+      this.offCourse = false;
       this.lastImpact = this.lastCut = -10;
       this.pitRequest = false;
       this.lapTimes = [];
@@ -302,6 +303,7 @@
       if (this.pitPilot) return;
       Object.assign(this.player, { ...motion(), lat: 0, yaw: 0, v: 0, steer: 0, brakes: false, gear: 1, yawRate:0, slide:0 });
       this.chassis=null;
+      this.offCourse=false;
       this.penalty += 2;
       this.invalid = true;
     }
@@ -439,13 +441,15 @@
         p.pit=Math.max(pitRules.release,end);
       }
       else p.s = next;
-      if (!pit && prev > (this.cutUntil ?? -1) && AP.runoff(mod(next,this.tr.L),Math.sign(p.lat))
-        && AP.offTrack(this.tr,p)) {
+      // One cut per excursion, including long paved areas. A second
+      // departure counts only once the driver has returned to the track.
+      const outside=!pit && AP.offTrack(this.tr,p);
+      if (outside && !this.offCourse) {
         this.penalty += 3;
         this.invalid = true;
         this.lastCut = this.t;
-        this.cutUntil = prev + 40;
       }
+      this.offCourse=outside;
       if (!pit && this.pitRequest) this.enterPit(p, prev);
       this.checkMerge(p);
     }
@@ -489,7 +493,7 @@
         p.outLap = 0;
         p.served = false;
         p.lapStart = time;
-        if (me) { this.invalid=false; this.cutUntil=-1; }
+        if (me) { this.invalid=false; this.offCourse=false; }
         return;
       }
       while (p.nextSector < sectors.length) {
