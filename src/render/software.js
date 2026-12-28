@@ -91,7 +91,10 @@
       c.beginPath();
       c.ellipse(0, 0, 1.22, 0.19, 0, 0, pi * 2);
       c.fill();
+      const t=driver.pitTime ? Math.max(0,3-driver.pitTime) : 0;
+      if(t) c.translate(0,-0.115*AP.servicePose(driver,0).lift);
       for (let i of [-1, 1]) {
+        if(t && AP.tyreChange(t,i<0?0:2).off) continue;
         box(i * 0.65 - 0.14, -1.16, 0.28, 0.39, "#17171b");
         box(i * 0.65 - 0.12, -1.16, 0.025, 0.36, "#555354");
         polygon(
@@ -120,6 +123,7 @@
       box(-0.12, -1.25, 0.24, 0.89, "#191a1c");
       box(-0.07, -1.18, 0.14, 0.67, accent);
       for (let i of [-1, 1]) {
+        if(t && AP.tyreChange(t,i<0?1:3).off) continue;
         let x = i * 0.806;
         const g = c.createLinearGradient(x - 0.21, 0, x + 0.21, 0);
         g.addColorStop(0, "#111015");
@@ -130,7 +134,7 @@
         c.beginPath();
         c.roundRect(x - 0.224, -0.753, 0.448, 0.78, 0.082);
         c.fill();
-        box(x - 0.174, -0.67, 0.036, 0.49, AP.tyres[driver.compound]?.color || "#45454b");
+        box(x - 0.174, -0.67, 0.036, 0.49, AP.tyres[t>1.5 ? driver.pendingTyre : driver.compound]?.color || "#45454b");
         box(x - 0.17, -0.413, 0.35, 0.04, "#26262c");
       }
       box(-0.56, -0.27, 1.12, 0.24, "#15141c");
@@ -154,9 +158,9 @@
     function crew(driver,pose,project,front) {
       const {color,accent}=driver.team;
       const travel=AP.smooth(pose.inbound)*(1-AP.smooth(pose.outbound));
-      const bend=AP.smooth(pose.t/0.55)*(1-AP.smooth(pose.away/0.46));
+      const bend=AP.smooth((12-pose.distance)/10)*(1-AP.smooth(pose.away/0.46));
       const sway=0.1*Math.sin(travel*24)*Math.sin(Math.PI*travel);
-      function person(r,d,kneel,role) {
+      function person(r,d,kneel,role,tyre) {
         const [x,y,k,depth]=project(tr.pit.at(AP.pitRules.stop(driver.id)+d),
           AP.pitRules.offset+lerp(3.2,r,travel));
         if(depth<1) return;
@@ -167,6 +171,8 @@
         box(-0.15,h+0.2,0.3,-h-0.25,color);
         box(-0.19,-0.13,0.41,0.14,"#161a20");
         box(-0.22,h+0.2,0.44,0.14,accent);
+        box(-0.15,h+0.38,0.3,0.1,"#171920");
+        box(-0.15,h+0.65,0.3,0.045,"#111318");
         const disc=(a,b,r,tint)=>{
           c.fillStyle=tint;
           c.beginPath();
@@ -188,19 +194,29 @@
         } else if(role==="jack") {
           box(-0.25,-0.11,0.5,0.11,accent);
           box(-0.06,h+0.4,0.12,-h-0.4,"#9ea2a8");
-        } else if(kneel>0) {
-          const {pull}=pose;
-          box(r>0?-0.68:0,-0.46,0.68,0.14,accent);
-          if(pull) {
-            const x=Math.sign(r)*(pull*0.52-0.8), y=-0.79+0.12*pull;
-            box(x-0.18,y,0.36,0.68,"#17171b");
-            box(x-0.15,y,0.03,0.68,AP.tyres[pose.t<1.53?driver.compound:driver.pendingTyre].color);
+        } else if(role==="carrier") {
+          if(tyre!=null) {
+            const x=-Math.sign(r)*0.28;
+            box(x-0.18,-0.78,0.36,0.72,"#17171b");
+            box(x-0.15,-0.75,0.03,0.66,AP.tyres[tyre].color);
           }
+        } else if(kneel>0) {
+          box(r>0?-0.68:0,-0.46,0.68,0.14,accent);
         }
         c.restore();
       }
-      person(front?1.69:1.13*(1-bend),front?3.4:-3.6,front?0:bend,front?"flag":"jack");
-      for(const side of [-1,1]) person(side*(1.9-bend*0.26),front?1.66:-1.68,bend);
+      if(front) person(1.9,4.92,0,"flag");
+      person((front?1.44:1.26)*(1-AP.smooth(pose.t/0.25)*AP.smooth((3-pose.t)/0.38)),
+        front?3.82:-3.82,pose.lift*0.52,"jack");
+      for(const side of [-1,1]) {
+        const d=front?1.66:-1.68, dir=Math.sign(d);
+        const change=AP.tyreChange(pose.t,(side<0?0:2)+(front?0:1));
+        person(side*1.52,d+dir*(0.6+0.48*change.remove),bend,"carrier",
+          change.removed ? (driver.served?driver.usedCompound??driver.compound:driver.compound) : null);
+        person(side*1.52,d-dir*(1.08-0.48*change.fit),bend,"carrier",
+          !change.fitted ? (driver.pendingTyre??driver.compound) : null);
+        person(side*(1.85+0.36*change.retract),d,bend);
+      }
     }
     const cityIndex = tr.nodes.map((p, i) => {
       if (i % 5) return [];

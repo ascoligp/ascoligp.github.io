@@ -280,8 +280,19 @@
           i: idx(i),
         };
       }
-      // Same two triangles as the tarmac strip in circuit.js. The search
-      // starts on the car's branch, never on a bridge above or below it.
+      // Cubic elevation across successive cross sections. On a bank of
+      // switchbacks the inner edge is shorter than the outer edge. Scale
+      // the end derivatives by the actual length at each tyre, so both
+      // strips meet with a common grade all the way across the road.
+      function roadY(a,b,t,r) {
+        const rise=b.y-a.y;
+        if(!rise) return a.y;
+        const dx=b.x-a.x, dz=b.z-a.z, turn=a.dx*b.dz-a.dz*b.dx;
+        const tangent=(p,span)=>clamp(p.grade*(span-r*turn)/Math.max(0.18,1-r*p.k)/rise,0,2);
+        const m=tangent(a,dx*a.dx+dz*a.dz), n=tangent(b,dx*b.dx+dz*b.dz);
+        return a.y+rise*t*(t*(3-2*t)+(1-t)*(m*(1-t)-n*t));
+      }
+      // Stay on the current branch at the Ponte Nuovo crossing.
       const pavement=loop ? 0 : -0.035;
       function ground(i,x,z,out) {
         let a=point(i), b=point(i+1);
@@ -292,13 +303,10 @@
             a=b; i++; b=point(i+1);
           } else break;
         }
-        const ax=a.x+a.dz*a.w, az=a.z-a.dx*a.w;
-        const bx=b.x-b.dz*b.w, bz=b.z+b.dx*b.w;
-        const v=(bx-ax)*(z-az)-(bz-az)*(x-ax)>=0 ? a : b;
-        const span=(bx-ax)*v.dx+(bz-az)*v.dz;
-        const u=Math.abs(span)>1e-6 ? clamp(((x-ax)*v.dx+(z-az)*v.dz)/span,0,1) : 0;
-        const base=lerp(a.y,b.y,u)+pavement;
+        const da=(x-a.x)*a.dx+(z-a.z)*a.dz, db=(b.x-x)*b.dx+(b.z-z)*b.dz;
+        const u=clamp(da/Math.max(1e-6,da+db),0,1);
         const r=lerp((z-a.z)*a.dx-(x-a.x)*a.dz,(z-b.z)*b.dx-(x-b.x)*b.dz,u);
+        const base=roadY(a,b,u,r)+pavement;
         const side=Math.sign(r), edge=lerp(a.w,b.w,u)-Math.abs(r);
         let lip=0;
         if(loop && edge<1.4) {
@@ -314,7 +322,7 @@
         out.height=base+lip;
         return out;
       }
-      return { nodes, at, L, n, ds, point, ground, pavement };
+      return { nodes, at, L, n, ds, point, ground, pavement, roadY };
     }
     const path = makePath(data.points, data.length, true),
       // Resample the extra distance at the original pit spacing so the

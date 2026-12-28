@@ -906,7 +906,8 @@
       if (car?.suspension) {
         const replacing=car.pitTime>0 && car.pitTime<1.47 && car.pendingTyre!=null;
         stripe.color.set(AP.tyres[replacing ? car.pendingTyre : car.compound].color);
-        for (const wheel of rolls) wheel.visible=!(car.pitTime>0.74 && car.pitTime<2.2);
+        for(let i=0;i<rolls.length;i++)
+          rolls[i].visible=!car.pitTime || !AP.tyreChange(3-car.pitTime,i).off;
       }
       flap.rotation.x = -0.655 - 0.86 * AP.smooth(opening);
       // Ackermann geometry from the physical bicycle angle and hub positions.

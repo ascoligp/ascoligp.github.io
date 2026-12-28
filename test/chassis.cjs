@@ -42,7 +42,8 @@ console.log("Four wheel contacts, free fall, landing, weight transfer and Ackerm
 // to Porta Tufilla. Check solver contacts, not just wheel transforms.
 const lap=race(0);
 Object.assign(lap.player,{s:205,v:40});
-let extension=0,compression=0;
+let extension=0,compression=0, largestStep=0;
+const previous=new Map();
 for(let i=0;i<6500 && lap.player.s<1400;i++) {
   lap.step(dt,{go:true});
   const {wheels,body,world}=lap.chassis;
@@ -50,12 +51,15 @@ for(let i=0;i<6500 && lap.player.s<1400;i++) {
   for(const w of wheels) {
     assert(w.touching && w.gap===0 && w.normal>0);
     const stroke=body.shapeOffsets[w.index].z-(w.tyre.radius-AP.vehicle.car.height);
+    largestStep=Math.max(largestStep,Math.abs(stroke-(previous.get(w)??stroke)));
+    previous.set(w,stroke);
     extension=Math.min(extension,stroke);
     compression=Math.max(compression,stroke);
   }
 }
 assert(lap.player.s>=1400 && extension< -0.015 && compression>0.015);
-console.log("Loaded suspension travel (mm)",extension*1000,compression*1000);
+assert(largestStep<0.003,"Abrupt suspension motion across the downhill asphalt");
+console.log("Loaded suspension travel and peak step (mm)",extension*1000,compression*1000,largestStep*1000);
 
 // Move just the right front onto the bevel at the Duomo. The loaded
 // spring compresses while the diagonal pair reacts through the chassis.

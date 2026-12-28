@@ -231,17 +231,33 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const world = await makeWorld({}, tr, osm, land, {}, () => {}, city);
   world.render({ run, count: 2 }, { weather: 0, camera: 0 });
   const service = new AP.Session(tr, {mode:1});
-  for (const p of [service.player,service.rivals[0]])
+  const guest=service.rivals.find(p=>p.team!==service.player.team);
+  for (const p of [service.player,guest])
     Object.assign(p,{pit:AP.pitRules.stop(p.id),lat:AP.pitRules.offset,pitTime:1.55,pendingTyre:1});
   world.render({run:service,count:0},{weather:0,camera:0});
   const crew=drawn.children.filter(o=>o.name==="Pit crew");
   assert.equal(crew.length,3);
   const suits=drawn.children.filter(o=>o.name==="Pit suit");
-  assert.equal(suits.filter(o=>o.visible).length,12);
+  assert.equal(suits.filter(o=>o.visible).length,30);
   for(const suit of suits) assert(suit.geometry.attributes.position.array.every(Number.isFinite));
   assert(crew.every(o=>o.visible && o.count>=8 && o.instanceMatrix.array.every(Number.isFinite)));
-  assert.equal(crew[2].count,8*5);
+  // Both the four used wheels and the four fresh ones are in hand.
+  assert.equal(crew[2].count,2*8*7);
+  assert.notEqual(suits[0].material.map,suits[15].material.map);
+  assert(suits.every(o=>o.geometry.attributes.uv.count===o.geometry.attributes.position.count));
   for(const mesh of crew) assert(mesh.count<=mesh.instanceMatrix.count);
+  // Two simultaneous stops must conserve both sets of tyres across
+  // removal, exchange and installation, including the staggered hand-offs.
+  for(const time of [0.2,0.68,0.72,1.3,1.98,2.02,2.45,2.9]) {
+    service.player.pitTime=guest.pitTime=3-time;
+    world.render({run:service,count:0},{weather:0,camera:0});
+    const cars=drawn.children.filter(o=>o.name.startsWith("CT27") && o.visible);
+    let fitted=0;
+    for(const car of cars) for(const axle of car.children.filter(o=>o.userData.toe!=null))
+      if(axle.children[0].visible) fitted++;
+    assert.equal(fitted+crew[2].count/7,cars.length*4+8,"Wheel exchange at "+time);
+    assert(suits.every(o=>o.geometry.attributes.position.array.every(Number.isFinite)));
+  }
   const driver=service.player, marks=driver.pit;
   driver.pitTime=0;
   driver.pit=marks-61;
