@@ -16,7 +16,7 @@
     [1369,1390,-1,0.91], [1428,1449,-1,0.92], [1490,1527,-1,0.88],
     [1541,1565,-1,0.78], [1568,1597,1,2.7], [1647,1675,1,2.85],
     [1697,1722,-1,0.37], [1826,1842,-1,1.55], [1835,1870,1,3.4],
-    [2323,2352,-1,1.38], [3300,3313,-1,0.94],
+    [2323,2352,-1,1.38], [3296,3309,-1,0.68],
   ];
   function runoff(s, side) {
     for (const [a,b,dir,extra] of openings)
@@ -75,7 +75,14 @@
   const pitExit = { start: 480, line: 545, parallel: 552, join: 260, offset: 4.12, width: 2.25 };
   const sectors = [{ start: 0 }, { start: 1200 }, { start: 2340 }];
   const sectorColors = { neutral: "#dce3ed", slower: "#ffda32", personal: "#39e88d", fastest: "#ff49d2" };
-  const kerbWidth=s=>0.56+0.71*smooth(Math.min(s-3268,3325-s)/14);
+  // Taper the bevel into the white line at both ends of the step guard.
+  // Leave the full-height kerb on the opposite apex.
+  function arringoKerb(s,side) {
+    const end=side>0 ? Math.max(3297-s,s-3312) : Infinity;
+    const t=smooth(Math.min(s-3269,3324-s,end)/4.5);
+    const width=0.56+0.71*smooth(Math.min(s-3268,3325-s)/14);
+    return {width:lerp(0.24,width,t),height:lerp(0.018,0.145,t)};
+  }
   function trackFrom(data) {
     const crossing = 1084.5, approach = 520, junction = 1186;
     function elevation(s) {
@@ -135,7 +142,7 @@
         // steps just after clearing the south-east corner of the Baptistery.
         if (loop && s > 3241 && s < 3327) {
           z -= 0.32*smooth((s-3241)/28)*smooth((3327-s)/12);
-          z -= 1.65*smooth((s-3296)/11)*smooth((3327-s)/17);
+          z -= 0.94*smooth((s-3296)/11)*smooth((3325-s)/15);
         }
         if (!loop && (s < 45 || (s > 72 && s < 120) || s > 480)) {
           // Two tangent curves along the cathedral and onto Viale De Gasperi.
@@ -227,10 +234,12 @@
             [3269, 3.18],
             [3283, 2.96],
             [3294, 2.89],
-            [3301, 2.68],
-            [3303, 2.68],
-            [3310, 2.87],
-            [3316, 3.15],
+            [3299, 2.85],
+            [3301, 2.91],
+            [3304, 4.14],
+            [3309, 3.8],
+            [3315, 3.76],
+            [3319, 4.14],
             [3327, 4.68],
             [3350, 5.15],
             [3420, 6.6],
@@ -312,8 +321,9 @@
         if(loop && edge<1.4) {
           const s=a.s, run=runoff(s,side), next=runoff(b.s,side);
           if(s>=3268 && s<3325 && !hasBarrier(s,side)) {
-            const width=lerp(kerbWidth(s),kerbWidth(b.s),u);
-            if(edge<width) lip=lerp(0.015,0.145,clamp((width-edge)/(width-0.23),0,1));
+            const start=arringoKerb(s,side), end=arringoKerb(b.s,side);
+            const width=lerp(start.width,end.width,u);
+            if(edge<width) lip=lerp(0.015,lerp(start.height,end.height,u),clamp((width-edge)/(width-0.23),0,1));
           } else if(run || next) {
             if(edge<0 && -edge<=Math.min(1.05,lerp(run,next,u))) lip=0.028;
           } else if(edge<(side*a.k>0.012?0.73:0.45)) lip=0.018;
@@ -354,8 +364,8 @@
   }
   // At Porta Tufilla the gate piers are the barriers.
   function hasBarrier(s,side) {
-    if (s>=3268 && s<3325) return side>0 && s>=3297 && s<3310;
+    if (s>=3268 && s<3325) return side>0 && s>=3297 && s<3311;
     return s < 1142 || s > 1152;
   }
-  global.AP = { trackFrom, kerbWidth, axles, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
+  global.AP = { trackFrom, arringoKerb, axles, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
 })(globalThis);

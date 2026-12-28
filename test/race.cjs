@@ -18,6 +18,9 @@ for (const p of tr.pit.nodes) if (p.s < 120) assert(Math.abs(p.k) < 0.07);
 assert(tr.at(1147).w > 4.05);
 for(let s=1188;s<=1326;s++) assert(Math.abs(tr.at(s).y-tr.tufilla.deck)<0.001);
 assert(tr.at(1190).y-tr.at(1085).y>13);
+// The line clears the Baptistery before using the space beside the new landing.
+for(let s=3294;s<=3319;s+=0.25) assert(tr.at(s).w>=2.85);
+assert(tr.at(3305).w>4 && tr.at(3311).w>3.7);
 assert(tr.at(3301).k < -0.02 && tr.at(3311).k > 0.02);
 for (const side of [-1, 1]) {
   assert(!AP.hasBarrier(1147, side) && !AP.hasBarrier(3290, side));

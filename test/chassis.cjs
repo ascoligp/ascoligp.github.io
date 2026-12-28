@@ -74,3 +74,13 @@ assert(raised.travel>0.004 && raised.normal>corners[0].normal && corners[0].trav
 kerb.player.lat=0;
 for(let i=0;i<120;i++) kerb.step(dt,{});
 assert(corners.every(w=>w.touching && Math.abs(w.travel)<0.001 && Math.abs(w.speed)<0.005));
+
+// The right bevel ramps down into the short guard, while the opposite
+// apex stays raised. Measure ground independently at each road station.
+function shoulder(s,side) {
+  const p=tr.at(s), r=side*(p.w-0.18), hit={};
+  tr.ground(p.i,p.x-r*p.dz,p.z+r*p.dx,hit);
+  return hit.height-hit.base;
+}
+assert(shoulder(3296.9,1)<0.035 && shoulder(3312,1)<0.035);
+assert(shoulder(3297,-1)>0.14 && shoulder(3317,1)>0.14);

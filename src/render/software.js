@@ -350,7 +350,8 @@
               p.i%2 ? "#cd3030" : "#fff8ec");
           }
           if (path===tr && roadS>=3268 && roadS<3325 && !AP.hasBarrier(roadS,side)) {
-            polygon([u,v,project(q,b-side*1.21),project(p,w-side*1.21)],p.i%2?"#df322a":"#fff7e6");
+            const first=AP.arringoKerb(roadS,side), last=AP.arringoKerb(mod(q.s,tr.L),side);
+            polygon([u,v,project(q,b-side*last.width),project(p,w-side*first.width)],p.i%2?"#df322a":"#fff7e6");
           }
           const returning = path === tr.pit && p.s >= AP.pitExit.line;
           if (returning && side < 0) polygon([u,v,project(q,b+0.22),project(p,w+0.22)],"#fff");
