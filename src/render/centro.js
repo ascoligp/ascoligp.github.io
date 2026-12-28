@@ -425,7 +425,7 @@
     for(const s of [-1,1]) cloister(turn(adj(school,0,0,s*13.4),s<0?pi:0),8,4.36);
 
     // Santissimo Crocifisso dell'Icona, at the turn beyond the island.
-    const icona=point(-1136.04,159,-53.8,-pi/2);
+    const icona=point(-1136.04,159,-51.9,-pi/2);
     block(icona,0,-9,0,18.8,21.3,27.56);
     gable(icona,18.8,27.56,12.3,2.13);
     const drum=adj(icona,0,0,-4.78);
@@ -446,21 +446,53 @@
       const wall=turn(adj(icona,s*9.44),s*pi/2);
       for(let j=-1;j<2;j++) windowArch(adj(wall,j*7,7.7,0.04),0.84,2);
     }
-    const entrance=adj(icona,0,1.23,13.86);
-    block(entrance,0,-4,1.87,12.1,2.65,4.18,stone,"lastricato");
-    steps(entrance,8,5.66);
-    portal(entrance,3.1,5,false);
-    for(const s of [-1,1]) {
-      const tree=adj(entrance,s*4.48,-1.25,1.38);
-      ring(tree,-2,0.21,4.7,0.15,0x59402a,"plain",8);
-      for(let j=0;j<9;j++) {
-        const crown=turn(tree,j*0.53);
-        const r=1.09*Math.sqrt(1-(j/9)**2);
-        ring(crown,1.15+j*0.89,r*0.82,0.56,r,0x324629,"plain",11);
-        ring(crown,1.71+j*0.89,r,1.29,j===8?0:r*0.62,j%2?0x425930:0x394f2e,"plain",11);
+    // Piazza Cecco d'Ascoli. A dark door under a shallow stone pediment,
+    // a high rectangular light, and two cypresses in raised beds.
+    const entrance=adj(icona,0,1.36,13.86);
+    const limestone=(x,y,f,w,h,d,col=stone)=>block(entrance,x,y,f,w,h,d,col,"travertine");
+    limestone(0,-5,0,18.79,4.96,0.22,0x998874);
+    limestone(0,-0.17,0.07,18.82,0.13,0.26,grey);
+    limestone(0,10.87,0,18.98,0.15,0.42,0xba9a81);
+    panel(entrance,0,0,0.04,2.38,4.32,0x192a29);
+    for(let i=-5;i<=5;i++) panel(entrance,0.21*i,0,0.052,0.022,4.32,0x11211f);
+    panel(entrance,0,0,0.065,1.21,2.18,0x0e1719);
+    panel(entrance,0,0,0.078,1.06,2.08,0x243330);
+    for(const side of [-1,1]) {
+      for(const [x,w,d,col] of [[1.24,0.11,0.24,trim],[1.41,0.22,0.19,grey],[1.57,0.13,0.33,stone]])
+        limestone(side*x,0,d/2,w,4.54,d,col);
+      limestone(side*1.44,4.35,0.16,0.55,0.26,0.51);
+      const edge=(x,y)=>at(entrance,side*x,5.51-x*0.34+y,0.41);
+      B.quad("travertine",edge(0.47,0),edge(1.86,0),edge(1.86,0.14),edge(0.47,0.14),trim,0.75,0.22,0.03);
+    }
+    limestone(0,4.32,0.06,3.24,0.45,0.37);
+    limestone(0,4.77,0.12,3.88,0.16,0.61,trim);
+    const crest=adj(entrance,0,0,0.3);
+    ring(crest,4.9,0.13,0.56,0.46,grey,"travertine",8);
+    ring(crest,5.46,0.46,0.37,0.28,trim,"travertine",8);
+    limestone(0,9,0.03,2.53,1.55,0.26);
+    panel(entrance,0,9.17,0.17,2.18,1.23,0x414961);
+    for(const x of [-0.38,0.38]) panel(entrance,x,9.17,0.19,0.041,1.23,0x353942);
+    limestone(0,8.94,0.12,2.75,0.16,0.44);
+    limestone(0,-5,1.72,10.9,3.43,3.82,grey);
+    steps(entrance,9,3.82);
+    for(const side of [-1,1]) {
+      const rail=(f,y,r)=>at(entrance,side*(2.25+r),0.38-0.49*(f-0.6)+y,f);
+      const a=rail(0.6,0,-0.18), b=rail(3.43,0,-0.18), c=rail(3.43,0,0.18), d=rail(0.6,0,0.18);
+      B.quad("travertine",a,b,c,d,trim,0.89,0.51,0.06);
+      for(const [u,v] of [[a,b],[b,c],[c,d]]) B.quad("travertine",u,v,[v[0],158.64,v[2]],[u[0],158.64,u[2]],stone,0.69,0.47,0.27);
+      const post=adj(entrance,side*2.25,0,0.58);
+      ring(post,0,0.16,0.89,0.13,trim,"travertine",8);
+      ring(post,0.89,0.078,0.17,0.17,grey,"travertine",8);
+      ring(post,1.06,0.17,0.22,0.046,stone,"travertine",8);
+      const tree=adj(entrance,side*3.92,-1.16,1.85);
+      ring(tree,-2,1.58,2,1.58,stone,"travertine",12);
+      ring(tree,0,1.47,0.045,1.47,0x55422e,"plain",12);
+      ring(tree,0,0.17,3.5,0.11,0x59402a,"plain",8);
+      for(let j=0;j<3;j++) {
+        const p=turn(tree,j*pi/3);
+        B.quad("tree-cypress",at(p,-2.14),at(p,2.14),at(p,2.14,16.3),at(p,-2.14,16.3),0xffffff,0.89);
       }
     }
-    oculus(adj(icona,0,9.32,13.86),1.12);
     // The survey labels this footprint Auditorium San Leonardo. Restore
     // the unfinished Rainaldi front facing Piazza Cecco d'Ascoli.
     const angelo=point(-1156.32,158.84,-124.14,0.56);
@@ -517,11 +549,6 @@
       block(p,0,0.52,0,0.84,0.12,3.48,trim);
       for(const f of [-2.46,2.46]) block(p,0,-2,f,0.27,2.94,0.27,0x645e55,"plain");
     }
-    const bust=point(-1139,land.high(-1139,-71),-71,0);
-    block(bust,0,-2,0,1.27,3.62,1.12);
-    ring(bust,1.62,0.52,0.51,0.28,glass,"plain");
-    ring(bust,2.13,0.24,0.47,0.21,glass,"plain");
-    ring(bust,2.6,0.21,0.13,0,glass,"plain");
   }
   AP.centro={buildings,shops,replaced,build};
 })();

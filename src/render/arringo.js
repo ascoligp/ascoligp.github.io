@@ -297,6 +297,56 @@
     const stone=0xfff1de, trim=0xfffbef, grey=0xb6a48e, bronze=0x48605a, glass=0x353942;
     const ground=(x,z,a=0)=>point(x,land.streetLevel(x,z),z,a);
 
+    // Close the private garden against both wings of the house on the
+    // left of Via Dino Angelini. The entrance is recessed between piers.
+    const garden=point(-1113.5,158.94,-74.9,pi/2+0.696);
+    const pier=(x,y,f,w,h,d,col=trim)=>block(garden,x,y,f,w,h,d,col,"travertine");
+    const gate=-1.52;
+    for(const [a,b] of [[-11.25,gate-0.85],[gate+0.85,11.38]]) {
+      const x=(a+b)/2;
+      block(garden,x,-3,-0.17,b-a,5.39,0.38,0xe5d6bd,"intonaco");
+      pier(x,-1,0,b-a,1.36,0.28,grey);
+      pier(x,2.39,-0.17,b-a,0.15,0.51);
+      for(let k=a+0.47;k<b-0.36;k+=0.89) {
+        const i=Math.round((k+12)*1.12);
+        if(i%5===1) continue;
+        panel(garden,k,0.5,0.04,0.81,1.63,0xe5dfcf);
+        panel(garden,k,0.92,0.05,0.71,1.12,[0x548695,0xa75548,0xb7a864,0x627384][i%4]);
+        for(let l=0;l<3;l++) panel(garden,k,0.59+l*0.09,0.06,0.54,0.025,0x555151);
+      }
+    }
+    for(const x of [-11.25,-6.8,gate-1,gate+1,4.6,8.1,11.38]) {
+      pier(x,-1,-0.11,0.33,4.5,0.43);
+      pier(x,3.5,-0.11,0.46,0.12,0.53,grey);
+    }
+    for(const [x,z,len,angle] of [[-1122.15,-83.58,3.28,0],[-1105.68,-67.69,3.34,pi/2]]) {
+      const end=point(x,158.94,z,angle);
+      block(end,0,-3,0,len,5.4,0.42,0xe5d6bd,"intonaco");
+      block(end,0,2.4,0,len,0.15,0.5,trim,"travertine");
+    }
+    block(garden,gate,-2,-0.25,1.73,4.52,0.13,0x243431,"plain");
+    for(let j=-5;j<=5;j++) panel(garden,gate+0.14*j,0,-0.17,0.018,2.41,0x526158);
+    pier(gate,2.49,-0.12,2.24,0.19,0.42);
+    pier(gate,-1,0,1.75,1.07,0.74,grey);
+    for(const x of [gate-1,gate+1]) {
+      const pot=adj(garden,x,3.61,-0.11);
+      ring(pot,0,0.11,0.22,0.2,0xbc8866,"plain",10);
+      ring(pot,0.22,0.21,0.1,0.21,stone,"travertine",10);
+    }
+    for(let i=0;i<5;i++) {
+      const y=2.58+i*0.19;
+      block(garden,0,y,-0.14,22.58,0.034,0.036,0x3c4538,"plain");
+    }
+    // Raised strips in the old survey crossed the tree at Santa Croce.
+    // Replace the unsupported slab with a low, solid garden edge.
+    const verge=point(-995.48,157.83,-13.93,-pi/2+0.138);
+    block(verge,0,-4,0,9.38,4.79,0.43,0xd2c1a4,"stone");
+    block(verge,0,0.79,0,9.52,0.14,0.57,trim,"travertine");
+    for(const side of [-1,1]) {
+      block(verge,side*4.52,-4,-1.92,0.34,4.79,3.82,stone,"stone");
+      block(verge,side*4.52,0.79,-2.01,0.46,0.14,3.48,trim,"travertine");
+    }
+
     // Low single nave and a bell gable above the theatre gardens.
     const croce=point(-1009.6,157.35,-4.68,pi-0.09);
     block(croce,0,-6,0,9.35,13.8,18.6,stone);

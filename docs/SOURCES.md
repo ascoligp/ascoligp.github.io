@@ -43,7 +43,7 @@ The model uses original geometry and procedural materials. The supplied aerial v
 
 ## Second sector
 
-The supplied satellite views guide the streetscape. The side portal of San Pietro Martire follows the supplied August 2018 view from 11 Via delle Donne. Building footprints and shop pins come from the local OpenStreetMap extract. The following references informed the new geometry and colours.
+The supplied satellite views guide the streetscape. The side portal of San Pietro Martire follows the supplied August 2018 view from 11 Via delle Donne. The Crocifisso dell’Icona entrance and the garden wall follow the supplied views from 1 Piazza Cecco d’Ascoli and 2 Via Dino Angelini. Building footprints and shop pins come from the local OpenStreetMap extract. The following references informed the new geometry and colours.
 
 - [Auditorium Neroni](https://www.fondazionecarisap.it/fondazione/auditorium/) and [entrance on Rua del Cassero](https://www.italia.it/it/marche/ascoli-piceno/auditorium-emidio-neroni).
 - [San Pietro Martire](https://pietreparlanti.comune.ap.it/poi/181), [SS. Vincenzo e Anastasio](https://www.marcheoutdoor.it/PuntiDiInteresse/Dettagli/chiesa_ss_vincenzo_e_anastasio) and [Sant’Onofrio](https://upload.wikimedia.org/wikipedia/commons/8/8a/510AscoliPSOnofrio.JPG).
