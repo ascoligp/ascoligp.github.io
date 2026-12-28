@@ -44,7 +44,7 @@ for (const line of modelled.credits) {
 const page = read("public/index.html", "utf8");
 const info = read("src/ui/game.js", "utf8");
 assert(info.includes("ITASVE") && info.includes("https://creativecommons.org/licenses/by-sa/4.0/"));
-assert.match(page, /<footer[^>]*>\s*by <a href="https:\/\/fabiomariani.github.io\/"[^>]*>Fabio Mariani<\/a> &amp; <strong>Giulio Bonelli<\/strong>\s*<\/footer>/);
+assert.match(page, /<footer[^>]*>\s*by <a href="https:\/\/fabiomariani.github.io\/"[^>]*>Fabio Mariani<\/a> &amp; <a href="https:\/\/github.com\/g95g95"[^>]*>Giulio Bonelli<\/a>\s*<\/footer>/);
 assert.equal(page.match(/Fabio Mariani/g)?.length, 1);
 assert.match(page, /<div class="brand">[^]*?<\/svg>\s*ASCOLI GP\s*<\/div>/);
 assert.doesNotMatch(page, /<img\b/i);

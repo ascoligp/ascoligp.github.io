@@ -1,6 +1,6 @@
 # Ascoli GP · Circuito delle Cento Torri
 
-A browser racing game by [Fabio Mariani](https://fabiomariani.github.io/) and Giulio Bonelli set in Ascoli Piceno, Italy. Use **EN** or **IT** on the main menu to switch between English and Italian. Italian is the default. The game saves the selection in the browser.
+A browser racing game by [Fabio Mariani](https://fabiomariani.github.io/) and [Giulio Bonelli](https://github.com/g95g95) set in Ascoli Piceno, Italy. Use **EN** or **IT** on the main menu to switch between English and Italian. Italian is the default. The game saves the selection in the browser.
 
 Drive a 3,525.89 m fictional circuit. From Corso Vittorio Emanuele the route runs past Porta Tufilla and Lungotronto, crosses the historic centre, turns at Porta Romana and returns via Via Dino Angelini, Piazza Roma, Via XX Settembre and Piazza Arringo. Access the pit lane from Via Dante Alighieri onto Viale Alcide De Gasperi. This is a closed-course game with adapted geometry. Never use it as a driving route.
 

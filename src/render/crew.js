@@ -12,8 +12,8 @@
       scene.add(mesh);
       return mesh;
     }
-    const ball=pool(new T.SphereGeometry(1,10,7),14);
-    const tube=pool(new T.CylinderGeometry(1,1,1,10),14);
+    const ball=pool(new T.SphereGeometry(1,10,7),22);
+    const tube=pool(new T.CylinderGeometry(1,1,1,10),19);
     const wheel=pool(new T.CylinderGeometry(1,1,1,20).rotateZ(Math.PI/2),5);
     const pools=[ball,tube,wheel];
     const frame=new T.Object3D(), part=new T.Object3D(), matrix=new T.Matrix4();
@@ -37,6 +37,17 @@
       part.quaternion.setFromUnitVectors(up,dir.normalize());
       put(tube,col);
     }
+    // A fitted fire suit, neck seal and two-tone full-face helmet.
+    function uniform(suit,trim,x,y,z,dx,dz,tilt) {
+      shape(ball,rubber,x,y+0.12,z,0.135,0.09,0.135);
+      const h=y+0.28-tilt*0.04, a=x+dx*(0.035+0.05*tilt), b=z+dz*(0.035+0.05*tilt);
+      shape(ball,suit,a,h,b,0.172,0.188,0.172);
+      shape(ball,trim,a,h+0.074,b,0.163,0.124,0.163);
+      shape(ball,visor,a+dx*0.079,h-0.018*tilt,b+dz*0.079,dx?0.121:0.169,0.092,dx?0.169:0.121);
+      shape(ball,0x7495ad,a+dx*0.18,h+0.031-0.018*tilt,b+dz*0.18,dx?0.012:0.082,0.012,dx?0.082:0.012);
+      shape(ball,suit,a+dx*0.087,h-0.099,b+dz*0.087,0.11,0.067,0.11);
+      for(const k of [-1,1]) shape(ball,alloy,a+k*dz*0.167,h,b+k*dx*0.167,0.027,0.027,0.027);
+    }
     function mechanic(p,side,z,pose) {
       const {t,away,inbound,outbound,lift,distance}=pose;
       const travel=AP.smooth(inbound)*(1-AP.smooth(outbound));
@@ -44,23 +55,26 @@
       const stride=Math.sin(9*Math.PI*travel)*walking;
       const suit=p.team.color, trim=p.team.accent;
       const crouch=AP.smooth((2-distance)/2)*AP.smooth(t/0.48)*(1-AP.smooth(away/0.46));
-      const pull=AP.smooth((t-0.8)/0.43)*AP.smooth((2.26-t)/0.48);
-      const hub=side*(0.81+pull*0.52), height=0.43+0.115*lift+0.08*pull;
+      const {pull,swap}=pose;
+      const hub=side*(0.81+pull*0.52), height=0.43+0.115*lift-0.12*pull;
+      const wheelZ=z+side*0.37*swap;
+      const recoil=0.018*Math.sin(t*82)*(AP.smooth((t-0.48)/0.08)*AP.smooth((0.82-t)/0.08)
+        +AP.smooth((t-2.23)/0.08)*AP.smooth((2.56-t)/0.08));
       // Stage the left rear gunner clear of the diagonal approach.
       if (side<0 && z>0) z-=1.55*(1-AP.smooth((2-distance)/2));
       z+=side*0.52*(1-travel);
-      const hip=AP.lerp(3.28,side*(1.94-0.14*crouch),travel);
+      const clear=side<0 && z<0 ? 0.67*AP.smooth(away/0.43) : 0;
+      const hip=AP.lerp(3.28,side*(1.94-0.14*crouch+clear),travel);
       const shoulder=hip-side*(0.08+0.28*crouch-0.18*pull);
       const y=0.91-0.44*crouch+0.055*Math.abs(stride), chest=y+0.48-0.14*crouch;
-      const reach=AP.lerp(hip-side*0.39,hub+side*0.32,crouch);
+      const reach=AP.lerp(hip-side*0.39,hub+side*(0.32+recoil),crouch);
       const hand=AP.lerp(y+0.04,height,crouch);
       limb(suit,0.187,hip,y,z,shoulder,chest,z);
       shape(ball,suit,hip,y,z,0.18,0.14,0.21);
       shape(ball,trim,shoulder,chest,z,0.18,0.14,0.253);
-      const head=shoulder-side*0.075;
-      shape(ball,suit,head,chest+0.24,z,0.163,0.182,0.157);
-      shape(ball,trim,head,chest+0.315,z,0.157,0.114,0.153);
-      shape(ball,visor,head-side*0.074,chest+0.24,z,0.113,0.084,0.158);
+      shape(ball,rubber,hip,y+0.06,z,0.195,0.049,0.212);
+      uniform(suit,trim,shoulder,chest,z+0.08*side*swap,-side,0,crouch);
+      const gripZ=z+side*0.32*swap;
       for(const k of [-1,1]) {
         const leg=z+k*0.14, arm=z+k*0.22;
         const knee=hip-side*(0.08+0.31*crouch)+k*stride*0.16;
@@ -73,18 +87,18 @@
         shape(ball,rubber,ankle-side*0.05,0.075+foot,leg,0.161,0.081,0.097);
         const elbow=shoulder+side*(0.08-0.12*crouch)-k*stride*0.18;
         limb(suit,0.078,shoulder,chest,arm,elbow,chest-0.245,arm);
-        limb(trim,0.065,elbow,chest-0.245,arm,reach,hand,z+k*0.08);
-        shape(ball,rubber,reach,hand,z+k*0.08,0.078,0.079,0.069);
+        limb(trim,0.065,elbow,chest-0.245,arm,reach,hand,gripZ+k*(0.08+0.12*pull));
+        shape(ball,rubber,reach,hand,gripZ+k*(0.08+0.12*pull),0.078,0.079,0.069);
       }
-      limb(alloy,0.058,reach+side*0.07,hand,z,reach-side*0.19,hand,z);
-      limb(rubber,0.042,reach,hand,z,reach+side*0.03,hand-0.15,z);
+      limb(alloy,0.058,reach+side*0.07,hand,gripZ,reach-side*0.19,hand,gripZ);
+      limb(rubber,0.042,reach,hand,gripZ,reach+side*0.03,hand-0.15,gripZ);
       if (pull>0) {
         const stripe=AP.tyres[t<1.53?p.compound:p.pendingTyre].color;
-        shape(wheel,rubber,hub,height,z,0.36,0.38,0.36);
-        shape(wheel,stripe,hub,height,z,0.314,0.39,0.314);
-        shape(wheel,rubber,hub,height,z,0.291,0.395,0.291);
-        shape(wheel,alloy,hub,height,z,0.209,0.4,0.209);
-        shape(wheel,rubber,hub,height,z,0.16,0.41,0.16);
+        shape(wheel,rubber,hub,height,wheelZ,0.36,0.38,0.36);
+        shape(wheel,stripe,hub,height,wheelZ,0.314,0.39,0.314);
+        shape(wheel,rubber,hub,height,wheelZ,0.291,0.395,0.291);
+        shape(wheel,alloy,hub,height,wheelZ,0.209,0.4,0.209);
+        shape(wheel,rubber,hub,height,wheelZ,0.16,0.41,0.16);
       }
     }
     // A front marshal with the release paddle and a rear jack operator.
@@ -102,9 +116,8 @@
       const lean=jack ? -0.42*crouch : 0;
       limb(suit,0.19,x,y,z,x,chest,z+lean);
       shape(ball,trim,x,chest,z+lean,0.25,0.14,0.18);
-      shape(ball,suit,x,chest+0.24,z+lean,0.17,0.19,0.17);
-      shape(ball,trim,x,chest+0.31,z+lean,0.168,0.132,0.168);
-      shape(ball,visor,x,chest+0.23,z+lean+(jack?-0.08:0.08),0.17,0.083,0.12);
+      shape(ball,rubber,x,y+0.06,z,0.214,0.05,0.195);
+      uniform(suit,trim,x,chest,z+lean,0,jack?-1:1,crouch);
       const raise=go?AP.smooth(away/0.25):0;
       const handY=jack ? 0.98-0.58*lift : 1.16+raise*0.22;
       const handZ=z+(jack?-0.4:0.28);
@@ -112,8 +125,10 @@
         const a=x+k*0.149, foot=a+k*stride*0.26;
         const kneeZ=z-0.47*crouch;
         limb(suit,0.105,a,y,z,a,0.45,kneeZ);
-        limb(suit,0.092,a,0.45,kneeZ,foot,0.1,z);
-        shape(ball,rubber,foot,0.078,z,0.11,0.08,0.174);
+        const step=0.12*Math.max(0,k*stride);
+        limb(suit,0.092,a,0.45,kneeZ,foot,0.1+step,z);
+        shape(ball,rubber,foot,0.078+step,z,0.11,0.08,0.174);
+        shape(ball,trim,a,0.45,kneeZ,0.11,0.095,0.11);
         const elbow=a+k*0.1;
         limb(suit,0.085,a,chest,z+lean,elbow,chest-0.21,handZ);
         limb(trim,0.07,elbow,chest-0.21,handZ,a,handY,handZ);

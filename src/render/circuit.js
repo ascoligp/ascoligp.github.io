@@ -112,7 +112,7 @@
               !pit;
             let material = ad ? (Math.floor(i / 16) % 2 ? "wallAd" : "redAd") : "plain";
             let faceCol = ad ? 0xffffff : pit ? 0xc2c5c6 : color;
-            if (!pit || side < 0 || s < 132 || s > 257) {
+            if (!pit || side < 0 || s < 119 || s > 267) {
               quad(
                 material,
                 at(p, a, -0.08),
@@ -252,15 +252,15 @@
       if (i%10===1) mark(i,i+0.56,0.52,0.82,0xe9b339);
     }
     for (const { id, team } of AP.grid) {
-      const stop = AP.pitRules.stop(id), p = tr.pit.at(stop - 5), q = tr.pit.at(stop + 5);
+      const stop = AP.pitRules.stop(id), p = tr.pit.at(stop - 6), q = tr.pit.at(stop + 6);
       // Recessed garages follow the local slope. The slab and lighting
       // valance span each individual bay, above the pit crew apron.
       const centre = tr.pit.at(stop);
-      box(adj(centre, 9.18, -6.5), 7.8, 11.6, 10.12, 0x434956);
-      box(adj(centre, 8.47, 5.09), 9.5, 0.31, 10.16, 0xc3c6c6);
-      box(adj(centre, 4.77, 3.08), 1.26, 0.19, 9.96, team.color);
-      box(adj(centre, 4.33, 2.98), 0.12, 0.1, 8.9, 0xfff6df);
-      for (const f of [-4.84,4.84]) {
+      box(adj(centre, 9.18, -6.5), 7.8, 11.6, 12.12, 0x434956);
+      box(adj(centre, 8.47, 5.09), 9.5, 0.31, 12.16, 0xc3c6c6);
+      box(adj(centre, 4.77, 3.08), 1.26, 0.19, 11.96, team.color);
+      box(adj(centre, 4.33, 2.98), 0.12, 0.1, 10.9, 0xfff6df);
+      for (const f of [-5.84,5.84]) {
         box(adj(centre,4.86,-0.52,f),1.4,5.75,0.27,0xd7d8d6);
         box(adj(centre,4.1,-0.18,f),0.15,3.37,0.27,team.accent);
       }
