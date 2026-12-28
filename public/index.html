@@ -110,10 +110,13 @@
         </h1>
         <div class="subtitle" data-en="Circuit of the Hundred Towers">Circuito delle Cento Torri</div>
         <div id="setup"></div>
-        <button class="primary" data-act="start">
-          <svg><use href="#flag" /></svg>
-          <span data-en="HIT THE TRACK">SCENDI IN PISTA</span>
-        </button>
+        <div id="launch">
+          <button class="primary" data-act="start">
+            <svg><use href="#flag" /></svg>
+            <span data-en="HIT THE TRACK">SCENDI IN PISTA</span>
+          </button>
+          <button class="secondary" id="online" data-act="mpOpen" data-en="Multiplayer" hidden>Multigiocatore</button>
+        </div>
       </div>
       <section id="dock" aria-label="Impostazioni della sessione" data-en-label="Session settings">
         <div class="setters" id="setters"></div>
@@ -136,13 +139,18 @@
         <div id="raceTop">
           <div id="timing">
             <span id="lap"></span>
-            <b id="timer">0:00.000</b>
+            <b id="clock">0:00.000</b>
             <small id="best"></small>
             <small id="fps" hidden></small>
           </div>
           <div id="notice"></div>
           <nav id="inTools"></nav>
         </div>
+        <div id="board" hidden>
+          <ol id="boardList"></ol>
+          <small id="ping"></small>
+        </div>
+        <div id="netWarn" role="status" hidden></div>
         <div id="center">
           <b id="count"></b>
           <span id="hint"></span>
@@ -247,7 +255,8 @@
       </div>
       <h2 data-en="Preparing the circuit">Preparazione circuito</h2>
       <progress max="100" value="5"></progress>
-      <p id="loadText"></p>
+      <p id="loadText" role="status"></p>
+      <button class="secondary" id="loadLeave" data-act="mpLeave" data-en="Leave the room" hidden>Esci dalla stanza</button>
     </div>
     <dialog id="modal"><div id="inside"></div></dialog>
     <script src="vendor/three.min.js" defer></script>
@@ -255,6 +264,9 @@
     <script src="src/simulation/field.js" defer></script>
     <script src="src/simulation/engine.js" defer></script>
     <script src="src/simulation/body.js" defer></script>
+    <script src="src/net/protocol.js" defer></script>
+    <script src="src/net/remote.js" defer></script>
+    <script src="src/net/client.js" defer></script>
     <script src="src/render/car.js" defer></script>
     <script src="src/render/geometry.js" defer></script>
     <script src="src/render/landmarks.js" defer></script>
@@ -266,6 +278,7 @@
     <script src="src/render/software.js" defer></script>
     <script src="src/ui/audio.js" defer></script>
     <script src="src/ui/steer.js" defer></script>
+    <script src="src/ui/lobby.js" defer></script>
     <script src="src/ui/game.js" defer></script>
   </body>
 </html>

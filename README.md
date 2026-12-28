@@ -6,12 +6,12 @@ Drive a 3,486.29 m fictional circuit. From Corso Vittorio Emanuele the route run
 
 ## Start here
 
-Use Node.js 18.18 or newer and npm 9 or newer. The game has no npm runtime dependencies. The repository includes Three.js, fonts, static assets and all generated map data. You can install, build and play offline. No API keys, cloud services, Python or GPU-specific SDKs are needed for the game.
+Use Node.js 18.18 or newer and npm 9 or newer. The repository includes Three.js, fonts, static assets and all generated map data. The only npm dependency is [ws](https://github.com/websockets/ws), for the multiplayer rooms: `npm ci` downloads it once. Without it you can still build and play alone, offline. No API keys, cloud services, Python or GPU-specific SDKs are needed for the game.
 
 From the project directory run
 
 ```sh
-npm ci --offline
+npm ci
 npm run build
 npm start
 ```
@@ -46,6 +46,14 @@ Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because th
 
 Touch controls appear on small or touch screens. The steering strip is analog: the further your thumb is from its centre, the more the car steers, and the ends give full lock. One thumb slides between GAS and FRENO without leaving the screen. With the sequential gearbox, the − paddle on the left and the + paddle on the right shift down and up, also in tilt mode. On phones with a motion sensor, the **Accelerometro** switch on the home screen replaces the strip with tilt steering. Turn the phone like a steering wheel. The way you hold it during the countdown, or when you resume from a pause, is straight ahead, so you can play upright, leaning back or lying down. **Sensibilità** sets full lock at 36°, 26° or 18° of turn. Add `?fps` to the address to show the frame rate under the lap timer. Settings and best times are stored per browser origin. The revised layout uses separate records. Previous records remain in browser storage.
 
+## Multiplayer
+
+Choose **Multigiocatore** on the main menu, enter a name and create a room for 2 to 12 drivers. **Copia invito** gives a link that opens the game with the code filled in. The host sets laps, weather, tyre wear and damage and starts the race. Driving assistance, gearbox, tilt steering and camera remain personal. The race cannot be paused. If the connection drops, the race goes on and the place is kept for 30 seconds.
+
+The button appears only when the page comes from `npm start` or `npm run dev`, because the rooms live in that server. GitHub Pages has no server and shows the single-player game. The page and the rooms share one port, so a Cloudflare Tunnel hostname that points to `http://127.0.0.1:PORT` carries both with no extra settings. For a temporary public address run `cloudflared tunnel --url http://127.0.0.1:8080`.
+
+To fill a room for a test, run `npm run bots -- --url ws://127.0.0.1:8080/rooms --code ABCD --count 10`. Add `--lag 40 --jitter 25` to simulate a slower network. Read [multiplayer](docs/MULTIPLAYER.md) for the design, the protocol and the limits.
+
 ## Build and publish
 
 The source lives on **main**. Publish the contents of **dist** at the root of **gh-pages** for [Ascoli GP](https://ascoligp.github.io/). The build recreates **dist** each time. Keep local modeling files under the ignored **modeling** directory, outside the two web roots.
@@ -55,7 +63,8 @@ The source lives on **main**. Publish the contents of **dist** at the root of **
 | npm run dev | Serve the editable public and src directories. Reload the page after saving. |
 | npm run build | Clean dist and copy the site and readable JS modules into it. |
 | npm start | Serve dist on loopback. |
-| npm test | Exercise simulation, traffic, scene construction, controls and local assets. |
+| npm test | Exercise simulation, traffic, scene construction, controls, rooms, netcode and local assets. |
+| npm run bots | Drive bots in a multiplayer room and print cadence, latency and traffic. |
 | npm run verify | Build, run the suite, launch an ephemeral HTTP server, GET every build file, compare bytes and shut down. |
 | node tools/phone/lab.cjs | Fake phone, simulated: a virtual driver with human reaction time drives laps with each input device and prints lap time, wall hits and steering noise. |
 | node tools/phone/browser.mjs | Fake phone in headless Edge or Chrome: a phone screen, touches and motion sensor events check the strip, the pedals and tilt steering, and save screenshots in out/phone. Add --show to drive the emulated phone by hand. |
@@ -69,14 +78,17 @@ For a quick manual check, start a race, confirm 12/12 without qualifying on the 
 | src/simulation | Track sampling, physics, standings, teams and opponent decisions |
 | src/render | Procedural car, scenery, textures, circuit, 3D cameras and software renderer |
 | src/ui | Game flow, controls, timing and Web Audio |
+| src/net | Multiplayer wire format, connection and clock, prediction of the other cars |
+| server | Multiplayer rooms |
 | public | HTML, CSS, local vendor library, artwork, fonts and geographic exports |
 | tools/geo | Optional Python and Node rebuild pipeline and source snapshots |
+| tools/net | Multiplayer bots and load test |
 | tools/phone | Fake phone to measure and check phone steering without a phone |
 | scripts | Portable build and HTTP launcher, using Node built-ins |
 | test | Deterministic checks that run on Node |
 | docs | Architecture, geographic workflow, provenance, credits and limitations |
 
-Read [architecture](docs/ARCHITECTURE.md), [geodata and editing](docs/GEOGRAPHY.md) and [sources and licensing](docs/SOURCES.md).
+Read [architecture](docs/ARCHITECTURE.md), [multiplayer](docs/MULTIPLAYER.md), [geodata and editing](docs/GEOGRAPHY.md) and [sources and licensing](docs/SOURCES.md).
 
 ## Scope and next improvements
 

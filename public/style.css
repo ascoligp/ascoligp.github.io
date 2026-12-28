@@ -1548,3 +1548,431 @@ progress::-webkit-progress-value {
     flex-shrink: 0;
   }
 }
+
+/* Multiplayer: the menu button, the room dialogs and the live standings. */
+#launch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: clamp(12px, 2vh, 25px);
+}
+#hero #launch .primary {
+  margin-top: 0;
+}
+#online {
+  min-height: clamp(48px, 4.2vw, 72px);
+  padding: 0 1.3em;
+  transform: skew(-7deg);
+  background: #0c111bd9;
+}
+.field {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+  font-weight: 700;
+  min-width: 0;
+}
+.field input,
+#mpLink,
+.statline select {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  color: white;
+  font: 700 18px Barlow, Arial, sans-serif;
+  background: #0c111b;
+  border: 1px solid #ffffff47;
+  border-radius: 6px;
+  user-select: text;
+}
+#mpCode {
+  text-transform: uppercase;
+  letter-spacing: 0.3em;
+}
+.joinRow {
+  display: flex;
+  align-items: end;
+  gap: 10px;
+}
+.joinRow .field {
+  flex: 1;
+}
+.joinRow button {
+  min-height: 48px;
+}
+dialog button:disabled,
+dialog select:disabled {
+  opacity: 0.4;
+  cursor: default;
+  transform: none;
+}
+#mpError,
+.netNote {
+  color: #ffba44;
+  margin-top: 14px;
+}
+#mpError:empty,
+#mpShared:empty,
+.netNote:empty,
+#mpNote:empty {
+  display: none;
+}
+.roomHead,
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#mpRoom {
+  display: block;
+  font: italic 900 52px/1.1 Race, Impact, sans-serif;
+  letter-spacing: 0.1em;
+  user-select: text;
+}
+#mpLink {
+  font-size: 14px;
+  margin-top: 8px;
+}
+.listHead {
+  margin-top: 16px;
+}
+.drivers {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px;
+}
+.drivers li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 6px 9px;
+  background: #ffffff0a;
+  border: 1px solid #ffffff14;
+  border-radius: 7px;
+}
+.drivers li.me {
+  border-color: var(--red);
+  background: #ff302617;
+}
+.drivers .away {
+  opacity: 0.5;
+}
+.drivers .livery {
+  flex: none;
+}
+.who {
+  flex: 1;
+  min-width: 0;
+}
+.who b,
+.who small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.who small {
+  color: #bbc4d0;
+  font-size: 13px;
+}
+.tag {
+  font: 700 11px Barlow;
+  font-style: normal;
+  text-transform: uppercase;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #ffffff24;
+}
+.tag.host {
+  background: #da251e;
+}
+.drivers.results {
+  grid-template-columns: 1fr;
+  font-variant-numeric: tabular-nums;
+}
+.pos {
+  min-width: 1.5em;
+  font: italic 800 18px Race;
+}
+.mpCars summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.mpCars summary::after {
+  content: "▾";
+  margin-left: auto;
+}
+.team-row button:disabled {
+  text-decoration: line-through;
+}
+.statline select {
+  width: auto;
+  min-width: 140px;
+  min-height: 44px;
+  font-size: 16px;
+}
+/* Start and leave stay in reach however long the list of drivers is. */
+.modalFoot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px -32px -32px;
+  padding: 12px 32px 20px;
+  background: #12161e;
+  border-top: 1px solid #ffffff20;
+}
+.modalFoot p,
+.modalFoot .primary {
+  flex: 1 0 100%;
+  text-align: center;
+}
+.modalFoot button {
+  flex: 1;
+  padding: 0 12px;
+}
+.modalFoot .secondary {
+  min-height: 44px;
+  font-size: 17px;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#board {
+  position: absolute;
+  left: 3%;
+  top: 165px;
+  width: 180px;
+  font-weight: 700;
+  font-size: 14px;
+}
+#boardList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#boardList li {
+  display: flex;
+  gap: 7px;
+  padding: 2px 7px;
+  margin-bottom: 1px;
+  background: #070c16b8;
+  border-left: 4px solid var(--paint);
+}
+#boardList li.me {
+  background: #e9edf2;
+  color: #101825;
+  text-shadow: none;
+}
+#boardList li.away {
+  opacity: 0.55;
+}
+#boardList b {
+  min-width: 1.3em;
+}
+#boardList span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#ping {
+  color: #dce2ea;
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: #070c16b8;
+}
+#ping:empty {
+  display: none;
+}
+#netWarn {
+  position: absolute;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 86vw;
+  padding: 7px 14px;
+  text-align: center;
+  font-weight: 700;
+  color: #1b1200;
+  text-shadow: none;
+  background: #ffba44;
+  border-radius: 5px;
+}
+@media (pointer: coarse), (max-width: 680px) {
+  #board {
+    top: 140px;
+    width: 130px;
+    font-size: 12px;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  #launch {
+    position: absolute;
+    bottom: 0;
+    width: calc(100% - var(--edge) * 2);
+    flex-wrap: nowrap;
+    gap: 14px;
+    margin: 0;
+  }
+  #hero #launch .primary {
+    position: static;
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    min-height: 44px;
+  }
+  #online {
+    height: 6.7vh;
+    min-height: 44px;
+  }
+  /* The paddles of the sequential gearbox sit where the standings would be. */
+  #race:has(#touch.sequential) #board {
+    top: max(232px, calc(22vh + 62px));
+  }
+}
+@media (max-width: 460px) {
+  #launch {
+    gap: 10px;
+  }
+  #hero #launch .primary,
+  #online {
+    font-size: 17px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+  #inside {
+    padding: 18px;
+  }
+  .modalFoot {
+    margin: 14px -18px -18px;
+    padding: 10px 18px 14px;
+  }
+  .drivers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .drivers li {
+    padding: 4px 6px;
+    gap: 6px;
+  }
+  .drivers .tag:not(.host) {
+    display: none;
+  }
+  .drivers.results {
+    grid-template-columns: 1fr;
+  }
+  .drivers.results li {
+    padding: 2px 6px;
+  }
+  dialog:has(.modalFoot) {
+    max-height: 96dvh;
+  }
+  dialog:has(.modalFoot) .modalHead {
+    margin-bottom: 10px;
+  }
+  #mpRoom {
+    font-size: 42px;
+  }
+}
+@media (max-height: 570px) and (orientation: landscape) {
+  #launch {
+    flex-wrap: nowrap;
+    gap: 12px;
+    margin-top: 2vh;
+  }
+  #hero #launch .primary,
+  #online {
+    min-height: 44px;
+    font-size: 17px;
+  }
+  dialog {
+    width: min(660px, 92vw);
+  }
+  #inside {
+    padding: 16px 22px;
+  }
+  .modalHead {
+    margin-bottom: 10px;
+  }
+  .modalFoot {
+    margin: 8px -22px -16px;
+    padding: 7px 22px 8px;
+  }
+  .modalFoot .primary {
+    flex: 1;
+  }
+  .modalFoot button {
+    min-height: 44px;
+    font-size: 17px;
+  }
+  /* A full room has to fit in the height of a phone on its side. */
+  dialog:has(.modalFoot) {
+    max-height: 96dvh;
+  }
+  dialog:has(.modalFoot) h2 {
+    font-size: 26px;
+  }
+  .roomHead {
+    justify-content: flex-start;
+  }
+  .roomHead button {
+    min-height: 44px;
+    font-size: 17px;
+  }
+  .roomHead .over,
+  .listHead {
+    display: none;
+  }
+  #mpRoom {
+    font-size: 34px;
+  }
+  .drivers {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    margin: 6px 0;
+  }
+  .drivers li {
+    padding: 2px 6px;
+    gap: 6px;
+  }
+  .drivers .tag:not(.host) {
+    display: none;
+  }
+  .drivers.results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(6, auto);
+    grid-auto-flow: column;
+  }
+  #mpTime .over {
+    display: none;
+  }
+  #mpTime .record {
+    font-size: 30px;
+  }
+  #board {
+    top: 92px;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  /* Below the standings. */
+  #netWarn {
+    top: 45%;
+  }
+}

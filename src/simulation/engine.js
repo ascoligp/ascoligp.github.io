@@ -29,8 +29,13 @@
   }
 
   class Session {
-    constructor(tr, cfg, order = null) {
+    // net: { players: [{ id, name, car }], you, onHit(point, normal, speed, half) } makes the rivals other
+    // players, moved by their own browsers (net/remote.js). order then holds the car ids of the racers only.
+    constructor(tr, cfg, order = null, net = null) {
       this.tr = tr;
+      this.net = net;
+      const me = net?.players.find((x) => x.id === net.you);
+      if (net) cfg = { ...cfg, mode: 1, qualifying: false, car: me.car };
       this.cfg = { ...cfg };
       this.wet = cfg.weather === 2;
       this.speedLimit = limits(tr, this.wet);
@@ -45,7 +50,14 @@
       this.player = {
         ...driver, v: 0, yaw: 0, steer: 0, travel: 0, brakes: false, gear: 1,
       };
-      this.rivals = cfg.mode ? AP.opponents(driver.id) : [];
+      if (net) {
+        Object.assign(this.player, { name: me.name, playerId: me.id });
+        this.rivals = net.players.filter((x) => x !== me && order.includes(x.car)).map((x) => ({
+          ...AP.grid[x.car], v: 0, travel: 0, finish: null, brakes: false, steer: 0, yaw: 0,
+          reaction: 0, commit: 0, lane: 0, passing: false, stepping: 0,
+          name: x.name, playerId: x.id, stale: false,
+        }));
+      } else this.rivals = cfg.mode ? AP.opponents(driver.id) : [];
       this.cars = [...this.rivals, this.player];
       this.cars.forEach((car, i) => {
         const slot = AP.grid[order ? order.indexOf(car.id) : i];
@@ -63,6 +75,9 @@
       this.pitRequest = false;
       this.lapTimes = [];
       this.hit = 0;
+      this.clock = null;
+      this.hitSent = -10;
+      this.hitSpeed = 0;
       this.position = this.order().indexOf(this.player) + 1;
       this.trace = [];
       this.replay = null;
@@ -85,10 +100,10 @@
         return b.s - a.s;
       });
     }
-    solid(p) { return this.race && !p.finish && p.pit < 0 && !p.merging; }
+    solid(p) { return this.race && !p.finish && p.pit < 0 && !p.merging && !p.stale; }
     checkMerge(p) {
       if (p.merging && p.s > p.clearAt && !this.cars.some((b) =>
-        b !== p && !b.finish && b.pit < 0 && Math.abs(AP.gap(p, b, this.tr.L)) < 8 &&
+        b !== p && !b.finish && !b.stale && b.pit < 0 && Math.abs(AP.gap(p, b, this.tr.L)) < 8 &&
         Math.abs(p.lat - b.lat) < 2.5)) p.merging = false;
     }
     tyreAge(p) { return this.wear ? Math.max(0, (p.s - p.freshAt) / this.tr.L) : 0; }
@@ -100,7 +115,7 @@
     gapAhead(p) {
       let d = Infinity;
       for (const b of this.cars) {
-        const g = b === p || b.finish || b.pit >= 0 ? 0 : AP.gap(p, b, this.tr.L);
+        const g = b === p || b.finish || b.stale || b.pit >= 0 ? 0 : AP.gap(p, b, this.tr.L);
         if (g > 0 && g < d) d = g;
       }
       return d / Math.max(p.v, 1);
@@ -112,7 +127,7 @@
     updateAero(p) {
       let tow = 0, wake = 0;
       for (const b of this.cars) {
-        const d = b === p || b.finish || b.pit >= 0 ? 0 : AP.gap(p, b, this.tr.L);
+        const d = b === p || b.finish || b.stale || b.pit >= 0 ? 0 : AP.gap(p, b, this.tr.L);
         if (d <= 0 || d >= 120) continue;
         const f = (1 - smooth((Math.abs(b.lat - p.lat) - 0.5) / (1.7 + 0.015 * d))) * (1 - smooth((d - 80) / 40));
         tow = Math.max(tow, f * Math.exp(-d / 35));
@@ -191,8 +206,44 @@
     // Contact event for the body shell of body.js, in car coordinates: x to the right, y up, z to the rear.
     // The normal points into the car. `half` is the half-width of the face of another car. The simulation
     // runs without body.js: a contact then leaves no shape.
+    // In a multiplayer race only the own car takes contacts here: the others send theirs.
     contact(p, point, normal, speed, half) {
+      if (this.net) {
+        if (p !== this.player) return;
+        // At most five a second, and at once for a much harder one.
+        if (speed > 2 && (this.t - this.hitSent >= 0.2 || speed > this.hitSpeed + 6)) {
+          this.hitSent = this.t;
+          this.hitSpeed = speed;
+          this.net.onHit?.(point, normal, speed, Number.isFinite(half) ? half : null);
+        }
+      }
       if (AP.body) AP.body.hit(p, point, normal, speed, half);
+    }
+    hitFrom({ id, p, n, v, h }) {
+      const car = this.rivals.find((r) => r.playerId === id);
+      if (car && AP.body && Array.isArray(p) && Array.isArray(n)) AP.body.hit(car, p, n, v, h ?? Infinity);
+    }
+    receive(cars) { AP.remoteField.receive(this, cars); }
+    // Race time on the server clock, set once a frame before the steps, which advance t up to it. What the
+    // steps of the last frame did not cover (a stalled tab) is skipped: time cannot be paused.
+    sync(seconds) {
+      if (!this.net || !Number.isFinite(seconds)) return;
+      if (this.clock > this.t) this.t = this.clock;
+      this.clock = Math.max(0, this.clock, this.t, seconds);
+    }
+    tickClock(dt) {
+      this.t = this.clock === null ? this.t + dt : Math.max(this.t, Math.min(this.t + dt, this.clock));
+    }
+    // Official finish time of any player, from the server.
+    result(playerId, finish) {
+      const car = this.cars.find((c) => c.playerId === playerId);
+      if (car && finish > 0) car.finish = finish;
+      this.position = this.order().indexOf(this.player) + 1;
+    }
+    drop(playerId) {
+      this.rivals = this.rivals.filter((r) => r.playerId !== playerId);
+      this.cars = [...this.rivals, this.player];
+      this.position = this.order().indexOf(this.player) + 1;
     }
     resetRoad() {
       if (this.player.pit >= 0) return;
@@ -342,9 +393,18 @@
       this.invalid = false;
     }
     step(dt, key) {
-      if (this.finished) return;
+      if (this.finished) {
+        // The others are still racing.
+        if (this.net) {
+          this.tickClock(dt);
+          AP.remoteField.advance(this, dt);
+          for (const car of this.cars) if (car.body && car.body.awake) AP.body.step(car.body, dt);
+        }
+        return;
+      }
       if (this.qualifying) dt = Math.min(dt, 600 - this.t);
-      this.t += dt;
+      if (this.net) this.tickClock(dt);
+      else this.t += dt;
       this.hit = Math.max(0, this.hit - 3 * dt);
       const p = this.player;
       if (p.pit >= 0) this.drivePit(p, dt);
@@ -353,11 +413,12 @@
         p.travel += dt * p.v;
       }
       this.autoGear(p);
-      if (this.rivals.length) AP.advance(this, dt);
+      if (this.net) AP.remoteField.advance(this, dt);
+      else if (this.rivals.length) AP.advance(this, dt);
       for (const car of this.cars) if (car.body && car.body.awake) AP.body.step(car.body, dt);
       this.timing(p);
       // A trailing rival can still beat the player's corrected finish time.
-      while (p.finish > this.t && this.rivals.some((r) => !r.finish)) {
+      while (!this.net && p.finish > this.t && this.rivals.some((r) => !r.finish)) {
         const step = Math.min(1 / 90, p.finish - this.t);
         this.t += step;
         AP.advance(this, step);

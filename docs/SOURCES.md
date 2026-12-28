@@ -6,6 +6,7 @@ This is a mixed collection. Keep the original credits with exported assets. No g
 
 - The original game is credited to [Fabio Mariani](https://fabiomariani.github.io/) in the README and game footer.
 - [Three.js r160](https://github.com/mrdoob/three.js/tree/r160) is vendored in public/vendor/three.min.js. MIT, © 2010–2023 Three.js authors. Keep [the license](../public/vendor/three.LICENSE.txt) with the library.
+- [ws](https://github.com/websockets/ws) carries the multiplayer rooms on the server. MIT. It is installed by npm and is not part of the published site.
 - [Barlow and Barlow Condensed](https://github.com/jpt/barlow) are local TrueType fonts by the Barlow Project Authors, [SIL Open Font License 1.1](../public/assets/fonts/OFL.txt).
 - The main menu illustration in `public/assets/grid.png` is an AI-generated adaptation of [Ascoli Piceno piazza del Popolo.PNG](https://commons.wikimedia.org/wiki/File:Ascoli_Piceno_piazza_del_Popolo.PNG) by ITASVE, 31 January 2016. It depicts the square with a race car, new lighting and reflections on wet paving. Both the reference photograph and this adaptation are licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - The in-game cars, road furniture, materials, trees and sound are authored procedurally. Their editable source lives in src.

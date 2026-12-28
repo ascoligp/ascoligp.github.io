@@ -111,6 +111,9 @@
     recentre = false,
     fly = false,
     worldPromise = null,
+    // A room race on screen: the link and the start signal on the server clock.
+    online = null,
+    boot = 0,
     muted = false,
     flash = "",
     flashEnd = 0,
@@ -156,7 +159,7 @@
       soundBtn() +
       btn("full", "full", txt("Schermo intero", "Full screen"));
     $("inTools").innerHTML =
-      (cfg.mode && !run?.qualifying ? '<button class="pit-call" data-act="pit" aria-pressed="false" aria-label="' +
+      ((online || cfg.mode) && !run?.qualifying ? '<button class="pit-call" data-act="pit" aria-pressed="false" aria-label="' +
         txt("Sosta ai box (B)", "Pit stop (B)") + '">' + icon("pit") + "BOX</button>" : "") +
       btn("camera", "camera", txt("Visuale (C)", "Camera (C)")) +
       soundBtn() +
@@ -264,6 +267,8 @@
       [txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)"), "R"],
       [txt("Pausa", "Pause"), "Esc"],
     ];
+    const multi = txt("Multigiocatore: da 2 a 12 piloti in una stanza privata con codice e link di invito. La gara non si mette in pausa; risultati online non entrano nei record personali.",
+      "Multiplayer: 2 to 12 drivers in a private room with a code and an invite link. The race cannot be paused; online results do not count as personal bests.");
     show(
       txt("Comandi", "Controls"),
       rows
@@ -276,7 +281,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + multi + '</p><p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -404,7 +409,14 @@
     $("loadText").textContent = english ? txt(t, english) : t;
     return new Promise((r) => setTimeout(r, 15));
   }
-  async function init() {
+  // One build at a time: a room race can be cancelled and restarted while the circuit loads.
+  function init() {
+    return (worldPromise ??= build().catch((e) => {
+      worldPromise = null;
+      throw e;
+    }));
+  }
+  async function build() {
     if (world) return world;
     await loading(10, txt("Dati di Ascoli Piceno", "Loading Ascoli Piceno"));
     await routePromise;
@@ -487,6 +499,8 @@
     release();
     quiet();
     tone(1050);
+    // A room race has its own classification and never touches the personal records.
+    if (online) return rooms.finished(run);
     if (run.qualifying) {
       show(txt("Qualifiche · P", "Qualifying · P") + run.position,
         standings() + '<div class="stack">' + action("grid", txt("Vai alla gara", "Start race"), true) +
@@ -515,8 +529,70 @@
       "menu",
     );
   }
+  // The three steps of a room race: build the world, wait for the others, start on the server clock.
+  async function prepare(link, race, order, players) {
+    const ticket = ++boot;
+    if (modal.open) modal.close();
+    release();
+    quiet();
+    cancelAnimationFrame(frameId);
+    state = "boot";
+    online = { link, go: null };
+    $("loading").hidden = false;
+    $("loadLeave").hidden = false;
+    await init();
+    await loading(96, txt("Griglia di partenza", "Starting grid"));
+    if (ticket !== boot) return null;
+    $("menu").hidden = $("explore").hidden = true;
+    $("game").hidden = $("race").hidden = $("board").hidden = false;
+    run = new AP.Session(tr, race, order, players);
+    count = 5;
+    flashEnd = 0;
+    state = "wait";
+    tools();
+    hud();
+    world.render({ run, count }, look());
+    return run;
+  }
+  function waiting(text) {
+    if (state === "wait" && text) loading(100, text);
+  }
+  function begin(go) {
+    online.go = go;
+    count = (go - online.link.now()) / 1000;
+    $("loading").hidden = $("loadLeave").hidden = true;
+    state = "drive";
+    tick = actStart = performance.now();
+    frameId = requestAnimationFrame(frame);
+  }
+  // The room ended the race before the own car did.
+  function halt() {
+    if (state === "boot" || state === "wait") return toMenu();
+    if (state !== "drive") return;
+    state = "end";
+    cancelAnimationFrame(frameId);
+    release();
+    quiet();
+  }
+  // The room decides the weather of its race. The camera stays personal.
+  const look = () => (online ? { ...run.cfg, camera: cfg.camera } : cfg);
+  function raceMenu() {
+    release();
+    show(
+      txt("Gara in corso", "Race on"),
+      "<p>" + txt("Le altre auto non si fermano.", "The other cars do not stop.") + '</p><div class="stack">' +
+        action("resume", txt("Riprendi", "Resume"), true) +
+        action("reset", txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)")) +
+        action("mpRetire", txt("Abbandona la gara", "Retire from the race")) +
+        "</div>",
+      "resume",
+    );
+  }
   function toMenu() {
     cancelAnimationFrame(frameId);
+    boot++;
+    online = null;
+    $("loadLeave").hidden = $("board").hidden = $("netWarn").hidden = true;
     state = "menu";
     quiet();
     release();
@@ -528,6 +604,7 @@
   }
   function pause() {
     if (state !== "drive") return;
+    if (online) return raceMenu();
     state = "pause";
     release();
     quiet();
@@ -548,6 +625,11 @@
     );
   }
   function resume() {
+    if (online && state === "drive") {
+      modal.close();
+      recentre = true;
+      return;
+    }
     if (state !== "pause") return;
     modal.close();
     state = "drive";
@@ -618,7 +700,8 @@
     tools();
   }
   function closePanel() {
-    if (state === "pause") resume();
+    if (rooms.dismiss()) return;
+    if (state === "pause" || (online && state === "drive")) resume();
     else if (state === "end") toMenu();
     else modal.close();
   }
@@ -627,6 +710,7 @@
     if (!b) return;
     const a = b.dataset.act;
     if (settings.some((r) => r[0] === a)) return options(a);
+    if (a.startsWith("mp")) return rooms.act(a, b);
     switch (a) {
       case "language":
         language = txt("en", "it");
@@ -771,6 +855,7 @@
     e.preventDefault();
     closePanel();
   });
+  modal.addEventListener("close", () => rooms.reopen());
   modal.addEventListener("click", (e) => {
     if (e.target === modal) {
       let r = modal.getBoundingClientRect();
@@ -830,12 +915,15 @@
     key.tilt = sensor.steer(cfg.sensitivity);
     place(key.tilt);
   });
+  // A room race cannot wait for one driver: losing the focus only lets go of the controls.
   addEventListener("blur", () => {
     release();
-    pause();
+    if (!online) pause();
   });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) pause();
+    if (!document.hidden) return;
+    if (online) release();
+    else pause();
   });
   // One thumb works both pedals: it slides from one to the other without leaving the glass.
   const pedalKeys = [...document.querySelectorAll("[data-key]")], thumbs = new Map();
@@ -977,15 +1065,15 @@
       tele.told = true;
     }
     tele.ready = ready;
-    const ahead = cfg.mode && p.pit < 0 && p.v > 5 ? run.gapAhead(p) : Infinity;
+    const ahead = run.cfg.mode && p.pit < 0 && p.v > 5 ? run.gapAhead(p) : Infinity;
     $("gapBox").hidden = !(ahead < 10);
     $("gapBox").classList.toggle("tow", p.tow > 0.15);
     $("gap").textContent = "+" + ahead.toFixed(2);
     const elapsed = run.time - run.lapStart;
-    $("timer").textContent = fmt(run.qualifying ? 600 - run.t : run.race ? run.time : elapsed);
+    $("clock").textContent = fmt(run.qualifying ? 600 - run.t : run.race ? run.time : elapsed);
     $("lap").textContent = (run.qualifying ? txt("QUALIFICHE", "QUALIFYING") :
       txt("GIRO ", "LAP ") + run.lap + (run.race ? "/" + run.laps : " / ∞")) +
-      (cfg.mode ? "  ·  P" + run.position + "/" + run.cars.length : "");
+      (run.cfg.mode ? "  ·  P" + run.position + "/" + run.cars.length : "");
     $("best").textContent = run.race ? txt("Giro  ", "Lap  ") + fmt(elapsed)
       : txt("Record  ", "Best  ") + fmt(run.qualifying ? p.best : personal());
     const life = Math.ceil(100 * clamp(1 - run.tyreAge(p) / 5, 0, 1));
@@ -1003,7 +1091,7 @@
       " KM   /   " +
       Math.round(s.y) +
       " M";
-    $("count").textContent = count > 0 ? Math.min(3, Math.ceil(count)) : count > -0.77 ? txt("VIA!", "GO!") : "";
+    $("count").textContent = online && count > 3 ? "" : count > 0 ? Math.min(3, Math.ceil(count)) : count > -0.77 ? txt("VIA!", "GO!") : "";
     $("hint").textContent =
       performance.now() < flashEnd
         ? flash
@@ -1057,11 +1145,12 @@
     if (bp) bp.setAttribute("aria-pressed", run.pitRequest || p.pit >= 0);
     motor(rpm, key.go && !p.brakes);
     drawMap(true);
+    if (online) rooms.hud();
   }
   function wetFx(t) {
     const can = $("weather"),
       c = can.getContext("2d");
-    if (cfg.weather !== 2 || state !== "drive") {
+    if (run?.cfg.weather !== 2 || state !== "drive") {
       if (can.width > 2) can.width = 1;
       return;
     }
@@ -1081,6 +1170,9 @@
     }
     c.stroke();
   }
+  const rooms = AP.lobby({ $, txt, show, modal, cfg, get, save, action, fmt, livery, toMenu,
+    prepare, waiting, begin, halt, sound: prepareAudio,
+    driving: () => state === "drive", idle: () => state === "menu" });
   function frame(now) {
     if (state !== "drive" && state !== "tour") return;
     const dt = clamp((now - tick) / 1000, 0.0001, 0.15);
@@ -1116,7 +1208,10 @@
       world.render(tour, cfg);
     } else {
       const prev = count;
-      count -= dt;
+      if (online) {
+        count = (online.go - online.link.now()) / 1000;
+        run.sync(-count);
+      } else count -= dt;
       if (Math.ceil(prev) !== Math.ceil(count) && count > -1 && prev < 3.1) tone(count <= 0 ? 970 : 495);
       if (count <= 0) {
         let rem = Math.min(dt, -count);
@@ -1141,7 +1236,8 @@
         }
         if (run.hit > 0.95 && run.t - run.lastImpact < dt) tone(72);
       }
-      world.render({ run, count }, cfg);
+      online?.link.pump();
+      world.render({ run, count }, look());
       wetFx(now);
       hud();
       if (run.finished) {

@@ -118,7 +118,7 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   frames(48);
   press("KeyW");
   frames(70);
-  console.log("After gas", els.kmh.textContent, els.street.textContent, els.timer.textContent);
+  console.log("After gas", els.kmh.textContent, els.street.textContent, els.clock.textContent);
   assert(els.kmh.textContent > 0);
   press("KeyC");
   frames(2);

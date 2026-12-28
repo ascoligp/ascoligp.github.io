@@ -10,7 +10,11 @@
     "build": "node scripts/build.mjs",
     "start": "node scripts/serve.mjs",
     "dev": "node scripts/serve.mjs --source",
-    "test": "node test/race.cjs && node test/traffic.cjs && node test/body.cjs && node test/scene.cjs && node test/controls.cjs && node test/steer.cjs && node test/gearbox.cjs && node test/assets.mjs",
+    "bots": "node tools/net/bots.mjs",
+    "test": "node test/race.cjs && node test/traffic.cjs && node test/body.cjs && node test/scene.cjs && node test/controls.cjs && node test/steer.cjs && node test/gearbox.cjs && node test/assets.mjs && node test/rooms.mjs && node test/net.cjs && node test/lobby.cjs",
     "verify": "npm run build && npm test && node scripts/serve.mjs --check"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
   }
 }
