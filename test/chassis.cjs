@@ -37,3 +37,36 @@ const [fl,rl,fr,rr]=turn.chassis.wheels;
 assert(fl.normal+rl.normal>fr.normal+rr.normal);
 assert(fl.delta<fr.delta && !rl.delta && !rr.delta);
 console.log("Four wheel contacts, free fall, landing, weight transfer and Ackermann steering OK");
+
+// Both diagonals articulate through the downhill hairpins and the climb
+// to Porta Tufilla. Check solver contacts, not just wheel transforms.
+const lap=race(0);
+Object.assign(lap.player,{s:205,v:40});
+let extension=0,compression=0;
+for(let i=0;i<6500 && lap.player.s<1400;i++) {
+  lap.step(dt,{go:true});
+  const {wheels,body,world}=lap.chassis;
+  assert.equal(world.contacts.length,4,"Missing tyre contact at "+lap.player.s);
+  for(const w of wheels) {
+    assert(w.touching && w.gap===0 && w.normal>0);
+    const stroke=body.shapeOffsets[w.index].z-(w.tyre.radius-AP.vehicle.car.height);
+    extension=Math.min(extension,stroke);
+    compression=Math.max(compression,stroke);
+  }
+}
+assert(lap.player.s>=1400 && extension< -0.015 && compression>0.015);
+console.log("Loaded suspension travel (mm)",extension*1000,compression*1000);
+
+// Move just the right front onto the bevel at the Duomo. The loaded
+// spring compresses while the diagonal pair reacts through the chassis.
+const kerb=new AP.Session(tr,{mode:0,assist:1,weather:0});
+Object.assign(kerb.player,{pit:-1,s:3277,lat:0,outLap:0});
+for(let i=0;i<60;i++) kerb.step(dt,{});
+kerb.player.lat=kerb.sample.w-1.9;
+for(let i=0;i<3;i++) kerb.step(dt,{});
+const corners=kerb.chassis.wheels, raised=corners[2];
+assert.deepEqual(kerb.chassis.ground.hits.map(h=>h.height>h.base),[false,false,true,false]);
+assert(raised.travel>0.004 && raised.normal>corners[0].normal && corners[0].travel<0);
+kerb.player.lat=0;
+for(let i=0;i<120;i++) kerb.step(dt,{});
+assert(corners.every(w=>w.touching && Math.abs(w.travel)<0.001 && Math.abs(w.speed)<0.005));

@@ -157,13 +157,17 @@
       mix(fill.color, 0xfffffe, 0xcbd9f9, 0xffc7b1);
     }
     const offset = (p, d, h, f) => new V(...at(p, d, h, f));
-    function align(car, p, r, lean = 0, steer = 0) {
+    const footprint=AP.chassis.footprint();
+    function align(car, p, r, lean = 0, steer = 0, rig = null) {
+      const path=r.pit>=0 ? tr.pit : tr;
+      const road=AP.chassis.sample(path,p,r,footprint);
       const lift=r.pitTime>0 ? AP.servicePose(r,0)?.lift || 0 : 0;
-      car.position.set(...at(p, r.lat, 0.075+(r.heave||0)+0.115*lift));
-      car.rotation.set(Math.atan(p.grade)+(r.pitch||0), Math.atan2(-p.dx, -p.dz) - lean, r.roll||0, "YXZ");
+      car.position.set(...at(p, r.lat, road.y-p.y+(r.heave||0)+0.115*lift));
+      car.rotation.set(road.pitch+(r.pitch||0), Math.atan2(-p.dx, -p.dz) - lean, road.roll+(r.roll||0), "YXZ");
       car.userData.setNumber?.(r.number);
       car.userData.deform(r.body);
       car.userData.drive(-(r.delta ?? steer * 0.3), r.travel / 0.36, r.brakes || false, r.flap, r);
+      car.userData.seatWheels(path,p.i,rig,0.115*lift);
     }
     const chunks = scene.children.filter((m) => m.userData.chunk);
     function render(view, cfg) {
@@ -230,7 +234,7 @@
         }
         const user = users.get(r.id);
         user.visible = true;
-        align(user, p, r, r.yaw, r.steer);
+        align(user, p, r, r.yaw, r.steer, s.chassis);
         for (const bot of s.rivals) {
           if (bot.finish) continue;
           const b = bots[bot.id], sample = s.sampleFor(bot);

@@ -78,6 +78,7 @@ for (const m of [
   "render/city",
   "render/model",
   "render/circuit",
+  "render/pit-suit",
   "render/crew",
   "render/world",
 ])
@@ -235,6 +236,9 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   world.render({run:service,count:0},{weather:0,camera:0});
   const crew=drawn.children.filter(o=>o.name==="Pit crew");
   assert.equal(crew.length,3);
+  const suits=drawn.children.filter(o=>o.name==="Pit suit");
+  assert.equal(suits.filter(o=>o.visible).length,12);
+  for(const suit of suits) assert(suit.geometry.attributes.position.array.every(Number.isFinite));
   assert(crew.every(o=>o.visible && o.count>=8 && o.instanceMatrix.array.every(Number.isFinite)));
   assert.equal(crew[2].count,8*5);
   for(const mesh of crew) assert(mesh.count<=mesh.instanceMatrix.count);
@@ -255,15 +259,42 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   assert.equal(AP.servicePose(driver,4),null);
   world.render({run,count:0},{weather:0,camera:0});
   assert(crew.every(o=>!o.visible && o.count===0));
+  assert(suits.every(o=>!o.visible));
   const chase = new AP.Session(tr, { mode: 0, weather: 0, assist: 1 });
   for (const [s,v,yaw,lat,heave] of [[0,0,0,0,0],[680,75,0,2,0.04],[3290,5,1.25,-1,-0.05]]) {
     Object.assign(chase.player,{s,v,yaw,lat,heave,pit:-1});
     chase.hit = +!!yaw;
     world.render({run:chase,count:0},{weather:0,camera:0});
-    const pivot = new THREE.Vector3(...AP.geometry.at(chase.sample,lat,0.075+heave));
+    const pivot = drawn.children.find(o=>o.visible && o.name.startsWith("CT27")).position;
     assert(Math.abs(eye.position.distanceTo(pivot)-Math.hypot(7.85,2.755))<1e-6);
     assert.equal(eye.fov,61);
   }
+  // Measure wheel bottoms against the rendered triangles independently
+  // of the simulation sampler, including off-centre cars on the ramp.
+  const asphalt=drawn.children.filter(o=>o.material?.name==="tarmac");
+  const ray=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0),0,1.5);
+  let largest=0, measured=0;
+  for(const s of [245,266,274,282,296,391,478,1085,1097,1149,1167,1176,1183,1191,1204,1235,1325]) {
+    for(const lat of [-2,0,2]) {
+      Object.assign(chase.player,{s,lat,pit:-1,yaw:lat*0.085,heave:-0.015,roll:0.023,pitch:-0.012});
+      world.render({run:chase,count:0},{weather:0,camera:0});
+      const car=drawn.children.find(o=>o.visible && o.name.startsWith("CT27"));
+      car.updateMatrixWorld(true);
+      for(const axle of car.children.filter(o=>o.userData.toe!=null)) {
+        const bottom=new THREE.Vector3(0,-0.36,0).applyMatrix4(axle.matrixWorld);
+        ray.ray.origin.copy(bottom);
+        ray.ray.origin.y+=0.7;
+        const hit=ray.intersectObjects(asphalt,false)[0];
+        assert(hit,"Missing tarmac at "+s);
+        const error=Math.abs(hit.point.y-bottom.y);
+        assert(error<0.005,"Wheel gap at "+s+" = "+error);
+        largest=Math.max(largest,error);
+        measured++;
+      }
+    }
+  }
+  assert.equal(measured,17*3*4);
+  console.log("Wheel contacts measured",measured,"max error (mm)",largest*1000);
   world.render({ run, count: 2 }, { weather: 0, camera: 0 });
   const modelled = drawn.children.filter((o) => o.name.startsWith("city-"));
   const maggiore = modelled.filter(o => o.name === "city-maggiore");
@@ -342,6 +373,7 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const skin = meshes.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a));
   const wheel = car.children.find((o) => o.isGroup && o.position.x > 0 && o.position.z < 0);
   const place = skin.geometry.attributes.position.array, first = place.slice(), hub = wheel.position.clone();
+  hub.y-=wheel.userData.travel;
   const shift = (where) => {
     let most = 0;
     for (let i = 0; i < place.length; i += 3)
@@ -375,5 +407,6 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   show();
   assert.deepEqual(place, first);
   // The repair restores the hub relative to the live suspension travel.
-  assert(wheel.position.distanceTo(hub.clone().add(new THREE.Vector3(0,p.suspension[2],0)))<1e-8);
+  assert(wheel.position.distanceTo(hub.clone().add(new THREE.Vector3(0,wheel.userData.travel,0)))<1e-8);
+  assert(Math.abs(wheel.userData.travel)<0.06);
 })();
