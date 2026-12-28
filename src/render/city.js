@@ -10,14 +10,9 @@
       H = map.h.slice(),
       n = X.length,
       k = Z.length;
-    // The coarse DEM includes the decks. Lower the two river channels beneath them.
-    for (let j = 0; j < k; j++) for (let i = 0; i < n; i++) {
-      const x = X[i], z = Z[j], index = j * n + i;
-      const tronto = AP.smooth((46 - Math.abs(z + 390)) / 30) * AP.smooth((132 - Math.abs(x + 160)) / 56);
-      const castellano = AP.smooth((51 - Math.abs(x - 347 - 0.18 * (z + 20))) / 34) *
-        AP.smooth((125 - Math.abs(z + 20)) / 70);
-      H[index] -= 16 * tronto + 23 * castellano;
-    }
+    // The sampled water surface under Ponte Nuovo at chainage 1090.
+    // Elevations baked into the DEM also include buildings and bridge decks.
+    const waterLevel = 110.32;
     const nearby = new Map();
     for (let p of tr.nodes.concat(tr.pit.nodes)) {
       const key = Math.floor(p.x / 25) * 65536 + Math.floor(p.z / 25);
@@ -60,27 +55,71 @@
         i = b * n + a;
       return lerp(lerp(H[i], H[i + 1], u), lerp(H[i + n], H[i + n + 1], u), v);
     }
-    // In this stretch the road runs west. Follow its elevation along each
-    // north-south DEM column, keeping the channel as deep as at km 1.01.
-    const { approach, junction } = tr.tufilla;
-    const start = tr.at(approach), end = tr.at(junction);
-    const riverZ = -390, depth = start.y - high(start.x, riverZ);
-    for (let i = 0; i < n; i++) {
-      const x = X[i];
-      if (x >= start.x || x <= end.x) continue;
-      let s = approach + start.x - x;
-      for (let step = 0; step < 3; step++) {
-        const p = tr.at(s);
-        s += (x - p.x) / p.dx;
-      }
-      const p = tr.at(s), channelDrop = high(x, riverZ) - (p.y - depth);
-      for (let j = 0; j < k; j++) {
-        const z = Z[j], index = j * n + i;
-        const channel = AP.smooth((46 - Math.abs(z - riverZ)) / 30) * AP.smooth((junction - s) / 70);
-        const bank = AP.smooth((20 - Math.abs(z - p.z)) / 9);
-        H[index] -= Math.max(channel * channelDrop, bank * Math.max(0, H[index] - p.y + 0.9));
+    // The old bridge meets a lower street on the opposite bank.
+    for (let j = 0; j < k; j++) for (let i = 0; i < n; i++) {
+      const x = X[i], z = Z[j], index = j * n + i;
+      if (z < -410 && z > -478) {
+        const across = Math.abs(x + 134 + (z + 350) * 0.204);
+        const limit = tr.at(tr.tufilla.oldBridge).y - 1 + Math.max(0, -z - 430) * 0.36;
+        H[index] = lerp(H[index], Math.min(H[index], limit), AP.smooth((22 - across) / 11));
       }
     }
+    // Clip every cell touched by a road strip. At the hairpins the same
+    // cell can border two streets several metres apart in elevation.
+    for (const p of tr.nodes.concat(tr.pit.nodes)) {
+      const col = idx(X, p.x), row = idx(Z, p.z);
+      for (let j = row - 2; j <= row + 3; j++) for (let i = col - 2; i <= col + 3; i++) {
+        const dx = X[i] - p.x, dz = Z[j] - p.z;
+        const along = dx * p.dx + dz * p.dz, across = dz * p.dx - dx * p.dz;
+        if (Math.abs(along) > 10 || Math.abs(across) > p.w + 10) continue;
+        const index = j * n + i;
+        H[index] = Math.min(H[index], p.y + p.grade * along - 0.75);
+      }
+    }
+    // Resample only the corridor below the upper street. Keep its change
+    // of grade out of the triangles carrying the racing surface.
+    function refine(axis, low, high) {
+      return axis.flatMap((x, i) => x >= low && x <= high && i + 1 < axis.length
+        ? [x, lerp(x, axis[i + 1], 0.5)] : [x]);
+    }
+    const east = refine(X, -510, 504), south = refine(Z, -526, 190);
+    const heights = [];
+    for (const z of south) for (const x of east) {
+      let y = high(x, z);
+      if (x >= -240 && x <= 328 && z >= -390 && z <= -64) {
+        const { p, d } = nearest(x, z);
+        if (p && p.s > 492 && p.s < 1120) {
+          const right = (z - p.z) * p.dx > (x - p.x) * p.dz;
+          const r = Math.max(0, d - p.w);
+          const taper = AP.smooth((p.s - 492) / 30) * AP.smooth((1120 - p.s) / 35);
+          if (right) {
+            // Shallow verge beside the road, then roll down to the river.
+            const blend = AP.smooth((22 - r) / 13);
+            y = lerp(y, p.y - 0.15 - r * 0.06, taper * blend);
+          } else {
+            const rise = AP.smooth((r - 5.7) / 8.5);
+            const bank = lerp(p.y - 0.4, tr.tufilla.deck, rise);
+            y = lerp(y, bank, taper * AP.smooth((31 - r) / 10));
+          }
+        }
+      }
+      if (x>-450 && x<-225 && z>-385 && z<-275) {
+        const {p,d}=nearest(x,z);
+        if (p && p.s>1100 && p.s<1348) {
+          const left=(z-p.z)*p.dx < (x-p.x)*p.dz;
+          const weight=AP.smooth((p.s-1100)/28)*AP.smooth((1348-p.s)/20);
+          const level=left ? lerp(p.y-0.65,tr.tufilla.deck-0.26,AP.smooth((d-p.w-5)/7)) : p.y-0.65;
+          y=lerp(y,level,weight*AP.smooth(((left?32:16)-d)/9));
+        }
+      }
+      heights.push(y);
+    }
+    X = east;
+    Z = south;
+    H = heights;
+    n = X.length;
+    k = Z.length;
+    AP.sector.grade(X, Z, H, waterLevel, osm, nearest);
     const terrainTex = tex(
       3072,
       3072,
@@ -111,12 +150,13 @@
         }
         for (let a of osm.water) {
           path(a);
-          c.fillStyle = "#377778";
+          c.fillStyle = "#797c64";
           c.lineWidth = 7;
           c.strokeStyle = "#72854b";
           c.stroke();
           c.fill();
         }
+        AP.sector.groundTexture(c, osm);
         c.restore();
       },
       false,
@@ -136,10 +176,10 @@
     geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     geo.setIndex(ind);
     geo.computeVertexNormals();
-    let mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ map: terrainTex }));
+    let mesh = new T.Mesh(geo, new T.MeshLambertMaterial({ map: terrainTex, side: T.DoubleSide }));
     sc.add(mesh);
     // Sample the same diagonal used by the terrain index buffer.
-    function streetLevel(x, z) {
+    function surface(x, z) {
       const i = idx(X, x),
         j = idx(Z, z),
         u = (x - X[i]) / (X[i + 1] - X[i]),
@@ -149,12 +189,16 @@
         u + v <= 1
           ? H[a] * (1 - u - v) + H[a + 1] * u + H[a + n] * v
           : H[a + n + 1] * (u + v - 1) + H[a + n] * (1 - u) + H[a + 1] * (1 - v);
-      const q = nearest(x, z);
+      return h;
+    }
+    function streetLevel(x, z) {
+      const h = surface(x, z), q = nearest(x, z);
       if (!q.p) return h + 0.09;
       const t = clamp((q.d - q.p.w - 5) / 19, 0, 1);
-      return lerp(q.p.y - 0.13, h + 0.09, t * t * (3 - 2 * t));
+      const grade = q.p.grade * ((x - q.p.x) * q.p.dx + (z - q.p.z) * q.p.dz);
+      return lerp(q.p.y + grade - 0.25, h + 0.09, t * t * (3 - 2 * t));
     }
-    return { high, nearest, streetLevel };
+    return { high: surface, nearest, streetLevel, waterLevel };
   }
   function neighbourhood(B, land, osm) {
     const palette = {
@@ -165,15 +209,36 @@
     };
     for (const [kind, vertices, indices] of osm.surfaces) {
       const [mat, tint, size] = palette[kind];
-      const p = vertices.map(([x, z]) => [x, land.streetLevel(x, z), z]);
+      const p = vertices.map(([x,z]) => {
+        let y = land.streetLevel(x,z);
+        // At the acute corner two adjacent grades meet under the kerb.
+        if (x > -623 && x < -612 && z > -386 && z < -375)
+          y -= 0.65 * AP.smooth(Math.min(x+623,-612-x,z+386,-375-z)/3);
+        return [x,y,z];
+      });
+      // Cancel shared edges after clipping, leaving only exposed margins.
+      const border = new Map();
       for (let i = 0; i < indices.length; i += 3) {
         const pts = [p[indices[i]], p[indices[i + 1]], p[indices[i + 2]]];
         // Exclude the flat road polygons now carried on the three bridge decks.
         const x = (pts[0][0] + pts[1][0] + pts[2][0]) / 3;
         const z = (pts[0][2] + pts[1][2] + pts[2][2]) / 3;
+        if (x > -1208 && x < -1130 && z > -112 && z < -80) continue;
+        // Triangles draped over neighbouring hairpins bridge the height
+        // difference. Replace these with verges following each road edge.
+        if (x > -300 && x < 320 && z < -30 && z > -380) {
+          const { p, d } = land.nearest(x, z);
+          if (p && p.s > 305 && p.s < 1170 && d < p.w + 7) continue;
+        }
+        if (x > 278 && x < 290 && z < -20 && z > -29) continue;
         if (z < -352 && z > -436 && (Math.abs(x + 191 + (z + 347) * 0.045) < 10 ||
           Math.abs(x + 134 + (z + 351) * 0.2) < 6)) continue;
         if (x > 300 && x < 396 && Math.abs(z + 18 + (x - 300) * 0.052) < 10) continue;
+        for (let j=0;j<3;j++) {
+          const a=indices[i+j], b=indices[i+(j+1)%3];
+          const key=Math.min(a,b)*p.length + Math.max(a,b);
+          if (!border.delete(key)) border.set(key,[p[a],p[b]]);
+        }
         B.push(
           mat,
           pts,
@@ -183,6 +248,21 @@
           [0, 1, 2],
         );
       }
+      for (const [a,b] of border.values()) {
+        const length = Math.hypot(a[0]-b[0], a[2]-b[2]);
+        // Sample inside long edges as well. A street can span a dip
+        // even when both end vertices lie directly on the terrain.
+        let depth = 0;
+        const steps = Math.max(1, Math.ceil(length/2));
+        for (let j=0;j<=steps;j++) {
+          const t=j/steps;
+          depth = Math.max(depth, lerp(a[1],b[1],t) -
+            land.high(lerp(a[0],b[0],t),lerp(a[2],b[2],t)));
+        }
+        if (depth < 0.12) continue;
+        const down = [0,-depth-1,0];
+        B.quad("stone",add(a,down),add(b,down),b,a,0xbfb5a4,0.84,length/5,(depth+1)/5);
+      }
     }
     // The two fountains on the southern side of Piazza Arringo.
     for (let [x, z] of [
@@ -191,7 +271,8 @@
     ]) {
       const y = land.streetLevel(x, z);
       function rim(r0, h0, r1, h1, tint) {
-        const at = (i, r, h) => [x + Math.cos((i * pi) / 16) * r, y + h, z + Math.sin((i * pi) / 16) * r];
+        const at = (i, r, h) => [x + Math.cos((i * pi) / 16) * r * 1.24, y + h,
+          z + Math.sin((i * pi) / 16) * r * 0.81];
         for (let i = 0; i < 32; i++)
           B.quad(
             "plain",
@@ -215,9 +296,86 @@
       rim(0.19, 2.36, 0.1, 3.2, 0x677a6c);
     }
   }
+  function hipRoof(B, poly, top, tint, land, material = "coppi", skeleton) {
+    const [x0,z0] = poly[0];
+    if (material === "coppi" && skeleton) {
+      tint = [0xfff6f1,0xeee5df,0xffdac7,0xf4eeea,0xebe8e3][Math.abs(Math.round(x0+z0))%5];
+    }
+    // All planes share the same pitch. Limit ridge height on broad buildings.
+    const draw = (points, pitch, a, b) => {
+      const dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
+      if (points.length<3 || length<0.0001) return;
+      const shape = points.map(([x,z]) => new T.Vector2(x,z));
+      const indices = T.ShapeUtils.triangulateShape(shape,[]).flat();
+      if (!indices.length) return;
+      const vertices = points.map(([x,z,d]) => [x,top+pitch*d,z]);
+      if (land) for (const vertex of vertices) AP.model.fit(vertex, land);
+      // Align rows of pantiles with this eave. Shared ridges use the
+      // identical skeleton vertex on both sides, including reflex valleys.
+      const uv = points.flatMap(([x,z,d]) => [((x-a[0])*dx+(z-a[1])*dz)/(4*length),d/4]);
+      const dir = Math.sign(T.ShapeUtils.area(shape));
+      const light = 0.88 + dir*pitch*(dz*0.76-dx*0.4)/length;
+      B.push(material,vertices,tint,light,uv,indices);
+    };
+    if (skeleton) {
+      const [nodes,faces] = skeleton;
+      const vertices = poly.map(([x,z]) => [x,z,0]);
+      let max = 0;
+      for (const [x,z,d] of nodes) {
+        vertices.push([x/1000,z/1000,d/1000]);
+        max = Math.max(max,d/1000);
+      }
+      const pitch = Math.min(0.31,2.7/max);
+      if (material === "coppi" && max > 3 && Math.round(x0-z0)%3 === 0) {
+        const [x,z] = nodes.find(n => n[2]/1000 === max);
+        const ridge = [x/1000,top+max*pitch,z/1000];
+        if (land) AP.model.fit(ridge,land);
+        const p = {x:ridge[0],y:ridge[1]-0.45,z:ridge[2],dx:1,dz:0};
+        B.box(p,0.68,1.43,0.84,0xebd2b6,"stone");
+        B.box({...p,y:p.y+1.43},0.81,0.12,0.95,0x84584a);
+        B.box({...p,y:p.y+1.55},0.33,0.4,0.39,0xad7054);
+      }
+      for (const face of faces) {
+        const points = face.map(i => vertices[i]);
+        draw(points,pitch,points[points.length-1],points[0]);
+      }
+      return;
+    }
+    // Bespoke convex additions have no split events. Their straight
+    // skeleton is the lower envelope of the inward-moving edge planes.
+    const shape = poly.map(p => new T.Vector2(...p));
+    const winding = T.ShapeUtils.isClockWise(shape) ? -1 : 1;
+    const edges = poly.map(([x,z],i) => {
+      const [u,v] = poly[(i+1)%poly.length];
+      const dx=u-x, dz=v-z, length=Math.hypot(dx,dz);
+      return ([a,b]) => winding*((b-z)*dx-(a-x)*dz)/length;
+    });
+    const panels = [];
+    let max = 0;
+    for (const edge of edges) {
+      let panel = poly;
+      for (const other of edges) {
+        if (other === edge) continue;
+        const clipped = [];
+        for (let i=0;i<panel.length;i++) {
+          const a=panel[i], b=panel[(i+1)%panel.length];
+          const u=edge(a)-other(a), v=edge(b)-other(b);
+          if (u<=0) clipped.push(a);
+          if (u*v<0) clipped.push(a.map((x,j)=>lerp(x,b[j],u/(u-v))));
+        }
+        panel = clipped;
+      }
+      panels.push(panel.map(p => {
+        const d=Math.max(0,edge(p));
+        max=Math.max(max,d);
+        return [...p,d];
+      }));
+    }
+    panels.forEach((face,i) => draw(face,Math.min(0.31,2.7/max),poly[i],poly[(i+1)%poly.length]));
+  }
   // model: the city of geo/city.bin, when it was loaded. Its buildings stand in place of
   // the extruded outlines, and its landmarks in place of the ones it lists under omit.
-  function city(B, land, osm, tr, model) {
+  function city(B, land, osm, tr, model, flat = new Map()) {
     const modelled = new Set(model ? model.buildings : []);
     const { high, nearest } = land,
       { quad, box, push } = B;
@@ -235,14 +393,26 @@
       box(adj(p, 0, h - 0.05), s * 1.12, 0.51, s * 1.12, col);
     }
     for (const [index, [height, kind, poly, name]] of osm.buildings.entries()) {
-      if (poly.length < 3 || name === "Porta Tufilla" || modelled.has(index)) continue;
+      if (poly.length === 4 && poly.every(([x, z]) => AP.landmarks.inTheatre(x, z))) {
+        AP.landmarks.theatreWall(B, land, poly);
+        continue;
+      }
+      if (AP.sector.buildings.has(index) || poly.length < 3 || name === "Porta Tufilla" || AP.landmarks.romanSite(poly)) continue;
+      if (modelled.has(index)) {
+        if (flat.has(index)) {
+          const tiles = [0xffe6da, 0xe5b696, 0xeec9b1, 0xe5d2c8, 0xffd0ac, 0xe2ba9e];
+          hipRoof(B, poly, flat.get(index), tiles[index % tiles.length], land, "coppi", osm.roofs[index]);
+        }
+        continue;
+      }
       const x = poly.reduce((s, p) => s + p[0], 0) / poly.length,
         z = poly.reduce((s, p) => s + p[1], 0) / poly.length,
         y = high(x, z),
         p = { x, y, z, dx: 1, dz: 0 };
       const dist = nearest(x, z);
       if (name === "Torre campanaria") {
-        AP.landmarks.campanile(B, { ...p, y: land.streetLevel(x, z) });
+        // Recover two metres of the old five-metre setback at Intervineas.
+        AP.landmarks.campanile(B, { ...p, y: land.streetLevel(x,z+2), z:z+2 });
         continue;
       }
       if (kind === "tower" && dist.d > 17) {
@@ -272,18 +442,7 @@
         points.push([u, v]);
       }
       let shape = points.map((q) => new T.Vector2(q[0], q[1]));
-      let tri = T.ShapeUtils.triangulateShape(shape, []).flat();
-      if (tri.length) {
-        const roofColor = pick([0xffe6da, 0xe5b696, 0xeec9b1, 0xe5d2c8, 0xffd0ac, 0xe2ba9e]);
-        push(
-          "tile",
-          points.map(([u, v]) => [u, top, v]),
-          roofColor,
-          0.88,
-          points.flatMap((t) => t.map((u) => u / 4)),
-          tri,
-        );
-      }
+      hipRoof(B, points, top, pick([0xffe6da, 0xe5b696, 0xeec9b1, 0xe5d2c8, 0xffd0ac, 0xe2ba9e]), null, "coppi", osm.roofs[index]);
       for (let j = 0; j < points.length; j++) {
         const [u, v] = points[j],
           [a, b] = points[(j + 1) % points.length],
@@ -324,6 +483,7 @@
     }
     for (let [h, way] of osm.walls)
       for (let i = 1; i < way.length; i++) {
+        if (AP.landmarks.romanWall(way)) break;
         const [x, z] = way[i - 1],
           [u, v] = way[i];
         if (nearest((x + u) / 2, (z + v) / 2).d < 9 || nearest(x, z).d < 9 || nearest(u, v).d < 9) continue;
@@ -341,21 +501,12 @@
           h / 7,
         );
       }
+    AP.landmarks.streetLights(B, tr, land, osm);
     AP.landmarks.gate(B, tr);
+    AP.landmarks.romana(B, land, tr, osm);
     AP.landmarks.bridges(B, tr, land, model ? model.omit : []);
-    const sand = 0xe6d6b7;
-    // Monument in the Giardini
-    const stat = { x: 105, z: 31, y: high(105, 31), dx: 1, dz: 0 };
-    for (let [w, h, y] of [
-      [4, 0.6, -0.2],
-      [3, 0.7, 0.4],
-      [2.2, 3, 1],
-      [2.7, 0.32, 4],
-    ])
-      box(adj(stat, 0, y), w, h, w, sand, "stone");
-    box(adj(stat, 0, 4.3), 0.85, 2, 0.61, 0x304137);
-    box(adj(stat, 0, 6.3), 0.51, 0.64, 0.5, 0x344c3c);
+    AP.sector.build(B, land, osm, tr);
   }
 
-  AP.city = { landBuilder, neighbourhood, city, landscape: AP.trees.landscape };
+  AP.city = { landBuilder, neighbourhood, city, hipRoof, landscape: AP.trees.landscape };
 })(globalThis);

@@ -14,6 +14,12 @@ for (const f of ["index.html", "style.css", "../src/ui/game.js"]) {
   }
 }
 const geo = "public/geo/";
+for (const name of ["box", "stay-out"]) {
+  const clip = read(join(root, "assets", name + ".wav"));
+  assert.equal(clip.toString("ascii", 8, 12), "WAVE");
+  assert.equal(clip.readUInt32LE(24), 24000);
+  assert(clip.length > 48000);
+}
 const track = json(geo + "track.json");
 assert(track.points.length > 1000 && track.pit.length > 0);
 const city = json(geo + "osm.json");
@@ -38,7 +44,7 @@ for (const line of modelled.credits) {
 const page = read("public/index.html", "utf8");
 const info = read("src/ui/game.js", "utf8");
 assert(info.includes("ITASVE") && info.includes("https://creativecommons.org/licenses/by-sa/4.0/"));
-assert.match(page, /<footer[^>]*>\s*by <a href="https:\/\/fabiomariani.github.io\/"[^>]*>Fabio Mariani<\/a>\s*<\/footer>/);
+assert.match(page, /<footer[^>]*>\s*by <a href="https:\/\/fabiomariani.github.io\/"[^>]*>Fabio Mariani<\/a> &amp; <a href="https:\/\/github.com\/g95g95"[^>]*>Giulio Bonelli<\/a>\s*<\/footer>/);
 assert.equal(page.match(/Fabio Mariani/g)?.length, 1);
 assert.match(page, /<div class="brand">[^]*?<\/svg>\s*ASCOLI GP\s*<\/div>/);
 assert.doesNotMatch(page, /<img\b/i);

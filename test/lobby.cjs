@@ -13,6 +13,7 @@ global.innerHeight = 820;
 global.devicePixelRatio = 1;
 const file = (src) =>
   require(path.resolve(__dirname, "..", src.startsWith("src/") ? src : "public/" + src));
+global.Image = class {};
 global.THREE = file("vendor/three.min.js");
 const ctx = new Proxy(
   { createLinearGradient: () => ({ addColorStop() {} }) },
@@ -20,6 +21,8 @@ const ctx = new Proxy(
 );
 global.fetch = async (f) => ({ ok: true, json: async () => file(f) });
 const html = fs.readFileSync(path.resolve(__dirname, "../public/index.html"), "utf-8");
+const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), [], "duplicate ids: only the first one works");
 const els = {},
   events = {};
 let modalClosed = 0;
@@ -183,6 +186,11 @@ const inside = () => els.inside.innerHTML;
   assert.equal(els.loadLeave.hidden, false);
   assert(els.loadText.textContent.includes("12/12"));
   assert(!f && !log.includes("attach"));
+  // Starting tyres while the others load: closing the panel keeps the ones for this weather.
+  assert(els.modal.open && inside().includes('data-act="tyre"'));
+  assert(!inside().includes('data-act="menu"'), "the picker leaves the race without telling the room");
+  await act("tyre", { val: "1" });
+  assert(!els.modal.open && !f, "the choice must not start the race");
   calls.onRoom(racing("race", 1, { go: server + 5000 }));
   assert.equal(log.at(-1), "attach");
   const { run } = attached;
@@ -190,6 +198,7 @@ const inside = () => els.inside.innerHTML;
   assert.equal(run.rivals.length, 11);
   assert.equal(run.laps, 2);
   assert(run.wet && run.wear, "the room settings do not reach the session");
+  assert.equal(run.player.compound, 1);
   frames(10);
   assert.equal(els.count.textContent, "");
   assert.equal(run.t, 0);
@@ -232,6 +241,9 @@ const inside = () => els.inside.innerHTML;
   run.player.best = 75;
   frames(1);
   assert.deepEqual(last(), { t: "finish", time: 160, best: 75 });
+  assert(!els.modal.open && f, "the car stops at the flag");
+  frames(2);
+  assert.equal(sent.filter((m) => m.t === "finish").length, 1);
   // The connection was down when it was sent: it goes out again with the next room, and once is enough.
   sent.length = 0;
   calls.onRoom(field);
@@ -240,6 +252,12 @@ const inside = () => els.inside.innerHTML;
   field.players[0].finish = 160;
   calls.onRoom(field);
   assert.equal(sent.length, 0);
+  // The room may end while the car is still slowing down.
+  calls.onRoom({ ...field, phase: "results" });
+  assert(!els.modal.open && f, "the results cut the last metres");
+  calls.onRoom(field);
+  frames(40);
+  assert(!f);
   assert(els.modal.open && inside().includes("mpResults"));
   assert(els.mpTitle.innerHTML.includes("2° posto"), els.mpTitle.innerHTML);
   assert(els.mpResults.innerHTML.includes("in pista") && els.mpResults.innerHTML.includes("ritirato"));
@@ -263,7 +281,10 @@ const inside = () => els.inside.innerHTML;
   calls.onRoom(racing("loading", 2));
   await until(() => last()?.t === "loaded", "round 2 never loaded");
   calls.onRoom(racing("race", 2, { go: server + 100 }));
+  assert(els.modal.open);
   frames(5);
+  assert(!els.modal.open, "the picker outlives the start");
+  assert.equal(attached.run.player.compound, 2, "wet tyres by default in the rain");
   calls.onRoom(racing("results", 2));
   assert(!f && inside().includes("mpResults"), "the race goes on after the results");
   assert(!sent.some((s) => s.t === "finish"));
@@ -290,8 +311,10 @@ const inside = () => els.inside.innerHTML;
   assert.equal(log.at(-1), "leave");
   assert(!els.modal.open);
 
-  // Single player is unchanged: it still pauses.
+  // Single player is unchanged: tyres first, and it still pauses.
   await act("start");
+  await until(() => inside().includes('data-act="tyre"'), "no tyre choice");
+  await act("tyre", { val: "0" });
   await until(() => f, "single player did not start");
   assert.equal(els.board.hidden, true);
   frames(3);

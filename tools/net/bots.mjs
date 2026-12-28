@@ -7,8 +7,8 @@ import { parseArgs } from "node:util";
 import WebSocket from "ws";
 
 const require = createRequire(import.meta.url);
-for (const name of ["track", "field", "engine"]) require("../../src/simulation/" + name + ".js");
-require("../../src/net/protocol.js");
+for (const name of ["track", "field", "vehicle", "engine"]) require("../../src/simulation/" + name + ".js");
+for (const name of ["protocol", "remote"]) require("../../src/net/" + name + ".js");
 const AP = globalThis.AP, wire = AP.wire;
 const track = AP.trackFrom(require("../../public/geo/track.json"));
 
@@ -143,10 +143,11 @@ function bot(index) {
 
   function prepare(room) {
     const me = room.players.find((p) => p.id === b.id);
-    const session = new AP.Session(track, { mode: 0, assist: 0, weather: room.settings.weather, car: me.car });
-    const slot = AP.grid[room.grid.indexOf(b.id)];
-    Object.assign(session.player, { s: slot.s, lat: slot.lat });
-    Object.assign(b, { session, sim: 0, speed: 0, done: false, laps: room.settings.laps, lapsAt: 0 });
+    // A race with nobody else in it: the bots do not see each other.
+    const order = room.grid.map((id) => room.players.find((p) => p.id === id)?.car);
+    const { laps, weather } = room.settings;
+    const session = new AP.Session(track, { assist: 0, weather, laps }, order, null, { players: [me], you: b.id, seed: 0 });
+    Object.assign(b, { session, sim: 0, speed: 0, done: false });
   }
 
   function drive() {
@@ -165,11 +166,11 @@ function bot(index) {
       });
     }
     const interval = 1000 / wire.RATE;
-    transmit(wire.encodeState({ ...p, t: race, a: (p.v - b.speed) / (interval / 1000) }, b.ack));
+    transmit(wire.encodeState({ ...wire.stateOf(p), t: race, a: (p.v - b.speed) / (interval / 1000) }, b.ack));
     b.speed = p.v;
-    if (!b.done && p.s >= b.laps * track.L) {
+    if (!b.done && p.finish) {
       b.done = true;
-      b.json({ t: "finish", time: race / 1000 + session.penalty, best: Number.isFinite(p.best) ? p.best : null });
+      b.json({ t: "finish", time: session.time, best: Number.isFinite(p.best) ? p.best : null });
     }
     do b.due += interval;
     while (b.due <= now());

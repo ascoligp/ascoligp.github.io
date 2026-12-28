@@ -16,6 +16,7 @@ const types = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
+  ".wav": "audio/wav",
   ".png": "image/png",
   ".txt": "text/plain; charset=utf-8",
 };
@@ -58,7 +59,7 @@ const server = createServer(async (req, res) => {
     if (!["GET", "HEAD"].includes(req.method)) throw Error("Forbidden");
     if (name === "rooms" && rooms) {
       res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store", "Content-Length": 7 });
-      return res.end(req.method === "HEAD" ? undefined : '{"v":1}');
+      return res.end(req.method === "HEAD" ? undefined : JSON.stringify({ v: rooms.version }));
     }
     const source = dev && name.startsWith("src/");
     const root = source ? resolve("src") : base;

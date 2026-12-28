@@ -80,6 +80,24 @@
   }
 
   function materials(mk) {
+    // A separate top view keeps the canopy continuous from the aerial
+    // camera. The two upright planes still provide trunks at road height.
+    const crown = tex(256, 256, c => {
+      for (let i=0;i<110;i++) {
+        const a = rand()*2*Math.PI, r = Math.sqrt(rand())*96;
+        const x = 128+Math.cos(a)*r, y = 128+Math.sin(a)*r;
+        for (let j=0;j<68;j++) {
+          const dx = (rand()-0.5)*34, dy = (rand()-0.5)*32;
+          c.fillStyle = ["#162f25","#22432e","#385939","#53703b","#779048"][
+            clampIndex(2.8+rand()*1.7-r/55-dy/13)];
+          c.beginPath();
+          c.arc(x+dx,y+dy,2+rand()*6,0,Math.PI*2);
+          c.fill();
+        }
+      }
+    }, false);
+    mk("canopy", crown, { alphaTest: 0.48, alphaToCoverage: true });
+    function clampIndex(x) { return Math.min(4, Math.max(0, Math.floor(x))); }
     types.forEach((name, i) => {
       const map = tex(512, 512, (c) => paint(c, i), false);
       map.name = "tree-" + name;
@@ -110,22 +128,36 @@
         for (let z = Math.min(...zs); z < Math.max(...zs) + 12; z += 12)
           cell(x, z).buildings.push(poly);
     }
-    function tree(x, z, type, scale = 1, ground = null) {
+    function tree(x, z, type, scale = 1, ground = null, avenue = false, grove = false) {
+      // Keep trunks and crowns outside the memorial, portico and garages.
+      if ((x+488.1)**2+(z-14.9)**2<26 || (x+1010)**2+(z+5)**2<46) return;
+      if (x>-158 && x<8 && z>90+(x+143)*0.185 && z<104+(x+143)*0.185) return;
+      if (x > 212 && x < 264 && z < -26 && z > -56) return;
+      if (x > 205 && x < 252 && z > -188 && z < -135) return;
+      if (x > 66 && x < 148 && z > 0 && z < 44 &&
+          (Math.hypot(x-105,z-31)<7 || Math.hypot(x-145,z-10)<6)) return;
+      if (Math.hypot((x-221)/46, (z-111)/65) < 1.07) return;
+      if (x > 339 && x < 404 && Math.abs(z-122-(x-344)*0.593) < 8) return;
+      if (x > 303 && x < 470 && z > -265 && z < -160 && !grove) return;
+      if (x > 233 && x < 258 && z > -1 && z < 17 && Math.hypot(x-247,z-8)<6) return;
+      if (!avenue && x > -1204 && x < -1128 && z > -113 && z < -80) return;
       const { d, p } = land.nearest(x, z);
       const h = (8 + 5.2 * rand()) * scale, width = widths[type] * h;
-      if (p && p.s > 870 && p.s < 1170 && d < 19 && z > p.z) return;
+      if (p && p.s > 864 && p.s < 1170 && d < 20 + 12 * AP.smooth((930 - p.s) / 60) && z > p.z) return;
       if (z < -339 && z > -440 && (Math.abs(x + 189) < 13 || Math.abs(x + 134 + 0.2 * (z + 351)) < 9)) return;
-      if (x > 297 && x < 397 && Math.abs(z + 20) < 13) return;
-      if (p && d < p.w + width * 0.47 + 0.9) return;
+      if (x > 297 && x < 480 && Math.abs(z + 17 + (x-300)*0.065) < 13) return;
+      if (p && d < p.w + AP.runoff(p.s,Math.sign((z-p.z)*p.dx-(x-p.x)*p.dz)) + width * 0.54 + 0.9) return;
       if (cell(x, z).buildings.some(poly => inside(poly, x, z))) return;
       if (osm.water.some(poly => inside(poly, x, z))) return;
       if (p && p.s > 1125 && p.s < 1165 && d < 16) return;
       if (p && p.s > 130 && p.s < 260 && p.w === 3.85 && d < 16) return;
       for (let dx = -12; dx <= 12; dx += 12)
         for (let dz = -12; dz <= 12; dz += 12)
-          if (cell(x + dx, z + dz).trees.some(([u, v]) => (x-u)**2 + (z-v)**2 < 16)) return;
-      cell(x, z).trees.push([x, z]);
-      const y = ground === null ? land.high(x, z) - 0.25 : ground;
+          if (cell(x + dx, z + dz).trees.some(([u, v]) => (x-u)**2 + (z-v)**2 < (grove ? 7 : 16))) return;
+      const floor = land.high(x,z)-0.25;
+      const y = ground === null || (!avenue && p && d < 30) ? floor : Math.min(floor,ground);
+      if (grove && y < land.waterLevel - 0.36) return;
+      cell(x,z).trees.push([x,z,y+h,width*0.52]);
       const rotation = rand() * Math.PI;
       const shade = 0.84 + rand() * 0.24;
       // Two perpendicular, double-sided cutouts share the same root and pivot.
@@ -134,13 +166,68 @@
         B.quad("tree-" + types[type], [x-dx,y,z-dz], [x+dx,y,z+dz],
           [x+dx,y+h,z+dz], [x-dx,y+h,z-dz], 0xffffff, shade);
       }
+      if (type !== 3 && x > -1220 && x < 520 && z < 200 && z > -550) {
+        const tip = (i) => {
+          const a = i * Math.PI / 2 + rotation, r = width * 0.55;
+          return [x+Math.cos(a)*r,y+h*(i%2 ? 0.82 : 0.73),z+Math.sin(a)*r];
+        };
+        B.quad("canopy",tip(0),tip(1),tip(2),tip(3),grove ? 0xbbd7cd : 0xf6f7ce,shade);
+      }
     }
+    const street = tr.at(2339).y - 0.39;
+    for (const x of [-1169, -1177, -1185, -1192]) tree(x, -111.3 + (-1169 - x) * 0.18, 0, 1.18, street, true);
+    for (let i = 0; i < 5; i++) tree(-1206 - i * 8, -104 + i * 1.7, 0, 1.36, street - i * 1.44, true);
+    for(const z of [-8.7,-0.6]) tree(-1022.7,z,3,1.3);
+    for(const [x,z] of [[-494,9],[-482,9],[-494,19],[-482,19]]) tree(x,z,1,0.5);
+    // Woodland around the cavea, the gardens of the Episcopio, and
+    // the opposite side of the pit lane along the Castellano.
+    for(let i=0;i<380;i++) {
+      const a=rand()*Math.PI, r=55+rand()*39;
+      tree(-1038+Math.cos(a)*r,5+Math.sin(a)*r,rand()<0.84?0:3,0.85+rand()*0.72,null,false,true);
+    }
+    for (let j=0;j<390;j++) {
+      const x=-166+rand()*291;
+      tree(x,137+rand()*53+0.07*x,j%6===0?3:j%2,0.77+rand()*0.73,null,false,true);
+    }
+    for(let x=-338;x<-244;x+=8) {
+      tree(x,89+rand()*6,3,0.98);
+      tree(x,112+rand()*8,0,1.26);
+    }
+    for(let x=-942;x<-705;x+=8)
+      tree(x,52+rand()*18,Math.floor(rand()*2),0.94);
     for (const [x, z] of osm.trees) tree(x, z, 0);
+    // On the left of the descent the tree line climbs towards the upper
+    // terrace, with a clearing around the mill and the schoolyard.
+    for (let s=654;s<868;s+=5.3) {
+      const p=tr.at(s);
+      for (const r of [12,18,24,30]) {
+        const [x,,z]=at(p,-r-rand()*3);
+        tree(x,z,rand()<0.5?0:1,0.84+rand()*0.55,null,false,true);
+      }
+    }
+    for (let s=305;s<416;s+=4) {
+      const p=tr.at(s);
+      const [x,,z]=at(p,p.w+4.5+rand()*2);
+      tree(x,z,1,0.43+rand()*0.4,null,false,true);
+    }
+    for (let z = -73; z < -14; z += 8) {
+      tree(-1184, z, 3, 1.15);
+      tree(-1174 + rand() * 5, z, 0);
+    }
+    // Wooded slope below the Icona and the shaded side of the washhouse.
+    for (const [cx,cz,rx,rz] of [[-1159,-48,19,29],[-1110,-33,22,17],[-1183,-141,23,16]]) {
+      for (let j=0;j<90;j++) {
+        const a=rand()*2*Math.PI, d=Math.sqrt(rand());
+        tree(cx+rx*d*Math.sin(a),cz+rz*d*Math.cos(a),j%6===0?3:j%2,0.74+rand()*0.8,null,false,true);
+      }
+    }
+    for (const [x,z] of [[-856,-224],[-850,-198],[-879,-218],[-661,-320],[-666,-320],[-873,-193]])
+      tree(x,z,0,0.86);
     for (const [x, z, y] of extra) tree(x, z, Math.floor(rand() * 2), 0.8, y - 0.15);
     // Giardini Pubblici, the descent to the Tronto and the riverside promenade.
     for (const [start, end, side, spacing, species] of [
       [16, 215, 1, 13, 2], [310, 408, -1, 11, 3], [492, 1030, 1, 9, 0],
-      [550, 940, -1, 18, 1], [1169, 1270, 1, 15, 0], [2350, 2490, 1, 14, 3],
+      [550, 940, -1, 18, 1], [1169, 1270, 1, 15, 0], [2350, 2530, 1, 14, 3],
     ]) {
       for (let s = start; s < end; s += spacing) {
         const p = tr.at(s), [x, , z] = at(p, side * (p.w + 6.7 + 2.5 * rand()));
@@ -166,6 +253,95 @@
         }
       }
     }
+    // Low shrubs sit on the sloping bank itself, under the crowns. Two
+    // intersecting leaf clusters hide bare trunks at shallow camera angles.
+    function scrub(x,z) {
+      if ((z < -336 && z > -450 && (Math.abs(x + 190) < 11 || Math.abs(x+134+0.2*(z+351))<6)) ||
+        (x > 288 && x < 480 && Math.abs(z+17+(x-300)*0.065)<11) ||
+        (x > 337 && x < 408 && Math.abs(z-122-(x-344)*0.593)<6)) return;
+      const {p,d} = land.nearest(x,z);
+      const r = 1.7 + rand()*1.8;
+      if (p && d < p.w+r+0.9) return;
+      const y = land.high(x,z);
+      if (y < land.waterLevel+0.04 || cell(x,z).buildings.some(poly=>inside(poly,x,z))) return;
+      const tint = rand()<0.5 ? 0xa2bba3 : 0xd3c58f;
+      const a = rand()*Math.PI;
+      for (const angle of [a,a+Math.PI/2]) {
+        const dx = Math.cos(angle)*r, dz = Math.sin(angle)*r;
+        B.quad("canopy",[x-dx,y-r*0.49,z-dz],[x+dx,y-r*0.49,z+dz],
+          [x+dx-dz*0.7,y+r*0.95,z+dz+dx*0.7],[x-dx-dz*0.7,y+r*0.95,z-dz+dx*0.7],tint,0.87);
+      }
+    }
+    // Compact greenery on the ledge between the switchbacks and in
+    // the uphill gaps between the houses, with room for both carriageways.
+    for (let s=325; s<394; s+=2.4) {
+      const p = tr.at(s), [x,,z] = at(p,p.w+3.8);
+      scrub(x,z);
+    }
+    for (const [x,z] of [[249,-81],[244,-85],[236,-104],[238,-118],[240,-121],
+      [244,-125],[246,-130],[241,-135],[236,-133],[232,-124],[242,-129],[250,-141],
+      [264,-120],[270,-125],[275,-113],[273,-106],[269,-97],[272,-100]]) {
+      tree(x,z,1,0.72,null,false,true);
+      scrub(x,z);
+    }
+    for (let s=493; s<=553; s+=3.8) {
+      const p=tr.at(s), [x,,z]=at(p,p.w+4.5);
+      tree(x,z,1,0.76,null,false,true);
+      scrub(x,z);
+    }
+    // Layer both shores. Alternate low growth, dark broad-leaved canopy
+    // and taller crowns. Use the same clearance tests as roadside trees.
+    for (const poly of osm.water) {
+      for (let i=0;i<poly.length;i++) {
+        const [x,z]=poly[i], [u,v]=poly[(i+1)%poly.length];
+        const length=Math.hypot(u-x,v-z);
+        if (!length) continue;
+        for (let d=0;d<length;d+=3.8) {
+          const t = (d + rand()*3.8)/length;
+          const a = x + (u-x)*t, b = z+(v-z)*t;
+          if (a < -660 || a > 429 || b > 176 || b < -487) continue;
+          for (const side of [-1,1]) {
+            for (const row of [4,8,13,18,24,31]) {
+              const r = (row+4*rand()-2)*side;
+              const X = a+(v-z)*r/length, Z = b-(u-x)*r/length;
+              if (X>338 && X<461 && Z<-159 && Z>-270 && row>15) continue;
+              if (X>282 && Z>47 && Z<151 && X<345) continue;
+              if (X>-308 && X<-110 && Z<-443) continue;
+              if (inside(poly,X,Z)) continue;
+              if (row <= 13) scrub(X,Z);
+              const shrub = row===4 || rand()<0.17;
+              tree(X,Z,rand()<0.55 ? 1:0,shrub ? 0.33+rand()*0.32 : 0.97+rand()*0.65,null,false,true);
+            }
+          }
+        }
+      }
+    }
+    // Narrow city-side shelf above both channels. A close double row
+    // maintains cover where larger trees would overhang the asphalt.
+    for (let s=493;s<1130;s+=2.2) {
+      const p=tr.at(s);
+      for (const r of [5,8,11]) {
+        const [x,,z]=at(p,p.w+r+rand()*1.8);
+        scrub(x,z);
+      }
+    }
+    // Reuse the placement grid for the touring camera. Fade the required
+    // clearance at the edge of a crown to avoid a jump when orbiting.
+    for (const cell of cells.values()) cell.buildings = null;
+    return (x,z) => {
+      const ground = land.high(x,z);
+      let top = ground;
+      const i=Math.floor(x/12), j=Math.floor(z/12);
+      for (let a=i-1;a<=i+1;a++) for (let b=j-1;b<=j+1;b++) {
+        const c = cells.get(a*65536+b);
+        if (!c) continue;
+        for (const [u,v,h,r] of c.trees) {
+          const d=Math.hypot(u-x,v-z);
+          top=Math.max(top,AP.lerp(h,ground,AP.smooth((d-r+1)/4)));
+        }
+      }
+      return top;
+    };
   }
-  AP.trees = { materials, landscape, paint };
+  AP.trees = { materials, landscape, paint, inside };
 })();

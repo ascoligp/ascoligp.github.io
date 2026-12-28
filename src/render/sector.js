@@ -1,0 +1,752 @@
+// First sector. East X and south Z in metres, as in geo/osm.json.
+// OSM outline IDs are indices into the shipped, race-trimmed extract.
+(function () {
+  "use strict";
+  const { at, adj, tex } = AP.geometry;
+  const { clamp, lerp, smooth } = AP;
+  const { arch, bridge } = AP.landmarks;
+  // Trimmed survey outlines by Via Carducci, Via Ariosto and the lower road.
+  const descent = [718, 723, 732, 753, 755, 769, 770];
+  const buildings = new Set([...AP.centro.buildings, ...AP.arringo.buildings, ...descent, 215, 564, 636, 675, 702, 725, 791, 798, 854, 870, 1073, 1083]);
+  // The packed faces have no outline IDs. Test their centroids in the
+  // corresponding blocks, including the cornices outside the wall lines.
+  function replaced(x, z, osm) {
+    if (x < -90 && AP.centro.replaced(osm,x,z)) return true;
+    if (x < -400) return x > -446 && x < -403 && z > -352 && z < -324;
+    if (x < 119 || x > 447 || z < -231 || z > 145) return false;
+    if (osm && x > 221 && x < 270 && z > -155 && z < -47 && descent.some(id => {
+      const poly = osm.buildings[id][2];
+      if (AP.trees.inside(poly, x, z)) return true;
+      return poly.some(([a,b],i) => {
+        const [u,v] = poly[(i+1)%poly.length], dx=u-a, dz=v-b;
+        const t = clamp(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz || 1),0,1);
+        return (a+t*dx-x)**2 + (b+t*dz-z)**2 < 1.65**2;
+      });
+    })) return true;
+    return (x > 183 && x < 251 && z > 37 && z < 62) ||
+      (x > 120 && x < 156 && z > 108 && z < 139) ||
+      (x > 292 && x < 344 && z > 69 && z < 144) ||
+      (x > 275 && x < 291 && z > 4 && z < 21) ||
+      (x > 392 && z > -130 && z < -75) ||
+      (x > 266.6 && x < 283.1 && z > -50.2 && z < -31) ||
+      (x > 214 && x < 266.6 && z > -57.7 && z < -29.8) ||
+      (x > 179 && x < 213 && z < -20 && z > -37.5 && (x > 185 || z > -29.3)) ||
+      (x > 172 && x < 232 && z > -230 && z < -141 && z < 0.62 * (x - 224) - 141);
+  }
+
+  // Keep the original pins separate from facade anchors. Only the generic
+  // label is painted. Entries are [OSM node, category, X, Z, facade X, Z, heading, width].
+  const shops = [
+    ...AP.centro.shops,
+    ...AP.arringo.shops,
+    [682395288, "KEBAB", 15.3, 11.3, 15, 7.24, -1.61, 4.2],
+    [1869409253, "MODA", 27.2, 10.9, 27, 6.78, -1.61, 4.3],
+    [639620111, "GASTRONOMIA", 36.2, 10.5, 35, 6.47, -1.61, 5.2],
+    [672555230, "PIZZERIA", 120.6, -20.8, 120, -23.1, 1.57, 6.6],
+    [10239308118, "BANCA", 226.8, -30.7, 226, -30.24, 1.55, 5.4],
+    [11449813999, "PROFUMERIA", 233.6, -30.7, 233.6, -30.4, 1.55, 5.8],
+    [682395287, "BARBIERE", 244.2, -32.4, 244, -30.56, 1.55, 5.6],
+    [682391533, "BAR", 277.9, -35, 276.9, -34.86, 0.89, 4.3],
+    [682387262, "TRATTORIA", 283.1, 13.9, 282.9, 4.9, -1.63, 8],
+    [4552352371, "BAR", -226.4, -325.9, -228, -330, -1.59, 4.7],
+    [5045525297, "RISTORANTE", -254.8, -327.3, -252, -329.65, -1.59, 6.4],
+    [4454831591, "ANIMALI", 428.2, -205.2, 424, -198.4, 1.57, 11],
+  ];
+  const labels = [...new Set([...shops.map(s => s[1]), "TRIBUNALE", "TEATRO", "MOLINO", "MARKET", "CECCO D'ASCOLI"])];
+  function materials(mk) {
+    mk("shopSigns", tex(768, 96 * labels.length, c => {
+      c.scale(0.75,0.75);
+      labels.forEach((s, i) => {
+        const y = i * 128;
+        c.fillStyle = ["#5e2821", "#244541", "#1f3549", "#8c3424"][i % 4];
+        c.fillRect(0, y, 1024, 128);
+        c.strokeStyle = "#dec18c";
+        c.lineWidth = 3;
+        c.strokeRect(9, y + 8, 1006, 112);
+        c.fillStyle = "#ffefcd";
+        c.textAlign = "center";
+        c.font = "bold 84px Georgia, serif";
+        c.fillText(s.split("").join(" "), 512, y + 93, 944);
+      });
+    }, false));
+    mk("river", tex(512, 512, (c, w, h) => {
+      c.fillStyle = "#367776";
+      c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 6500; i++) {
+        const x = AP.geometry.rand() * w, y = AP.geometry.rand() * h;
+        c.fillStyle = i % 3 ? "#103f492b" : "#c5e0cc40";
+        c.fillRect(x, y, 2 + AP.geometry.rand() * 18, 0.5 + AP.geometry.rand() * 1.5);
+      }
+    }));
+  }
+  function grade(X, Z, H, water, osm, nearest) {
+    // Rasterize the distance to the banks in a narrow band. Scanline
+    // crossings also fill wide reaches where no edge is close to the bed.
+    const n = X.length, shore = new Float32Array(H.length).fill(40);
+    for (const poly of osm.water) {
+      for (let j = 0; j < Z.length; j++) {
+        const z = Z[j], crossings = [];
+        for (let k = 0; k < poly.length; k++) {
+          const [x, y] = poly[k], [u, v] = poly[(k + 1) % poly.length];
+          if ((y > z) !== (v > z)) crossings.push(x + (z - y) * (u - x) / (v - y));
+          if (z < Math.min(y, v) - 40 || z > Math.max(y, v) + 40) continue;
+          const dx = u - x, dz = v - y;
+          for (let i = 0; i < n && X[i] <= Math.max(x, u) + 40; i++) {
+            if (X[i] < Math.min(x, u) - 40) continue;
+            const t = clamp(((X[i] - x) * dx + (z - y) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+            const d = Math.hypot(X[i] - x - t * dx, z - y - t * dz);
+            shore[j * n + i] = Math.min(shore[j * n + i], d);
+          }
+        }
+        crossings.sort((a, b) => a - b);
+        for (let k = 1; k < crossings.length; k += 2)
+          for (let i = 0; i < n; i++)
+            if (X[i] >= crossings[k-1] && X[i] <= crossings[k]) shore[j * n + i] = 0;
+      }
+    }
+    for (let j = 0; j < Z.length; j++) for (let i = 0; i < n; i++) {
+      const index = j * n + i, r = shore[index], x = X[i], z = Z[j];
+      if (r < 40) {
+        const { p, d } = nearest(x, z);
+        let verge = 1;
+        if (p && p.s > 485 && p.s < 1480) {
+          const setback = lerp(9.5, 2.4, smooth((p.s-1100)/42));
+          verge = smooth((d - p.w - setback) / 6);
+        }
+        const bed = water - 2.4;
+        const rise = smooth((r - 3) / 28);
+        const bank = lerp(bed, Math.max(water + 2, H[index]), rise);
+        H[index] = lerp(H[index], bank, Math.max(smooth((2.3 - r) / 2.3), verge));
+      }
+      // Level the arena, transition to the scarp under the fort, and
+      // preserve the narrow terrace of the former mill above Via Tufilla.
+      const arena = Math.hypot((x - 221) / 43, (z - 112) / 59);
+      if (arena < 1.3) H[index] = lerp(H[index], 147.8, smooth((1.3 - arena) / 0.32));
+      if (x > 275 && x < 350 && z > 58 && z < 153)
+        H[index] = lerp(H[index], 139.3, smooth(Math.min(x - 275, 350 - x, z - 58, 153 - z) / 15));
+    }
+  }
+  function groundTexture(c, osm) {
+    const path = (line, width, color) => {
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.beginPath();
+      for (const [x, z] of line) c.lineTo(x, z);
+      c.stroke();
+    };
+    for (const poly of osm.water) {
+      path(poly, 32, "#31492e85");
+      path(poly, 9, "#536042");
+      path(poly, 3, "#817e65");
+    }
+    // Paved squares and enclosed gardens. Keep the warm tint of the
+    // limestone between the detailed street meshes and in the cloisters.
+    for (const [x,z,w,h,fill] of [
+      [-695,-370,72,88,"#b8aa96"],[-676,-332,19,19,"#867b5d"],
+      [-660,-433,69,55,"#cebea6"],[-784,-184,90,64,"#bfa992"],
+      [-781,-174,28,30,"#8d885d"],[-885,-232,47,47,"#ccbaa2"],
+      [-1186,-149,33,33,"#576542"],[-1178,-83,85,72,"#656639"]
+    ]) {
+      c.fillStyle=fill;
+      c.fillRect(x,z,w,h);
+    }
+    // The excavation is a terraced lawn, not a continuation of the
+    // pale satellite roof pixels. Keep the street network over this base.
+    c.fillStyle="#778050";
+    c.beginPath();
+    for (const [x,z] of [[-1110,-38],[-1068,-13],[-1020,-3],[-985,22],
+      [-1006,60],[-1069,64],[-1116,31]]) c.lineTo(x,z);
+    c.fill();
+    c.fillStyle="#b3a78a";
+    c.beginPath();
+    c.arc(-1038,5,21,0,Math.PI);
+    c.fill();
+    path([[-1114,-46],[-1099,-25],[-1079,-10],[-1067,11],[-1050,18]],3,"#cabc9c");
+    path([[-1086,-14],[-1096,18],[-1094,46],[-1052,58],[-1006,55]],2.6,"#c1ae92");
+    c.fillStyle="#b7ad9e";
+    c.fillRect(-681,33,83,56);
+    c.fillRect(-495,4,43,22);
+    c.fillStyle="#697453";
+    c.fillRect(-349,82,125,44);
+    c.fillRect(-102,117,166,35);
+    path([[-132,91],[-11,113],[36,123],[64,123],[107,111]],21,"#a3998e");
+    // Paved commercial frontage above the wooded Castellano escarpment.
+    c.fillStyle = "#aba69b";
+    c.fillRect(350,-264,104,101);
+    c.fillRect(390,-155,66,100);
+    for (let i=0;i<11;i++) path([[390+i*3,-147],[390+i*3,-142]],0.6,"#eee9d9");
+    c.fillStyle = "#a9a197";
+    c.fillRect(138,-57,75,20);
+    c.fillRect(182,-206,48,53);
+    c.fillRect(213,-55,52,35);
+    c.fillStyle = "#697657";
+    c.fillRect(42,-105,55,59);
+    c.fillRect(58,8,90,42);
+    c.fillRect(207,-1,50,31);
+    for (const [w, kind, line] of osm.roads) {
+      if (!line.some(([x,z]) => x > -1260 && x < 560 && z > -580 && z < 185)) continue;
+      if (w >= 4) path(line,w,"#8d8982");
+    }
+    for (const [w, kind, line] of osm.roads) {
+      if (!line.some(([x,z]) => x > -1260 && x < 600 && z > -580 && z < 180)) continue;
+      if (kind === "footway" || kind === "path") path(line, 2.2, "#c7b89a");
+    }
+    for (const [, , poly] of osm.buildings) {
+      if (poly[0][0] < -1260 || poly[0][0] > 570 || poly[0][1] > 180 || poly[0][1] < -590) continue;
+      path([...poly, poly[0]], 5, "#312e322c");
+      path([...poly, poly[0]], 2, "#25252b4a");
+    }
+  }
+  function rivers(B, osm, level) {
+    for (const poly of osm.water) {
+      const shape = poly.map(p => new THREE.Vector2(...p));
+      const triangles = THREE.ShapeUtils.triangulateShape(shape, []).flat();
+      B.push("river", poly.map(([x,z]) => [x,level,z]), 0xffffff, 1,
+        poly.flatMap(([x,z]) => [(x + z * 0.4) / 24, (z - x * 0.4) / 18]), triangles);
+    }
+  }
+
+  const limestone = 0xfff5e5, bronze = 0x374940, dark = 0x302f2e, tile = 0xf6d8cb;
+  const point = (x, y, z, angle = 0) => ({ x, y, z, dx: Math.cos(angle), dz: Math.sin(angle) });
+  const turn = (p, angle) => point(p.x, p.y, p.z, Math.atan2(p.dz, p.dx) + angle);
+  function build(B, land, osm, tr) {
+    const { box, quad, push } = B;
+    const block = (p, x, y, z, w, h, d, color = limestone, mat = "stone") =>
+      box(adj(p, x, y, z), w, h, d, color, mat);
+    const panel = (p, x, y, z, w, h, color) =>
+      quad("plain", at(p,x-w/2,y,z), at(p,x+w/2,y,z), at(p,x+w/2,y+h,z), at(p,x-w/2,y+h,z), color);
+    const triangle = (a,b,c, color, material = "stone", light = 1) =>
+      push(material, [a,b,c], color, light, [0,0,2,0,1,1], [0,1,2]);
+    function sign(p, label, w, h) {
+      const row = labels.indexOf(label);
+      const u = 1 - (row + 0.99) / labels.length, v = 1 - (row + 0.01) / labels.length;
+      block(p,0,-0.05,0,w+0.12,h+0.1,0.28,0x443832,"plain");
+      // Local right as seen from the positive forward axis is -r.
+      push("shopSigns", [at(p,w/2,0,0.16),at(p,-w/2,0,0.16),at(p,-w/2,h,0.16),at(p,w/2,h,0.16)],
+        0xffffff,1,[0,u,1,u,1,v,0,v],[0,1,2,0,2,3]);
+    }
+    function hip(p, w, depth, h, color = tile) {
+      const outline = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([r,f]) => {
+        const q = adj(p,r*(w/2+0.22),0,f*(depth/2+0.22));
+        return [q.x,q.z];
+      });
+      AP.city.hipRoof(B,outline,p.y+h,color);
+    }
+    function gable(p, w, depth, h, rise, color = limestone) {
+      for (const s of [-1,1]) {
+        const d = s * depth/2;
+        triangle(at(p,-w/2,h,d),at(p,w/2,h,d),at(p,0,h+rise,d),color);
+        const edge = s * (w/2 + 0.28), half = depth/2 + 0.27;
+        quad("coppi",at(p,edge,h,-half),at(p,edge,h,half),at(p,0,h+rise,half),at(p,0,h+rise,-half),
+          tile, s > 0 ? 1 : 0.71, depth/4,w/8);
+      }
+    }
+    function ring(p, y, r, h, top, col, mat = "stone", n = 16) {
+      const edge = (i, radius, height) => at(p,Math.cos(i*2*Math.PI/n)*radius,height,Math.sin(i*2*Math.PI/n)*radius);
+      for (let i=0;i<n;i++) {
+        const a = edge(i,top,y+h), b = edge(i+1,top,y+h);
+        quad(mat,edge(i,r,y),edge(i+1,r,y),b,a,col,0.8+0.2*Math.cos(i*2*Math.PI/n),r/n,h/5);
+        if (top) triangle(a,b,at(p,0,y+h),col,mat);
+      }
+    }
+    function windowArch(p, r, h, glass = 0x343737) {
+      panel(p,0,0,0,2*r,h,glass);
+      const edge = (i,w) => at(p,w*Math.cos(i*Math.PI/12),h+w*Math.sin(i*Math.PI/12));
+      for (let i=0;i<12;i++) {
+        triangle(edge(i,r),edge(i+1,r),at(p,0,h),glass,"plain");
+        quad("stone",edge(i,r),edge(i+1,r),edge(i+1,r+0.22),edge(i,r+0.22),limestone,0.78+0.1*(i%3));
+      }
+      for (const s of [-1,1]) block(p,s*(r+0.11),0,0,0.22,h,0.22);
+      block(p,0,-0.18,0,r*2+0.74,0.18,0.44);
+    }
+    function cross(p) {
+      block(p,0,0,0,0.12,1.8,0.12,bronze,"plain");
+      block(p,0,1.16,0,1.05,0.12,0.12,bronze,"plain");
+    }
+    function facade(p, width, rows, cols, floor, glass, balcony = false) {
+      const step = width/cols;
+      for (let i=0;i<cols;i++) for (let j=0;j<rows;j++) {
+        const x = step*(i-(cols-1)/2), y = j*floor, w = Math.min(1.95,step*0.52);
+        panel(p,x,y,0,w+0.32,2.24,0xd7c9b8);
+        panel(p,x,y+0.1,0.025,w,2, (i+3*j)%4 ? glass : 0x585954);
+        panel(p,x,y+0.1,0.05,0.075,2,0xb6b0a7);
+        block(p,x,y-0.1,0,w+0.55,0.14,0.38,0xe8dac7,"plain");
+        if (!balcony || i%3 === 0) continue;
+        block(p,x,y-0.2,0.53,step,0.2,1.19,limestone,"plain");
+        block(p,x,y+0.03,1.1,step,0.64,0.07,0x756f69,"plain");
+        block(p,x,y+0.88,1.1,step,0.065,0.08,dark,"plain");
+        for (const dx of [-0.46,0,0.46]) block(p,x+step*dx,y,1.1,0.05,0.9,0.06,dark,"plain");
+      }
+    }
+    rivers(B, osm, land.waterLevel);
+    // Santa Maria del Carmine: two orders, central arched light, green
+    // portal, niches and the double stair on the east front.
+    const carmine = point(195.6,147.2,-28.9,-0.065);
+    block(carmine,0,-6,0,13.4,24,31.4);
+    gable(carmine,13.4,31.4,18,2.9);
+    const front = adj(carmine,0,0,15.78);
+    block(front,0,-4,0,13.85,24.3,0.62);
+    triangle(at(front,-7.2,20.3,0.34),at(front,7.2,20.3,0.34),at(front,0,23.1,0.34),limestone);
+    for (const s of [-1,1]) {
+      const end = at(front,s*7.28,20.4,0.53);
+      quad("stone",end,at(front,0,23.2,0.53),at(front,0,22.72,0.53),at(front,s*6.66,20.18,0.53),0xfffdf4);
+      windowArch(adj(front,s*4.49,3.8,0.35),0.63,3.25,0x958976);
+      for (const x of [2.67,5.87,6.53]) {
+        block(front,s*x,0,0.48,0.6,19.92,0.39);
+        for (const y of [0.2,1,9.3,11.15,19.6])
+          block(front,s*x,y,0.49,0.86,0.34,0.7);
+      }
+      for (let i=0;i<9;i++) {
+        const height = 1.65-i*0.18;
+        block(front,s*(2.08+i*0.42),-1,2.04,0.43,1+height,2.76);
+        block(front,s*(2.08+i*0.42),height,3.32,0.18,0.85,0.19);
+        block(front,s*(2.08+i*0.42),height+0.8,3.32,0.45,0.15,0.35);
+      }
+    }
+    block(front,0,-1,2,3.76,2.65,2.9);
+    for (const [y,w,h] of [[9.75,14,0.37],[10.53,14.55,0.52],[19.95,14.52,0.47]])
+      block(front,0,y,0.5,w,h,0.94);
+    windowArch(adj(front,0,12.35,0.45),1.61,4.35);
+    block(front,0,12.3,0.54,0.1,6,0.14,bronze,"plain");
+    block(front,0,1.65,0.36,3.4,5.55,0.23,0x476953,"plain");
+    for (const s of [-1,1]) {
+      block(front,s*1.94,1.65,0.51,0.44,5.64,0.55);
+      for (const y of [2,4.55]) panel(front,s*0.82,y,0.5,1.3,2.18,0x39534a);
+    }
+    block(front,0,7.29,0.53,4.9,0.43,0.8);
+    triangle(at(front,-2.49,7.7,0.76),at(front,2.49,7.7,0.76),at(front,0,8.52,0.76),limestone);
+    cross(adj(front,0,23.1));
+    const flank = turn(adj(carmine,6.81),Math.PI/2);
+    for (let x=-12;x<=12;x+=4.8) windowArch(adj(flank,x,11.72),0.99,3.85);
+    for (const h of [2.2,11.3,17.74]) block(flank,0,h,0,31.6,0.22,0.36);
+    const bell = adj(carmine,3.72,0,-14.15);
+    block(bell,0,-4,0,4.64,28,4.64);
+    for (let i=0;i<4;i++) windowArch(adj(turn(bell,i*Math.PI/2),0,19.62,2.36),1,2.3);
+    block(bell,0,23.96,0,5.17,0.36,5.17);
+    gable(bell,5,5,24.32,0.95);
+
+    // Matteotti apartments, recessed balconies and grey hipped roof.
+    const flats = point(241.5,145.5,-39.55,Math.PI/2-0.018);
+    block(flats,0,-16,0,45,43,16,0xf5cdb6,"plain");
+    for (let j=1;j<=7;j++) block(flats,0,j*3.22+3.99,0,45.46,0.29,16.54,limestone);
+    for (let j=-7;j<=7;j++) block(flats,j*3,0,8.14,0.21,26.8,0.44);
+    facade(adj(flats,0,4.72,8.3),45,7,15,3.19,0x303743,true);
+    facade(turn(adj(flats,0,4.72,-8.25),Math.PI),45,7,15,3.19,0x303743,true);
+    for(const s of [-1,1]) {
+      block(flats,s*15,-14,-2,9,16,11,0xe3c7b1);
+      facade(turn(adj(flats,s*15,-5,-8.39),Math.PI),9,2,3,3.5,dark);
+    }
+    for (const s of [-1,1]) facade(turn(adj(flats,s*22.6,3.92),s*Math.PI/2),16,7,5,3.22,0x424148,true);
+    for (let i=-6;i<=6;i++) panel(flats,i*3.3,-2,8.26,2.88,5.8,0x353639);
+    for (const s of [-1,1]) {
+      const a = at(flats,s*22.8,27,-8.32), b = at(flats,s*22.8,27,8.32);
+      triangle(a,b,at(flats,s*15,30),0x6a6770,"plain");
+      quad("plain",at(flats,-22.8,27,s*8.32),at(flats,22.8,27,s*8.32),
+        at(flats,15,30),at(flats,-15,30),s===1?0x575560:0x736e73);
+    }
+    const bar = point(274.4,141,-38.1,-0.68);
+    block(bar,-3.3,-10,0,14,21,6.9);
+    hip(adj(bar,-3.3),14,6.9,11);
+    facade(turn(adj(bar,-3.3,1,-3.52),Math.PI),14,3,4,3.2,0x464049);
+    facade(turn(adj(bar,3.78,4.9),Math.PI/2),6.8,2,2,3.2,0x465059);
+    facade(adj(bar,-3.3,3.8,3.56),14,2,4,3.2,0x465059);
+    const trattoria = point(282.9,140,11.95,-1.63);
+    block(trattoria,0,-5,0,12.2,11,13.25,0xffebdc);
+    hip(trattoria,12.2,13.25,6);
+    block(trattoria,0,2.68,-3,19,0.3,10,0x387187,"plain");
+
+    // The survey clips these houses against both hairpins. Keep level
+    // storeys on masonry plinths, with a higher entrance on the uphill side.
+    function house(id, top, base, stucco, shutters, outline) {
+      const poly = outline || osm.buildings[id][2];
+      const side = THREE.ShapeUtils.isClockWise(poly.map(q => new THREE.Vector2(...q))) ? -1 : 1;
+      for (let i=0;i<poly.length;i++) {
+        const [x,z] = poly[i], [u,v] = poly[(i+1)%poly.length];
+        const w = Math.hypot(u-x,v-z);
+        const p = point((x+u)/2,top,(z+v)/2,Math.atan2(side*(x-u),side*(v-z)));
+        const shade = 0.81 + 0.16*p.dx - 0.08*p.dz;
+        function wall(low, high, color, mat) {
+          quad(mat,[x,low,z],[u,low,v],[u,high,v],[x,high,z],color,shade,w/5,(high-low)/5);
+        }
+        wall(112,base,0xb6ab9a,"rubble");
+        wall(base,top,stucco,"intonaco");
+        block(p,0,-0.26,0,w+0.12,0.25,0.46,0x765844,"plain");
+        block(p,0,-0.54,0,w,0.28,0.21);
+        block(p,0,base-top,0,w,0.23,0.26);
+        if (w<2.1) continue;
+        const bays = Math.max(1,Math.floor(w/2.95));
+        for (let y=-3.04;y>base-top;y-=3.26) {
+          for (let j=0;j<bays;j++) {
+            const r = w*((j+0.5)/bays-0.5);
+            panel(p,r,y-0.11,0.04,1.22,1.92,0xffe6ce);
+            panel(p,r,y,0.06,0.97,1.72,0x343338);
+            panel(p,r,y,0.08,0.055,1.72,0xb99d84);
+            const closed = (i+j+id+Math.round(y))%5===0;
+            for (const s of [-1,1])
+              panel(p,r+s*(closed?0.25:0.73),y,0.1,0.46,1.72,shutters);
+            block(p,r,y-0.18,0.12,1.37,0.16,0.32);
+            if (j===0 && w>7 && y-3.26>base-top) {
+              block(p,r,y-0.28,0.32,2.38,0.16,0.81);
+              for (let k=-4;k<=4;k++) block(p,r+k*0.26,y-0.12,0.69,0.04,0.94,0.05,dark,"plain");
+              block(p,r,y+0.82,0.69,2.19,0.06,0.07,dark,"plain");
+            }
+          }
+        }
+      }
+      if (id===769) AP.city.hipRoof(B,poly,top,0x93808a,null,"plain");
+      else AP.city.hipRoof(B,poly,top,id%2 ? 0xf0cac0 : 0xe9a89a,null,"coppi",!outline && osm.roofs[id]);
+    }
+    const corners = (id,indices) => indices.map(i => osm.buildings[id][2][i]);
+    house(770,147.2,136.4,0xffe5cb,0x434943,corners(770,[0,1,5,6]));
+    house(753,144.8,134.3,0xe8b6a1,0x494134,corners(753,[0,1,3,4]));
+    house(718,146,135,0xf6e3d6,0x465947);
+    house(723,142.3,132,0xefdacd,0x514139,corners(723,[0,1,2,6]));
+    house(732,139,131.4,0xf7dfc7,0x40473f,corners(732,[0,1,7,8]));
+    house(755,132,125,0xdac0ac,0x464947,corners(755,[0,2,3,4]));
+    // Recess the ochre house's front corners from the arc of the barriers.
+    house(769,141.2,128,0xf3b480,0x593733,[[249.7,-132.6],[256,-136],[264,-127.6],[255.2,-125.2]]);
+
+    // Tapered stone buttresses under the upper road. The lower branch
+    // turns back behind them, so shorten the feet towards the apex.
+    for (let s=328; s<=392; s+=5.8) {
+      const p=tr.at(s), q=adj(p,p.w+1.1,-0.12);
+      const depth=Math.min(3.1,(405-s)*0.092);
+      const a=at(q,0,0,-0.43), b=at(q,0,0,0.43);
+      const c=at(q,depth,-11,0.53), d=at(q,depth,-11,-0.53);
+      quad("rubble",a,b,c,d,0xc0ad98,0.88,0.33,3);
+      for (const side of [-1,1]) {
+        const e=at(q,0,-11,side*0.53);
+        quad("rubble",side<0?a:b,side<0?d:c,e,at(q,-0.25,0,side*0.43),
+          0xb9a797,side<0?0.72:0.91,2.7,0.9);
+      }
+    }
+    for (const [start,end] of [[333,347],[361,374],[384,405],[537,574]]) {
+      for (let s=start; s<end; s++) {
+        const edge = t => { const p=tr.at(t); return adj(p,-p.w-1.36); };
+        const a=edge(s), b=edge(s+1);
+        quad("rubble",at(a,0,-7),at(b,0,-7),at(b,0,1.48),at(a,0,1.48),0xbdae9d,0.95,0.3,2.3);
+        block(a,0,1.46,0.5,0.41,0.16,1.13,0xd1c4b8);
+      }
+    }
+
+    // Campo Squarcia: sand track, white rails, grass infield, six seating
+    // sections around the curved north stand. Keep the two long stands.
+    const arena = point(220.5,148.12,111.7);
+    function oval(angle, ratio, h) {
+      return at(arena, Math.cos(angle)*51*ratio,h,Math.sin(angle)*35*ratio);
+    }
+    for (let i=0;i<80;i++) {
+      const a=i*Math.PI/40,b=(i+1)*Math.PI/40;
+      triangle(oval(a,0.72,0),oval(b,0.72,0),at(arena),0x92a363,"plain");
+      for (const [r,t,h,col] of [[0.72,0.755,0,0xe6ded0],[0.755,1,0,0xd1ae82],[1,1.08,0,0x809253]])
+        quad("plain",oval(a,r,h),oval(b,r,h),oval(b,t,h),oval(a,t,h),col);
+      for (const r of [0.75,1]) {
+        quad("plain",oval(a,r,0.67),oval(b,r,0.67),oval(b,r,0.79),oval(a,r,0.79),0xeee7d7);
+        const [x,y,z] = oval(a,r,0);
+        box(point(x,y,z),0.09,0.8,0.09,0xebe6d9);
+      }
+    }
+    for (let i=0;i<36;i++) {
+      const edge = (j,k,y) => at(arena,-40-Math.cos((j-18)*0.064)*(18+k),y,Math.sin((j-18)*0.064)*(25+k));
+      for (let row=0; row<10; row++) {
+        const d=row*0.9,h=1+row*0.52;
+        const color = i%6===0 ? 0xdfc893 : [0x803839,0x545365,0xbdaa95][Math.floor(i/6)%3];
+        quad("plain",edge(i,d,h),edge(i+1,d,h),edge(i+1,d+0.9,h),edge(i,d+0.9,h),color);
+        quad("stone",edge(i,d,h),edge(i+1,d,h),edge(i+1,d,row?h-0.52:-4),edge(i,d,row?h-0.52:-4),limestone);
+      }
+      quad("stone",edge(i,9,5.68),edge(i+1,9,5.68),edge(i+1,9,-7),edge(i,9,-7),limestone,0.8,0.5,2);
+    }
+    // Fort curtains use the actual irregular outline and battered bases.
+    const keep = point(309,139.4,111.4);
+    const plan = osm.buildings[870][2];
+    for (let i=0;i<plan.length;i++) {
+      const [x,z]=plan[i], [u,v]=plan[(i+1)%plan.length], d=Math.hypot(u-x,v-z);
+      const wall = point((x+u)/2,keep.y,(z+v)/2,Math.atan2(x-u,v-z));
+      block(wall,0,-21,0,d+0.45,32,1.8,0xd8c6b3);
+      block(wall,0,10.43,0,d+0.65,0.71,2.13);
+      block(wall,0,2.05,0,d+0.5,0.24,2.02);
+      for(let slit=-d/2+1.5;slit<d/2;slit+=3.8)
+        for(const s of [-1,1]) panel(wall,slit,7.26,s*0.93,0.37,1.44,dark);
+    }
+    const rampart = plan.map(([x,z])=>new THREE.Vector2(x,z));
+    push("stone",plan.map(([x,z])=>[x,149.1,z]),0xb2a594,1,plan.flatMap(p=>p.map(x=>x/5)),
+      THREE.ShapeUtils.triangulateShape(rampart,[]).flat());
+    ring(keep,-10,10.3,25,10,limestone,"stone",12);
+    ring(keep,14.75,10.52,0.52,10.52,limestone,"stone",12);
+    ring(keep,15.28,10.7,3.8,1.3,0xe2c1ae,"coppi",12);
+    ring(keep,19.1,1.3,0.45,1.3,limestone,"stone",12);
+    for(let i=0;i<12;i++)
+      windowArch(adj(turn(keep,(i+0.5)*Math.PI/6),0,11.44,9.79),0.48,1.41);
+    const wing = point(321.4,139.4,113,-0.5);
+    block(wing,0,-9,0,29,25.8,11.7);
+    gable(turn(wing,Math.PI/2),11.7,29,16.8,2);
+    for (const side of [-1,1]) {
+      for (let row=0;row<3;row++) for(let i=-3;i<=3;i++)
+        panel(wing,i*3.65,4.52+row*4.8,side*5.91,0.74,1.39,dark);
+    }
+    // Ponte di Cecco, two unequal vaults between rocky approaches.
+    const cecco = point(343.9,137.6,122.1,-1.035);
+    bridge(B,cecco,9,52,4.5,-0.37,[[22.8,7.25,-8.7],[39,3.63,-5.7]]);
+    for (const [a,b] of [[-8,9],[52,67]]) block(cecco,(a+b)/2,-25,0,b-a,25,4.5,0xc8b9a1);
+
+    // Romanesque churches. The tall nave has its own ridge above the
+    // side aisles. The spire of Intervineas is built by landmarks.js.
+    function basilica(p, width, length, rose) {
+      const w=width/2, half=length/2;
+      block(p,0,-9,0,width,17.4,length);
+      block(p,0,8.4,0,width*0.58,4.78,length);
+      gable(p,width*0.58,length,13.18,2.45);
+      for(const s of [-1,1]) {
+        quad("coppi",at(p,s*w,8.4,-half),at(p,s*w,8.4,half),at(p,s*w*0.56,10.4,half),
+          at(p,s*w*0.56,10.4,-half),tile,s===1?1:0.79,length/4,1.5);
+        const flank=turn(adj(p,s*w),s*Math.PI/2);
+        for(let x=-half+3;x<half;x+=5.2) windowArch(adj(flank,x,5,0.06),0.38,1.3);
+      }
+      const face=adj(p,0,0,half+0.1);
+      windowArch(adj(face,0,0),1.42,3.68,0x584536);
+      block(face,0,8.12,0,width+0.3,0.3,0.49);
+      if (rose) {
+        const disk=(i,r,z)=>at(face,r*Math.cos(i*Math.PI/8),11+r*Math.sin(i*Math.PI/8),z);
+        for (let i=0;i<16;i++) {
+          triangle(disk(i,1.83,0.03),disk(i+1,1.83,0.03),at(face,0,11,0.03),dark,"plain");
+          quad("stone",disk(i,1.81,0.09),disk(i+1,1.81,0.09),disk(i+1,2.03,0.09),disk(i,2.03,0.09),limestone);
+          quad("stone",disk(i,1.85,0.1),disk(i+0.22,1.85,0.1),disk(i+0.7,0.27,0.1),disk(i,0.27,0.1),limestone);
+        }
+        const tower=adj(face,-w+2.35,0,-3);
+        block(tower,0,-5,0,4.8,18.42,5);
+        for (const x of [-1.97,1.97]) block(tower,x,13.42,0,0.86,3.44,5);
+        block(tower,0,16.86,0,5.26,0.22,5.48,0x694e40);
+      } else {
+        windowArch(adj(face,0,9.7),0.88,1.72);
+        const apse=adj(p,0,0,-half+2.8);
+        ring(apse,-13,6.8,24,6.8,limestone,"stone",8);
+        ring(apse,11,7.05,2.2,0,tile,"coppi",8);
+      }
+    }
+    basilica(point(139,154.6,123,Math.PI-0.095),19,26,true);
+    const intervineas=point(-424.6,tr.tufilla.deck-0.2,-337.3,Math.PI+0.22);
+    basilica(intervineas,18.1,33.5,false);
+    const door=turn(adj(intervineas,-9.17,0,4.2),-Math.PI/2);
+    windowArch(door,1.16,2.87,0x513224);
+    for (const side of [-1,1]) {
+      block(door,side*1.41,0,0.06,0.36,2.99,0.33);
+      block(door,side*1.41,2.86,0.1,0.56,0.22,0.46);
+      for(let j=0;j<3;j++) panel(door,side*0.56,0.19+j*0.84,0.05,0.89,0.69,0x39251d);
+    }
+    block(door,0,2.7,0.12,2.49,0.16,0.21);
+    // Santi Pietro e Paolo, Campo Parignano. Plain rectangular nave,
+    // circular west light, three lancets and a separate domed sacristy.
+    const parish = point(217,land.high(217,-531),-530,Math.PI);
+    block(parish,0,-6,0,16,19,40.5);
+    gable(parish,16,40.5,13,2.4);
+    windowArch(adj(parish,0,0,20.36),1.43,3.34,0x4c4033);
+    const eye = (i,r) => at(parish,Math.cos(i*Math.PI/12)*r,9+Math.sin(i*Math.PI/12)*r,20.39);
+    for (let i=0;i<24;i++) {
+      triangle(eye(i,1.52),eye(i+1,1.52),at(parish,0,9,20.39),dark,"plain");
+      quad("stone",eye(i,1.52),eye(i+1,1.52),eye(i+1,1.79),eye(i,1.79),limestone);
+    }
+    for (const f of [-5,3,11]) windowArch(turn(adj(parish,8.1,6.6,f),Math.PI/2),0.44,2.33);
+    const chapel = adj(parish,10.8,0,-18);
+    ring(chapel,-7,6.12,17,6.12,limestone);
+    ring(chapel,10,6.29,2.8,5.25,tile,"coppi");
+    ring(chapel,12.8,5.25,2.2,2.93,tile,"coppi");
+    ring(chapel,15,2.93,0.63,0.44,tile,"coppi");
+    cross(adj(chapel,0,15.6));
+    ring(adj(parish,2,0,-23),-6,5.1,16,5.1,limestone);
+    ring(adj(parish,2,0,-23),10,5.3,2,0,tile,"coppi");
+
+    // Industrial courtyard on the inside of the descent. Ochre mill,
+    // ashlar base, stair tower, silos and the long window bays.
+    const mill = point(202.5,122.9,-187,-0.82);
+    function factory(p,w,d,h,rows,tint) {
+      block(p,0,-12,0,w,h+12,d,tint,"plain");
+      block(p,0,-7,0,w+0.3,11,d+0.26,0xb9a890);
+      block(p,0,h,0,w+0.58,0.37,d+0.58,0x777474,"plain");
+      for (let i=0;i<4;i++) {
+        const width=i%2 ? d:w;
+        const front=adj(turn(p,i*Math.PI/2),0,4.74,(i%2?w:d)/2+0.08);
+        facade(front,width,rows,Math.max(1,Math.floor(width/3.76)),(h-5.8)/rows,0x373837);
+        for(let j=0;j<=rows;j++) block(front,0,j*(h-5.8)/rows-0.52,0,width+0.3,0.21,0.39);
+      }
+    }
+    factory(mill,31,34,19,4,0xe5a272);
+    factory(adj(mill,-7,0,-21),52,10,23,5,0xe9aa7c);
+    factory(adj(mill,-15,0,-21),7,11,30,6,0xe7a475);
+    factory(adj(mill,24,0,-12),14,23,13,2,0xedc4a4);
+    block(mill,0,19.1,0,21,0.56,25,0xbdb9b2,"plain");
+    for(let i=-3;i<=3;i++) block(mill,i*2.7,19.62,0,1.13,0.46,18,0x96a2a4,"plain");
+    sign(adj(mill,0,2.9,17.45),"MOLINO",8,0.96);
+    // Lower service court and stone gallery on the Via Ariosto bend.
+    const yard = point(232.3,122.4,-159.3,-0.461);
+    block(yard,0,-4,0,23,12,11,0xc7b19f);
+    block(yard,0,8,0,23.41,0.42,11.44,0x9e9a93,"plain");
+    // Accessible service terrace and pitched stair enclosure.
+    block(yard,0,8.42,5.47,23.4,0.64,0.27);
+    const office=adj(yard,6.6,8.42,-1);
+    block(office,0,0,0,8.5,3.8,6,0xe8c5a5);
+    hip(office,8.5,6,3.8);
+    facade(adj(office,0,0.86,3.06),8.5,1,3,3.2,dark);
+    for (let i=-3;i<=3;i++) {
+      windowArch(adj(yard,i*3.1,3.47,5.59),0.7,2.24,0x574e46);
+      block(yard,i*3.1-1.42,0,5.57,0.36,8.24,0.33);
+    }
+
+    for(let i=-3;i<=3;i++)
+      block(yard,i*3.1,-0.1,5.59,1.58,2.52,0.1,0x645f59,"plain");
+
+    // The railway side of the Castellano: low sheds, loading bays, glazed
+    // storefronts, photovoltaic rows and the service roads behind them.
+    const market=point(413,land.high(413,-110),-109,Math.PI/2);
+    block(market,0,-12,0,38,19,37,0xeee9da,"plain");
+    block(market,0,7,0,39,0.38,38,0xcac9c1,"plain");
+    for (let j=-2;j<=2;j++) for(let i=-5;i<=5;i++)
+      block(market,i*2.85,7.41,j*5,2.74,0.15,3.8,0x46525b,"plain");
+    sign(adj(market,0,4.4,18.75),"MARKET",12,1.63);
+    for(let i=-4;i<=4;i++) panel(market,i*3.94,0.22,18.56,3.7,3.4,0x3c5057);
+    function shed(x,z,width,depth,roof) {
+      const o=point(x,land.high(x,z),z,Math.PI/2);
+      block(o,0,-9,0,width,16,depth,0xe2d6c6,"plain");
+      block(o,0,7,0,width+0.9,0.57,depth+0.7,roof,"plain");
+      for(let i=0;i<width/5-1;i++)
+        for(const s of [-1,1]) panel(o,4-width/2+i*5,-1,s*(depth/2+0.04),3.7,6,0x545e5d);
+      for(let i=-width/2+4;i<width/2;i+=8)
+        block(o,i,7.6,0,1.66,0.34,depth*0.73,0xc0caca,"plain");
+    }
+    shed(417,-215,56,32,0xc4c2b9);
+    shed(369,-223,24,28,0x924943);
+    shed(393,-249,58,14,0xb7b6af);
+    shed(380,-178,37,14,0xd4cdc1);
+    // River-facing residential fronts and rooftop clerestories of the
+    // school across Ponte Nuovo.
+    for(const id of [405,423,452,458,494,513,533,554,579,617,627,649,670]) {
+      const [h,,poly]=osm.buildings[id];
+      let edge=null, widest=0;
+      const south=Math.max(...poly.map(v=>v[1]));
+      for(let i=0;i<poly.length;i++) {
+        const [x,z]=poly[i], [u,v]=poly[(i+1)%poly.length];
+        if(Math.abs(x-u)>widest && (z+v)/2>south-3) {
+          widest=Math.abs(x-u);
+          edge=point((x+u)/2,land.streetLevel((x+u)/2,south), (z+v)/2+0.42,Math.PI/2+Math.atan((v-z)/(u-x)));
+        }
+      }
+      if (!edge || widest<8) continue;
+      facade(adj(edge,0,2.7),widest,Math.floor((h-2)/3.35),Math.floor(widest/3.5),3.32,0x454947,id!==494);
+      if (id===494) {
+        for (let i=-2;i<=2;i++)
+          block(edge,i*7.75,h+0.4,-20,5.3,1.52,32,0x747f85,"plain");
+      }
+    }
+
+    // Stepped pedestals, bronze cloaks and heads. Cecco faces the avenue.
+    function monument(x,z,scale,cecco=false) {
+      const p=point(x,land.high(x,z)-0.07,z,-Math.PI/2);
+      for(const [w,y,h] of [[4,-0.65,0.95],[3.3,0.3,0.36],[2.5,0.66,0.35],[2,1.01,3.6],[2.54,4.61,0.31],[2.84,4.92,0.22]])
+        block(p,0,y*scale,0,w*scale,h*scale,w*scale);
+      if (cecco) sign(adj(p,0,3.47,1.02),"CECCO D'ASCOLI",1.82,0.36);
+      const statue=adj(p,0,5.14*scale);
+      for (const [y,r,h,t] of [[0,0.9,0.24,0.9],[0.24,0.67,2.55,0.51],[2.79,0.51,0.53,0.62],
+        [3.32,0.62,0.25,0.27],[3.57,0.31,0.53,0.37],[4.1,0.37,0.23,0.16]])
+        ring(statue,y*scale,r*scale,h*scale,t*scale,bronze,"plain",10);
+      block(statue,0,2.7*scale,0.53*scale,1.22*scale,0.32*scale,0.47*scale,bronze,"plain");
+    }
+    monument(246.9,7.8,1,true);
+    monument(105.3,30.8,0.92);
+    monument(145.6,9.8,0.45);
+    // Paved paths and benches in the public gardens. Sample each end
+    // separately so short ribbons remain seated on the sloping lawn.
+    function path(nodes, width) {
+      for(let i=1;i<nodes.length;i++) {
+        const [x,z]=nodes[i-1], [u,v]=nodes[i], d=Math.hypot(u-x,v-z);
+        const n=Math.ceil(d/2);
+        const edge=(t,w)=>{
+          const a=lerp(x,u,t)+(z-v)*w/d,b=lerp(z,v,t)+(u-x)*w/d;
+          return [a,land.high(a,b)+0.13,b];
+        };
+        for(let j=0;j<n;j++)
+          quad("lastricato",edge(j/n,-width/2),edge(j/n,width/2),edge((j+1)/n,width/2),edge((j+1)/n,-width/2),
+            0xf6e5c4,1,width/5,d/n/5);
+      }
+    }
+    path([[46,16],[82,32],[105,31],[135,25],[156,5]],3.8);
+    path([[65,7],[82,32],[122,53],[144,37],[105,31],[96,5]],2.8);
+    for (let i=0;i<5;i++) {
+      const x=75+i*15,z=17+4*Math.sin(i);
+      const bench=point(x,land.high(x,z),z,Math.PI/2);
+      for(const y of [0.43,0.79]) block(bench,0,y,y===0.43?0:-0.23,2,0.15,y===0.43?0.56:0.1,0x73432a,"plain");
+      for(const s of [-1,1]) block(bench,s*0.81,-0.2,0,0.1,0.65,0.38,dark,"plain");
+    }
+    AP.centro.build(B,land,osm,tr,{point,turn,block,panel,triangle,hip,gable,ring,windowArch,cross,facade,sign});
+    for (const [id,label,,,x,z,angle,w] of shops) {
+      const base = id===4454831591 ? land.high(417,-215) : land.streetLevel(x,z);
+      const p=point(x,base,z,angle);
+      sign(adj(p,0,3.52),label,w,Math.min(1.16,w*0.17));
+      if (["BAR","PIZZERIA","TRATTORIA","GASTRONOMIA"].includes(label) && id!==6621456063 && (x>-310 || id===637949783)) {
+        const color=label==="TRATTORIA"?0x367988:0x9b4435;
+        for(let i=0;i<9;i++) {
+          const a=w*(i/9-0.5),b=a+w/9;
+          quad("plain",at(p,a,3.45),at(p,b,3.45),at(p,b,2.96,1.72),at(p,a,2.96,1.72),i%2?0xf9dfb9:color);
+        }
+        block(p,0,2.74,1.72,w,0.24,0.08,color,"plain");
+      }
+    }
+  }
+  // Bake the sun view once before adding moving cars. Only a depth lookup
+  // runs while driving. Alpha-tested crowns keep their irregular silhouettes.
+  function sunlight(renderer, scene, sky) {
+    if (!renderer.capabilities?.isWebGL2) return;
+    const T = THREE, res = 2048;
+    const camera = new T.OrthographicCamera(-800,800,1020,-1020,1,1700);
+    camera.position.set(130,974,-405);
+    camera.lookAt(-320,134,-165);
+    const target = new T.WebGLRenderTarget(res,res,{
+      depthTexture: new T.DepthTexture(res,res,T.UnsignedIntType),
+      minFilter: T.NearestFilter, magFilter: T.NearestFilter
+    });
+    const depth = new Map(), originals = new Map();
+    sky.visible = false;
+    scene.traverse(mesh => {
+      if (!mesh.isMesh || mesh === sky) return;
+      const m = mesh.material, cutout = m.alphaTest ? m.map : null;
+      originals.set(mesh, m);
+      if (!depth.has(cutout)) depth.set(cutout, new T.MeshDepthMaterial({
+        side: T.DoubleSide, map: cutout, alphaTest: cutout ? m.alphaTest : 0
+      }));
+      mesh.material = depth.get(cutout);
+    });
+    renderer.setRenderTarget(target);
+    renderer.render(scene,camera);
+    renderer.setRenderTarget(null);
+    sky.visible = true;
+    for (const [mesh, material] of originals) mesh.material = material;
+    for (const m of depth.values()) m.dispose();
+    const matrix = new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    const strength = { value: 0.46 };
+    for (const m of new Set(originals.values())) {
+      if (m.alphaTest || m.isShaderMaterial) continue;
+      m.onBeforeCompile = shader => {
+        Object.assign(shader.uniforms, {
+          fromSun: { value: matrix }, sectorDepth: { value: target.depthTexture }, shadeAmount: strength
+        });
+        shader.vertexShader = "uniform mat4 fromSun; varying vec3 sunCoord;\n" +
+          shader.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+            sunCoord = (fromSun * modelMatrix * vec4(transformed, 1.)).xyz * .5 + .5;`);
+        shader.fragmentShader = "uniform sampler2D sectorDepth; uniform float shadeAmount; varying vec3 sunCoord;\n" +
+          shader.fragmentShader.replace("#include <opaque_fragment>", `
+            vec2 uvSun = sunCoord.xy;
+            float margin = max(abs(uvSun.x-.5),abs(uvSun.y-.5));
+            if (margin < .5) {
+              vec2 d = vec2(.00023,.00023);
+              float z = sunCoord.z - .0015;
+              float shade = step(texture2D(sectorDepth,uvSun+d).x,z)
+                          + step(texture2D(sectorDepth,uvSun-d).x,z)
+                          + step(texture2D(sectorDepth,uvSun+vec2(d.x,-d.y)).x,z)
+                          + step(texture2D(sectorDepth,uvSun+vec2(-d.x,d.y)).x,z);
+              outgoingLight *= 1. - shadeAmount * shade * .25 * (1.-smoothstep(.42,.50,margin)) * vec3(1.,.94,.76);
+            }
+            #include <opaque_fragment>`);
+      };
+    }
+    return strength;
+  }
+  AP.sector = { buildings, shops, replaced, grade, materials, groundTexture, build, rivers, sunlight };
+})();

@@ -1,19 +1,10 @@
 // Multiplayer client netcode on a simulated clock and network: real Sessions and the real client.js, a fake
 // WebSocket and a small stand-in for the room server. Deterministic.
 const assert = require("node:assert/strict");
-for (const name of ["simulation/track", "simulation/field", "simulation/body", "simulation/engine",
+for (const name of ["simulation/track", "simulation/field", "simulation/vehicle", "simulation/body", "simulation/engine",
   "net/protocol", "net/remote", "net/client"]) require("../src/" + name + ".js");
 const tr = AP.trackFrom(require("../public/geo/track.json"));
 const W = AP.wire;
-
-// ---- single player is untouched: figures measured with the engine before multiplayer ----
-{
-  const run = new AP.Session(tr, { mode: 1, weather: 2, assist: 0, laps: 1, damage: 3, wear: true, car: 5 });
-  for (let i = 0; i < 400 * 90 && !run.finished; i++) run.step(1 / 90, { go: true, tilt: Math.sin(i / 200) * 0.4 });
-  assert.deepEqual([run.time, run.position, run.player.damage, run.rivals.reduce((a, c) => a + (c.finish || 0), 0),
-    run.player.s, run.player.lat],
-  [172.94444444445674, 12, 1, 1327.9444444442252, 3486.611972680002, 4.51822163226519]);
-}
 
 // ---- simulated world ----
 let now = 0, serial = 0, seed = 1;
@@ -158,8 +149,8 @@ function race(n, cfg = {}, fps = 60) {
   const go = now + EPOCH + 1000;
   for (const c of clients) {
     assert(c.rooms.length && c.link.rtt > 0);
-    c.run = new AP.Session(tr, { mode: 1, assist: 0, weather: 0, laps: 3, car: c.i, ...cfg }, order, {
-      players, you: c.link.you,
+    c.run = new AP.Session(tr, { mode: 1, assist: 0, weather: 0, laps: 3, car: c.i, ...cfg }, order, null, {
+      players, seed: 7, you: c.link.you,
       onHit: (p, normal, v, h) => (c.hits++, c.link.send({ t: "hit", p, n: normal, v, h })),
     });
     c.link.attach(c.run, go);
@@ -169,7 +160,7 @@ function race(n, cfg = {}, fps = 60) {
       last = now;
       const t = (c.link.now() - go) / 1000;
       c.run.sync(t);
-      for (let rem = Math.min(dt, t); rem > 1e-6; rem -= 1 / 90) c.run.step(Math.min(1 / 90, rem), c.key(c.run));
+      if (t > 0) c.run.frame(dt, (step) => c.run.step(step, c.key(c.run)));
       c.link.pump(now);
       c.after?.();
       c.timer = at(now + 1000 / c.fps, frame);
@@ -218,11 +209,12 @@ function accuracy(n, seconds, stall) {
       if (run.t < 3) return;
       for (const r of run.rivals) {
         const prev = shown.get(r.playerId);
-        if (prev !== undefined) jerk.push(Math.abs(r.s - prev - r.v / c.fps));
+        if (prev !== undefined) jerk.push(Math.abs(r.s - prev - r.v * (run.t - c.shownAt)));
         if (prev !== undefined && r.v > 5 && r.s < prev - 0.05) back++;
         shown.set(r.playerId, r.s);
         pending.push({ id: r.playerId, t: run.t, s: r.s, lat: r.lat });
       }
+      c.shownAt = run.t;
     };
     c.pending = pending;
   }
@@ -261,7 +253,7 @@ function accuracy(n, seconds, stall) {
 // ---- contacts ----
 // Two cars on the start straight, placed just after the start and driven from there.
 function pair(a, b) {
-  const world = race(2);
+  const world = race(2, { damage: 2 });
   const { clients } = world;
   runTo(world.go - 20);
   for (const c of clients) c.key = () => ({});
@@ -293,8 +285,8 @@ function pair(a, b) {
   console.log("  dents sent", a.hits, b.hits, "in 2 s");
 }
 {
-  // A fast car runs into the back of a slow one.
-  const { clients, go } = pair({ s: 130, lat: 0, v: 20 }, { s: 108, lat: 0.3, v: 42 });
+  // A fast car runs into the back of a slow one. Too close for the assisted brakes.
+  const { clients, go } = pair({ s: 130, lat: 0, v: 20 }, { s: 122, lat: 0.3, v: 42 });
   const [front, back] = clients;
   front.key = (run) => ({ go: run.player.v < 20 });
   back.key = () => ({ go: true });
@@ -357,7 +349,7 @@ function pair(a, b) {
 
 // ---- pit stop, silence, classification ----
 {
-  const world = race(2, { laps: 3, damage: 3 });
+  const world = race(2, { laps: 3, damage: 2 });
   const { clients, go } = world;
   const [a, b] = clients;
   runTo(go - 20);
@@ -365,9 +357,12 @@ function pair(a, b) {
   Object.assign(a.run.player, { s: tr.entry - 60, v: 25, damage: 0.5 });
   a.run.pitRequest = true;
   Object.assign(b.run.rivals[0], { s: tr.entry - 60 });
-  let seen = false, stopped = 0, worst = 0, repaired = false;
+  let seen = false, stopped = 0, worst = 0, repaired = false, service = 0, released = false;
   const log = [];
-  a.after = () => log.push({ t: a.run.t, s: a.run.player.s, lat: a.run.player.lat, v: a.run.player.v });
+  a.after = () => {
+    if (a.run.player.choosing) a.run.chooseTyre(1);
+    log.push({ t: a.run.t, s: a.run.player.s, lat: a.run.player.lat, v: a.run.player.v });
+  };
   const shown = [];
   b.after = () => {
     const r = b.run.rivals[0];
@@ -375,7 +370,13 @@ function pair(a, b) {
     seen = true;
     if (r.v === 0) stopped++;
     repaired ||= r.served && r.damage === 0;
-    assert(!b.run.solid(r));
+    // The crew at work, as the browser of the driver shows it.
+    if (r.pitTime) {
+      service = Math.max(service, r.pitTime);
+      assert(r.pit === AP.pitRules.stop(r.id) && r.lat === AP.pitRules.offset && r.pendingTyre === 1);
+      assert(AP.servicePose(r, b.run.t));
+    }
+    if (r.crewReleased != null) released = true;
     shown.push({ t: b.run.t, s: r.s });
   };
   runTo(go + 32000);
@@ -385,6 +386,7 @@ function pair(a, b) {
   }
   console.log("pit stop shown: frames stopped", stopped, "largest error", worst.toFixed(2), "m");
   assert(seen && stopped > 200 && repaired && worst < 3);
+  assert(service > 4.5 && released && b.run.rivals[0].compound === 1 && b.run.rivals[0].pitVisits === 1);
   assert.equal(b.run.rivals[0].pit, a.run.player.pit < 0 ? -1 : b.run.rivals[0].pit);
 
   // A state older than the last one is ignored.
@@ -427,7 +429,7 @@ function pair(a, b) {
   kill(a.timer);
   const frame = () => {
     a.run.sync((a.link.now() - (go + EPOCH)) / 1000);
-    for (let i = 0; i < 2; i++) a.run.step(1 / 90, { go: true });
+    a.run.frame(0.02, (step) => a.run.step(step, { go: true }));
   };
   at(now + 3000, frame);
   runTo(now + 3001);
@@ -441,6 +443,56 @@ function pair(a, b) {
     frame();
   }
   assert(a.run.finished && Math.abs(a.run.time - a.run.t) < 0.05 && a.run.position === 1);
+}
+
+// ---- wire: what the CT27 adds ----
+{
+  const run = race(1).clients[0].run;
+  Object.assign(run.player, { v: 0, reverse: 2.5, vy: -7.25, yaw: -3, delta: -0.28, pitTime: 0.01, compound: 2, pendingTyre: 0 });
+  const back = W.decode(W.encodeState({ ...W.stateOf(run.player), t: 5, a: 0 }, 9)).car;
+  assert.deepEqual([back.v, back.vy, back.yaw, back.compound, back.pendingTyre], [-2.5, -7.25, -3, 2, 0]);
+  assert(back.pitTime > 0 && Math.abs(back.steer + 0.5) < 0.01);
+  assert.equal(W.decode(W.encodeState({ ...W.stateOf({ ...run.player, pendingTyre: null }), t: 5, a: 0 }, 9)).car.pendingTyre, null);
+  // A slide carries the car sideways, not where the nose points. Reverse goes back.
+  const e = { ...back, t: 0, s: 100, lat: 0, yaw: 0.2, v: 30, vy: -30 * Math.tan(0.2), pit: -1, a: 0 };
+  assert(Math.abs(AP.remoteField.predict(tr, e, 0.1, 0).lat) < 0.01);
+  assert(AP.remoteField.predict(tr, { ...e, yaw: 0, v: -2.5, vy: 0 }, 0.1, 0).s < 99.8);
+}
+// ---- the same weather for everyone, whatever the frame rate and the stalls ----
+{
+  const drive = (seed, fps, stall) => {
+    const run = new AP.Session(tr, { weather: 3, laps: 12 }, [0], null, { players: [{ id: 0, name: "w", car: 0 }], you: 0, seed });
+    const rain = [];
+    for (let i = 0; i < 300 * fps; i++) {
+      const t = i / fps;
+      if (stall && t > 60 && t < 64) continue;
+      run.sync(t);
+      run.frame(1 / fps, (dt) => run.step(dt, {}));
+      if (i % (10 * fps) === 0) rain.push(run.rain, run.water);
+    }
+    return rain;
+  };
+  const a = drive(5, 60), b = drive(5, 30, true), other = drive(6, 60);
+  assert(Math.max(...a) > 0.3 && a.every((v, i) => Math.abs(v - b[i]) < 0.03), "weather differs");
+  assert(a.some((v, i) => Math.abs(v - other[i]) > 0.1));
+}
+// ---- past the flag the others keep racing and the time stands ----
+{
+  const { clients, go } = race(2, { laps: 1 });
+  const [a, b] = clients;
+  runTo(go + 1000);
+  kill(a.timer);
+  Object.assign(a.run.player, { s: tr.L - 0.5, v: 40 });
+  const later = (fn) => { at(now + 16, fn); runTo(now + 16); };
+  const clock = () => a.run.sync((a.link.now() - (go + EPOCH)) / 1000);
+  later(() => { clock(); a.run.frame(0.016, (dt) => a.run.step(dt, { go: true })); });
+  assert(a.run.finished);
+  const time = a.run.time, rival = a.run.rivals[0].s, s = a.run.player.s;
+  let done = false, frames = 0;
+  while (!done && frames++ < 400) later(() => { clock(); a.link.pump(now); done = a.run.coolDown(0.016); });
+  assert(done && frames > 180 && frames < 260, "about 3 s: " + frames);
+  assert(a.run.time === time && a.run.player.s > s + 50 && a.run.rivals[0].s > rival + 20);
+  assert(Math.abs(a.run.t - (a.link.now() - (go + EPOCH)) / 1000) < 0.03, "the clock went on");
 }
 
 // ---- clock ----

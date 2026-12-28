@@ -67,7 +67,8 @@ async function enter(message, c) {
 const create = (extra = {}) => enter({ t: "create", name: "Host", car: 3, ...extra });
 const joinRoom = (code, extra = {}) => enter({ t: "join", code, name: "", car: 3, ...extra });
 const player = (room, id) => room.players.find((p) => p.id === id);
-const car = (t, s) => ({ t, s, lat: 1.5, yaw: 0.1, v: 50, pit: -1, a: 2, steer: 0, damage: 0, completed: 1 });
+const car = (t, s) => ({ t, s, lat: 1.5, yaw: 0.1, v: 50, pit: -1, a: 2, steer: 0, damage: 0, completed: 1,
+  vy: 0.5, pitTime: 0, compound: 1, pendingTyre: null });
 
 async function lobby() {
   const host = await create();
@@ -89,7 +90,8 @@ async function lobby() {
   for (let i = 1; i < 12; i++) all.push(await joinRoom(host.code.toLowerCase()));
   room = await host.room((r) => r.players.length === 12);
   assert.equal(new Set(room.players.map((p) => p.car)).size, 12);
-  assert.equal(player(room, 1).car, 0, "first free car");
+  assert.equal(player(room, 1).car, 2, "the other car of the same team comes first");
+  assert.equal(player(room, 2).car, 0, "then the first free car");
   assert.equal(player(room, 1).name, "Pilota 2");
   const extra = await connect(url);
   extra.send({ t: "join", v: wire.VERSION, code: host.code });
@@ -97,12 +99,12 @@ async function lobby() {
 
   all[1].send({ t: "me", car: 3, name: " <Ada>  L " });
   room = await host.room((r) => player(r, 1).name === "Ada L");
-  assert.equal(player(room, 1).car, 0, "a car in use is ignored");
+  assert.equal(player(room, 1).car, 2, "a car in use is ignored");
 
   all[1].send({ t: "settings", laps: 9 });
   all[1].send({ t: "start" });
   await all[1].sync();
-  host.send({ t: "settings", laps: 99, weather: 2, wear: true, damage: "3" });
+  host.send({ t: "settings", laps: 99, weather: 2, wear: true, damage: 3 });
   room = await host.room((r) => r.settings.weather === 2);
   assert.deepEqual(room.settings, { laps: 3, weather: 2, wear: true, damage: 0 });
   assert.equal(room.phase, "lobby");
@@ -322,7 +324,7 @@ async function files() {
   try {
     const { address } = live;
     const info = await fetchRaw(address + "rooms");
-    assert.deepEqual([info.status, info.body.toString(), info.headers["cache-control"]], [200, '{"v":1}', "no-store"]);
+    assert.deepEqual([info.status, info.body.toString(), info.headers["cache-control"]], [200, JSON.stringify({ v: wire.VERSION }), "no-store"]);
     const source = await readFile(new URL("../src/net/protocol.js", import.meta.url));
     const plain = await fetchRaw(address + "src/net/protocol.js");
     assert(plain.body.equals(source) && !plain.headers["content-encoding"]);

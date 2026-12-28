@@ -5,7 +5,7 @@
 
   // A through arch with a vaulted soffit. The surrounding piers are separate
   // so several openings can share columns, as in the loggia over Porta Tufilla.
-  function arch(B, p, x, spring, radius, top, depth, trim) {
+  function arch(B, p, x, spring, radius, top, depth, trim, material="stone") {
     const n = radius > 2 ? 24 : 12;
     const point = (angle, r, face) => at(p, x + Math.cos(angle) * r, spring + Math.sin(angle) * r, face);
     for (let i = 0; i < n; i++) {
@@ -14,15 +14,15 @@
         const d = sign * depth / 2;
         const u = point(a, radius, d), v = point(b, radius, d);
         const left = radius * Math.cos(a) / 6, right = radius * Math.cos(b) / 6;
-        B.push("stone", [u, v, [v[0], p.y + top, v[2]], [u[0], p.y + top, u[2]]], stone, 0.9,
+        B.push(material, [u, v, [v[0], p.y + top, v[2]], [u[0], p.y + top, u[2]]], stone, 0.9,
           [left, (u[1] - p.y) / 6, right, (v[1] - p.y) / 6, right, top / 6, left, top / 6],
           [0, 1, 2, 0, 2, 3]);
         const f = d + sign * 0.035;
-        B.quad("stone", point(a + 0.004, radius, f), point(b - 0.004, radius, f),
+        B.quad(material, point(a + 0.004, radius, f), point(b - 0.004, radius, f),
           point(b - 0.004, radius + trim, f), point(a + 0.004, radius + trim, f),
           0xfff3db, 0.82 + (i % 3) * 0.06, 0.17, 0.2);
       }
-      B.quad("stone", point(a, radius, -depth / 2), point(b, radius, -depth / 2),
+      B.quad(material, point(a, radius, -depth / 2), point(b, radius, -depth / 2),
         point(b, radius, depth / 2), point(a, radius, depth / 2), 0x938776, 0.63,
         Math.PI * radius / (6 * n), depth / 6);
     }
@@ -54,7 +54,7 @@
       const z = sign * 2.6;
       B.push("stone", [at(g, -6.7, 16.65, z), at(g, 6.7, 16.65, z), at(g, 0, 18.5, z)],
         0xc98e72, 0.88, [0, 0, 2, 0, 1, 0.6], [0, 1, 2]);
-      B.quad("tile", at(g, sign * 7.05, 16.59, -2.95), at(g, sign * 7.05, 16.59, 2.95),
+      B.quad("coppi", at(g, sign * 7.05, 16.59, -2.95), at(g, sign * 7.05, 16.59, 2.95),
         at(g, 0, 18.53, 2.95), at(g, 0, 18.53, -2.95), 0xffffff, sign > 0 ? 1 : 0.8, 2, 2);
     }
     block(0, 16.42, 13.8, 0.23, 5.6, 0xc69b79);
@@ -94,7 +94,7 @@
     band(21.95, 0.3, 4.55);
     for (let i = 0; i < 4; i++) {
       const face = { ...p, dx: Math.cos(i * Math.PI / 2), dz: Math.sin(i * Math.PI / 2) };
-      B.push("tile", [at(face, -1.65, 22.25, 1.65), at(face, 1.65, 22.25, 1.65), at(face, 0, 26.6)],
+      B.push("coppi", [at(face, -1.65, 22.25, 1.65), at(face, 1.65, 22.25, 1.65), at(face, 0, 26.6)],
         0xcd9f78, 0.63 + i * 0.1, [0, 0, 1, 0, 0.5, 1.4], [0, 1, 2]);
     }
     B.box(adj(p, 0, 26.45), 0.08, 1.1, 0.08, 0x3e403f);
@@ -121,7 +121,76 @@
     }
   }
 
-  // omit: bridges the modelled city brings itself (model.js).
+  // Match the sections with freestanding lamps in the survey. Use the
+  // current shoulder elevation and sink the plinth into the actual mesh.
+  function streetLights(B, tr, land, osm) {
+    const iron = 0x343737;
+    for (const [start,end] of [[0,1326],[1550,1551],[2378,2980],[3308,3511]]) {
+      for (let s=start;s<end;s+=28.8) for (const side of [-1,1]) {
+        if ((s===2378 && side>0) || (s===3308 && side>0) || AP.runoff(s,side) || !AP.hasBarrier(s,side) || Math.abs(s-tr.tufilla.crossing)<11 ||
+          Math.abs(s-tr.tufilla.oldBridge)<5 || (s>1120 && s<1167)) continue;
+        const p=tr.at(s), q=adj(p,side*(p.w+0.85));
+        const {p:near,d}=land.nearest(q.x,q.z);
+        if (!near || d<near.w+0.69 || tr.pit.nodes.some(v => Math.hypot(v.x-q.x,v.z-q.z)<v.w+1)) continue;
+        if (osm.buildings.some(([, ,poly]) => AP.trees.inside(poly,q.x,q.z))) continue;
+        const ground=land.high(q.x,q.z), pavement=land.streetLevel(q.x,q.z);
+        const base=Math.min(ground,pavement,p.y)-0.62;
+        const level=s>266 && s<1460 ? p.y-0.04 : Math.max(ground,pavement);
+        const pole={...q,y:level};
+        B.box({...pole,y:base},0.35,level-base+0.31,0.35,0x81796b,"stone");
+        B.box(pole,0.14,6.21,0.14,iron);
+        B.box(adj(pole,-0.52*side,6.08),1.16,0.13,0.16,iron);
+        B.box(adj(pole,-side,5.98),0.56,0.19,0.4,iron);
+        B.box(adj(pole,-side,5.79),0.46,0.21,0.34,0xf4efe4);
+      }
+    }
+  }
+  function maggioreDetails(B, land) {
+    // Measured centreline between the two kerbs of the surveyed deck.
+    const deck = (s,r=0,h=0) => {
+      const t=s/89;
+      return adj({x:303.98+89.38*t,z:-15.98-6.21*t,y:141+0.23*t,
+        dx:0.9976,dz:-0.0693},r,h);
+    };
+    const iron = 0x413f3a;
+    for (const side of [-1,1]) {
+      for (const s of [10,31,57,83]) {
+        const p = deck(s,side*6.28,0.07);
+        B.box(p,0.28,0.62,0.28,iron);
+        B.box(adj(p,0,0.6),0.105,3.54,0.105,iron);
+        B.box(adj(p,0,3.28),0.16,0.1,1.34,iron);
+        for (const f of [-0.56,0,0.56]) {
+          const y=f===0 ? 4.1 : 3.36;
+          B.box(adj(p,0,y-0.05,f),0.35,0.09,0.35,iron);
+          B.box(adj(p,0,y,f),0.28,0.44,0.28,0xffefd1);
+          B.box(adj(p,0,y+0.44,f),0.4,0.11,0.4,iron);
+          B.box(adj(p,0,y+0.55,f),0.16,0.08,0.16,iron);
+        }
+      }
+      const line = (s,r) => at(deck(s,side*r,0.045));
+      B.quad("plain",line(4,4.14),line(85,4.14),line(85,4.26),line(4,4.26),0xebe4d5);
+      // Carry the projecting moulding back into the arch masonry.
+      B.box(deck(46.5,side*6.86,-0.51),1.25,0.33,75,0xfff0d7,"stone");
+    }
+    for (let s=7;s<=80;s+=6) B.box(deck(s,0,0.042),0.125,0.015,3,0xe9e5d7);
+    // Carry the east landing into the OSM road towards Via Genova.
+    const verge = (x,r) => {
+      const z=-23.7-(x-395.2)*0.044+r;
+      return [x,Math.max(141.25,land.high(x,z)+0.15),z];
+    };
+    for(let x=393;x<477;x+=2) {
+      for (const r of [-6.2,6.2]) {
+        const a=verge(x,r), b=verge(x+2,r);
+        const foot=([x,y,z]) => [x,Math.min(y-0.6,land.high(x,z)-1),z];
+        B.quad("stone",foot(a),foot(b),b,a,stone,0.87,0.4,1);
+      }
+      for (const [a,b] of [[-6.2,-4.55],[-4.55,4.55],[4.55,6.2]]) {
+        const walk=a!==-4.55;
+        B.quad(walk?"lastricato":"strada",verge(x,a),verge(x+2,a),verge(x+2,b),verge(x,b),
+          walk?0xeadfc9:0xe3e1df,1,0.4,(b-a)/5);
+      }
+    }
+  }
   function bridges(B, tr, land, omit = []) {
     // Ponte Nuovo has a fourth, smaller opening over Via Porta Tufilla.
     const { deck, radius, spring, bankRise } = tr.tufilla;
@@ -132,18 +201,47 @@
     bridge(B, modern, -7.6, 90, 13, deckHeight - 0.37,
       [[0, radius, spring], [21, 11, -4], [47, 12.4, -5.4], [73, 11, -4]]);
     // The old crossing is lower and narrower. Both bearings follow the local OSM ways.
-    const old = { x: -134, z: -351, y: 129, dx: -0.98, dz: -0.2 };
-    bridge(B, old, 0, 82, 5.3, 0.2,
+    const street = tr.at(tr.tufilla.oldBridge);
+    const old = { ...adj(street, street.w + 1.4), dx: -0.98, dz: -0.2 };
+    bridge(B, old, 0, 82, 5.3, -0.37,
       [[14, 10, -11.6], [41, 13.5, -14.9], [68, 10, -11.6]]);
+    // Close the wedge between the skew bridge and the outside of the barrier.
+    const edge = (s) => at(tr.at(s), street.w, -0.015);
+    B.quad("plain", edge(street.s - 2.8), edge(street.s + 2.8),
+      at(old, 0, 0, 2.65), at(old, 0, 0, -2.65), 0x68676a);
     const maggiore = { x: 300, z: -18, y: 141, dx: -0.052, dz: -0.999 };
     const ownMaggiore = !omit.includes("maggiore");
+    if (!ownMaggiore) maggioreDetails(B,land);
     if (ownMaggiore)
       bridge(B, maggiore, 0, 96, 14, 0.3,
         [[16, 12, -14], [48, 14, -16], [80, 12, -14]]);
 
+    // Ponte Maggiore has a flared west abutment. Close the space from
+    // the curved racing shoulder to the straight edge of the bridge deck.
+    const strip = t => {
+      const p=tr.at(t), a=at(p,p.w+0.99,-0.09);
+      const u=(t-282)/22;
+      const b=ownMaggiore ? at(maggiore,0,0.65,-7+14*u) :
+        [305+u,141.26-0.11*u,-8.99-13.6*u];
+      return [a,b];
+    };
+    for (let s=282;s<304;s++) {
+      const [a,b]=strip(s), [c,d]=strip(s+1);
+      B.quad("strada",a,c,d,b,0xe3e1df,1,0.25,2.4);
+      if (s===282 || s===303) {
+        const [u,v]=s===282 ? [a,b]:[c,d];
+        const foot = ([x,y,z]) => [x,y-14,z];
+        B.quad("stone",foot(u),foot(v),v,u,stone,0.84,2,2.8);
+        const corner = s===282 ? [292.15,141.09,-2.4] : [295.5,139.95,-34];
+        B.push("lastricato",[u,corner,v],stone,1,[0,0,1.3,1,2.5,0],[0,1,2]);
+        B.quad("stone",foot(u),foot(corner),corner,u,stone,0.84,2,2.8);
+        B.quad("stone",foot(v),foot(corner),corner,v,stone,0.84,2,2.8);
+      }
+    }
+
     // Tie the far abutments into the streets on the opposite banks.
     for (const [p, end, width, height, distance] of [
-      [modern, 90, 13, deckHeight, 42], [old, 82, 5.3, 0.57, 8], [maggiore, 96, 14, 0.67, 16],
+      [modern, 90, 13, deckHeight, 42], [old, 82, 5.3, 0, 48], [maggiore, 96, 14, 0.67, 16],
     ]) {
       if (p === maggiore && !ownMaggiore) continue;
       const a = adj(p, end, height), b = adj(a, distance);
@@ -155,20 +253,125 @@
           stone, 0.9, distance / 6, 2.7);
     }
 
-    // Raised riverside street on the driver's left, descending to the junction.
+    // The upper promenade stays level as the race road climbs to meet it.
     const bank = (s) => {
       const p = tr.at(s);
-      return adj(p, -p.w - 2.4, bankRise(p));
+      // Curve the promenade back into the hillside at its eastern end.
+      const setback = 12 * AP.smooth((930 - s) / 60);
+      return adj(p, -p.w - 2.4 - setback, bankRise(p));
     };
-    for (let s = 870; s < 1170; s += 2) {
+    for (let s = 870; s < 1186; s += 2) {
       const a = bank(s), b = bank(s + 2);
       B.quad("stone", at(a, 0, -16), at(b, 0, -16), at(b), at(a), stone, 0.88, 0.34, 2.7);
       B.quad("strada", at(a), at(b), at(b, -9), at(a, -9), 0xffffff, 1, 0.4, 1.8);
       B.quad("stone", at(a, -9, -16), at(b, -9, -16), at(b, -9), at(a, -9), stone, 0.7, 0.34, 2.7);
-      if (Math.abs(s + 1 - tr.tufilla.crossing) < 7) continue;
+      if (s>=1170 || Math.abs(s + 1 - tr.tufilla.crossing) < 7) continue;
       B.quad("stone", at(a), at(b), at(b, 0, 0.94), at(a, 0, 0.94), stone, 1, 0.34, 0.16);
       B.quad("plain", at(a, 0.12, 0.94), at(b, 0.12, 0.94), at(b, -0.6, 0.94), at(a, -0.6, 0.94), stone);
     }
   }
-  AP.landmarks = { gate, campanile, bridges };
+  // The narrow radial footprints south of Via Dino Angelini are the
+  // surviving walls of the Roman theatre, tagged as buildings in the survey.
+  const inTheatre = (x, z) => x > -1083 && x < -996 && z > 10 && z < 55;
+  function theatreWall(B, land, poly) {
+    const base = poly.map(([x, z]) => [x, land.high(x, z) - 0.8, z]);
+    const top = base.map(([x, y, z]) => [x, y + 2.1, z]);
+    const tint = 0xfff5dd;
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const width = Math.hypot(base[i][0] - base[j][0], base[i][2] - base[j][2]);
+      B.quad("stone", base[i], base[j], top[j], top[i], tint, 0.82, width / 5, 0.42);
+    }
+    B.push("stone", top, tint, 1, poly.flatMap(([x, z]) => [x / 5, z / 5]), [0, 1, 2, 0, 2, 3]);
+  }
+  // Replace only the gate and bastion. The adjoining house remains in
+  // its surveyed footprint on the left when approaching from Mazzini.
+  const inRomanSite = (x, z) =>
+    (x > -1188.45 && x < -1183.75 && z > -99.8 && z < -89.85) ||
+    (x > -1211 && x < -1190 && z > -14 && z < 9);
+  const romanSite = poly => poly.every(([x, z]) => inRomanSite(x, z));
+  function romana(B, land, tr, osm) {
+    const level = tr.at(2339).y, top = 168.7 - 0.15; // Eave of OSM footprint 919, including the coping.
+    const inner = { x: -1186.1, z: -94.6, y: level - 0.36, dz: -0.1, dx: 0.995 };
+    // Two small travertine arches beside the road, with an open sky above.
+    for (const side of [-1, 1]) {
+      arch(B, inner, 1.96 * side, 3.05, 1.4, 5.37, 2.45, 0.31);
+      B.box(adj(inner, side * 3.91, -2), 1.1, 7.37, 2.45, stone, "stone");
+    }
+    for (const x of [-3.91, 0, 3.91]) {
+      if (!x) B.box(adj(inner, x, -2), 1.12, 7.37, 2.45, stone, "stone");
+      B.box(adj(inner, x, 0), 1.27, 0.48, 2.58, 0xb9ae97, "stone");
+      B.box(adj(inner, x, 2.91), 1.38, 0.2, 2.74, stone, "stone");
+    }
+    B.box(adj(inner, 0, 5.37), 9.02, 0.14, 2.65, 0xb6ac94, "stone");
+    // Follow the surveyed polygon including the round bastion. The cap
+    // stays level across the join even where the ground falls away.
+    for (const [, way] of osm.walls) {
+      if (!romanWall(way)) continue;
+      for (let i = 1; i < way.length; i++) {
+        const [x, z] = way[i - 1], [u, v] = way[i];
+        const d = Math.hypot(u - x, v - z);
+        const p = { x: (x + u) / 2, z: (z + v) / 2, y: top, dx: (u - x) / d, dz: (v - z) / d };
+        const h = Math.max(18, top - Math.min(land.high(x, z), land.high(u, v)) + 4);
+        B.box(adj(p, 0, -h), 2.2, h, d + 0.52, 0xd5c4a9, "stone", 0.88);
+        B.box(adj(p, 0, -1.72), 2.44, 0.29, d + 0.57, stone, "stone");
+        B.box(adj(p, 0, -0.23), 2.62, 0.38, d + 0.62, stone, "stone");
+      }
+    }
+    const plaza = { x: -1165, z: -97, y: inner.y, dx: 1, dz: 0 };
+    B.quad("lastricato", at(plaza, -15, 0, -37), at(plaza, 17, 0, -37),
+      at(plaza, 17, 0, 35), at(plaza, -15, 0, 35), 0xeee2cf, 1, 4, 9);
+    // The seven-metre road passes to the right of Porta Gemina and
+    // follows the mapped alignment through the gap between the walls.
+    const avenue = [[-1163.3, -106.6], [-1181.2, -103.6], [-1203.3, -99], [-1242.3, -90.5]];
+    const road = avenue.map(([x, z]) => ({ x, z, y: inner.y + 0.04 - Math.max(0, -x - 1203.3) * 0.18,
+      dx: -0.98, dz: 0.199 }));
+    const apron = { ...road[0], x: -1159.5, z: -105.8 };
+    B.quad("strada", at(apron, -3.5), at(apron, 3.5), at(road[0], 3.5), at(road[0], -3.5),
+      0xffffff, 1, 1.4, 0.8);
+    for (let i = 1; i < road.length; i++) {
+      const a = road[i - 1], b = road[i];
+      const length = Math.hypot(a.x - b.x, a.z - b.z);
+      B.quad("strada", at(a, -3.5), at(a, 3.5), at(b, 3.5), at(b, -3.5), 0xffffff, 1, 1.4, length / 5);
+      for (const side of [-1, 1]) {
+        const r = 3.5 * side, edge = (side === 1 ? 6.8 : 4.65) * side;
+        B.quad("stone", at(a, r), at(a, edge, 0.08), at(b, edge, 0.08), at(b, r), stone, 1, 0.24, length / 5);
+        B.quad("stone", at(a, edge, 0.08), at(a, edge, -8), at(b, edge, -8), at(b, edge, 0.08),
+          stone, 0.78, 1.5, length / 5);
+        if (side > 0) {
+          B.quad("stone", at(a, edge, 0.08), at(b, edge, 0.08), at(b, edge, 0.98), at(a, edge, 0.98),
+            stone, 0.92, length / 6, 0.15);
+          B.quad("stone", at(a, edge - 0.36, 0.98), at(b, edge - 0.36, 0.98),
+            at(b, edge, 0.98), at(a, edge, 0.98), stone, 1, length / 6, 0.06);
+        }
+      }
+    }
+    for (const x of [-1180, -1170]) {
+      const base = { ...plaza, x, z: -93.8 };
+      B.box(base, 0.14, 4.2, 0.14, 0x313533);
+      B.box(adj(base, 0, 4.2), 0.4, 0.56, 0.4, 0xffebba);
+      B.box(adj(base, 0, 4.76), 0.55, 0.14, 0.55, 0x333632);
+    }
+    for (let i = 0; i < 6; i++) {
+      const p = adj(inner, -4.4 + i * 1.75, 0, 2.42);
+      B.box(p, 0.1, 1.1, 0.1, 0x343838);
+      if (i) B.box(adj(p, -0.875, 0.76), 1.75, 0.045, 0.045, 0x343838);
+    }
+    const island = { ...plaza, x: -1136, z: -96.5 };
+    const rim = (angle, radius, h) => at(island, radius * Math.cos(angle), h, radius * Math.sin(angle));
+    for (let i = 0; i < 32; i++) {
+      const a = i * Math.PI / 16, b = (i + 1) * Math.PI / 16;
+      B.quad("stone", rim(a, 3.7, -1), rim(b, 3.7, -1), rim(b, 3.7, 0.52), rim(a, 3.7, 0.52), stone, 0.84);
+      B.quad("stone", rim(a, 3.7, 0.52), rim(b, 3.7, 0.52), rim(b, 3.27, 0.52), rim(a, 3.27, 0.52), stone);
+      B.push("plain", [rim(a, 3.27, 0.52), rim(b, 3.27, 0.52), at(island, 0, 0.52)],
+        0x637b3c, 1, [0, 0, 1, 0, 1, 1], [0, 1, 2]);
+    }
+    for (const angle of [0.2, 0.2 + Math.PI / 2]) {
+      const dx = Math.cos(angle) * 3.94, dz = Math.sin(angle) * 3.94;
+      B.quad("tree-plane", at(island, dx, 0.45, dz), at(island, -dx, 0.45, -dz),
+        at(island, -dx, 11.9, -dz), at(island, dx, 11.9, dz));
+    }
+  }
+  const romanWall = way => way[0][0] < -1195 && way[0][0] > -1198;
+  AP.landmarks = { arch, bridge, gate, campanile, streetLights, bridges, inTheatre, theatreWall, romana, romanSite, inRomanSite, romanWall };
 })();

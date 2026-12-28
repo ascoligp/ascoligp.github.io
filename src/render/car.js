@@ -109,6 +109,7 @@
     body.name = "CT27 • " + name + " " + number;
     const C = new T.Color(paint);
     const accent = new T.Color(second);
+    const stripe = new T.MeshBasicMaterial({side:T.DoubleSide,color:0xff4049});
     const batches = new Map(),
       tmp = new T.Color(),
       skins = [],
@@ -116,7 +117,7 @@
     const hd = !lite,
       steps = lite ? 10 : 20;
     function put(geo, col, group = body, mat = bodyMat) {
-      if (lite && mat !== light) mat = basicMat;
+      if (lite && mat !== light && mat !== stripe) mat = basicMat;
       let key = group.id + "/" + mat.id,
         b = batches.get(key);
       if (!b) {
@@ -202,13 +203,14 @@
         col,
       );
     }
-    function decal(width, height, x, y, z, rx, map, cutout = false) {
+    function decal(width, height, x, y, z, rx, map, cutout = false, parent = body) {
       const m = new T.Mesh(
         new T.PlaneGeometry(width, height).rotateX(rx).translate(x, y, z),
         new T.MeshBasicMaterial({ map, alphaTest: cutout ? 0.45 : 0 }),
       );
-      body.add(m);
-      skins.push(m);
+      parent.add(m);
+      if (parent === body) skins.push(m);
+      return m;
     }
     const light = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, color: 0x740400 });
     const shadow = new T.Mesh(
@@ -356,7 +358,15 @@
           false,
         );
       }
-      decal(0.224, 0.244, 0, 0.526, -1.58, -P / 2 - 0.2, badge(number), true);
+    }
+    if (number !== "") {
+      const plate = decal(0.224, 0.244, 0, 0.526, -1.58, -P / 2 - 0.2, badge(number), true);
+      body.userData.setNumber = value => {
+        if (value === number) return;
+        number = value;
+        plate.material.map = badge(value);
+        body.name = "CT27 • " + name + " " + value;
+      };
     }
     // Driver seat, visor, roll protection, mirrors.
     oval(0, 0.631, -0.086, 0.283, 0.097, 0.491, ebony);
@@ -443,7 +453,7 @@
         0x11151c,
       );
       const f = side * (h + 0.011);
-      function ring(r, t, c, d = 0) {
+      function ring(r, t, c, d = 0, mat = bodyMat) {
         let a = f + side * d;
         lathe(
           [
@@ -451,14 +461,14 @@
             [a, r + t],
           ],
           c,
-          bodyMat,
+          mat,
           spin,
           hd ? 28 : 12,
         );
       }
-      ring(0.296, 0.011, 0xffcb25);
+      ring(0.296, 0.014, 0xffffff,0,stripe);
       if (hd) {
-        ring(0.309, 0.002, 0xf5b818);
+        ring(0.316, 0.002, 0xffffff,0,stripe);
         ring(0.252, 0.002, 0x575355);
         ring(0.226, 0.006, 0x53545b);
         ring(0.211, 0.003, 0x939296);
@@ -518,7 +528,7 @@
               Math.sin(a + 0.051 * j) * r,
             ]),
           );
-          skin(rows, 0xe4b02c, false, spin);
+          skin(rows, 0xffffff, false, spin, stripe);
         }
       }
     }
@@ -672,9 +682,14 @@
       carbon,
       true,
     );
-    box(0, 0.937, 2.315, 1.17, 0.239, 0.04, carbon, -0.655);
-    box(0, 1.04, 2.253, 1.175, 0.027, 0.047, C, -0.26);
-    decal(1.151, 0.225, 0, 0.952, 2.335, -0.655, wingArt(name, paint, second));
+    const flap = new T.Group();
+    flap.name = "DRS";
+    flap.position.set(0, 1.04, 2.25);
+    flap.rotation.x = -0.655;
+    body.add(flap);
+    box(0, -0.12, 0, 1.17, 0.239, 0.04, carbon, 0, 0, 0, flap);
+    box(0, 0, 0, 1.175, 0.027, 0.047, C, 0, 0, 0, flap);
+    decal(1.151, 0.225, 0, -0.125, 0.021, 0, wingArt(name, paint, second), false, flap);
     box(0, 0.454, 2.235, 1.034, 0.046, 0.386, carbon, -0.277);
     box(0, 0.33, 2.226, 1.08, 0.034, 0.278, carbon, -0.164);
     box(0, 0.243, 2.117, 0.23, 0.227, 0.294, ebony);
@@ -767,6 +782,11 @@
     // `shell` is the body of the car in the simulation, or nothing for an intact car. Work is done only
     // when the shell moved: a sleeping shell keeps its last shape and a repair restores the first one.
     body.userData.deform = (shell) => {
+      // Remove last frame's hub motion before binding or repairing a shell.
+      for (const axle of axles) {
+        axle.position.y-=axle.userData.travel || 0;
+        axle.userData.travel=0;
+      }
       if (!shell) {
         if (shown) restore();
         return;
@@ -857,9 +877,26 @@
         axle.rotation.z = Math.atan2(y, Math.hypot(x, z));
       }
     };
-    body.userData.drive = (steer, wheelRadians, braking) => {
-      for (const m of steering) m.rotation.y = steer + m.userData.toe;
-      for (const m of rolls) m.rotation.x = -wheelRadians;
+    body.userData.drive = (steer, wheelRadians, braking, opening = 0, car) => {
+      if (car?.suspension) {
+        const replacing=car.pitTime>0 && car.pitTime<1.47 && car.pendingTyre!=null;
+        stripe.color.set(AP.tyres[replacing ? car.pendingTyre : car.compound].color);
+        for (const wheel of rolls) wheel.visible=!(car.pitTime>0.74 && car.pitTime<2.2);
+        for (let i=0;i<4;i++) {
+          const axle=axles[i];
+          axle.position.y+=car.suspension[i]-(axle.userData.travel||0);
+          axle.userData.travel=car.suspension[i];
+        }
+      }
+      flap.rotation.x = -0.655 - 0.86 * AP.smooth(opening);
+      // Ackermann geometry from the physical bicycle angle and hub positions.
+      const curvature = Math.tan(steer)/AP.vehicle.wheelbase;
+      for (const m of steering)
+        m.rotation.y = Math.atan2(Math.tan(steer),1 + m.position.x*curvature) + m.userData.toe;
+      for (let i=0;i<rolls.length;i++) {
+        const extra=i%2 ? car?.rearSlip : -car?.frontSlip;
+        rolls[i].rotation.x=-wheelRadians-(extra||0)/0.36;
+      }
       if (braking) light.color.setRGB(3.2, 0.075, 0.026);
       else light.color.setRGB(0.37, 0.001, 0.0006);
     };

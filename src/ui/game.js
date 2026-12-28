@@ -27,13 +27,21 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 0, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0 }, get("game", {})),
-    records = get("times-piazza", []);
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0 }, get("game", {})),
+    records = get("times-ct27-v3", []);
+  // Preserve the saved transmission on the existing profile. Defaults apply
+  // only on first selection of another profile.
+  cfg.gearsByMode ??= {};
+  cfg.gearsByMode[cfg.assist] = cfg.gearbox;
+  if (cfg.damage > 2) cfg.damage=2;
+  cfg.car = 2*Math.floor((AP.grid[cfg.car]?.id || 0)/2);
+  cfg.number = AP.raceNumber(cfg.number);
   cfg.laps = AP.raceLaps(cfg.laps);
   const tiltable = !!window.DeviceOrientationEvent && matchMedia("(pointer:coarse)").matches,
-    sensor = AP.tilt(),
+    sensor = AP.tilt(), padInput = AP.gamepad(),
+    diagnostics = new URLSearchParams(window.location?.search).has("physics"),
     fps = new URLSearchParams(window.location?.search).has("fps") && { n: 0, ms: 0 };
-  const ghostKey = () => "ghost-piazza-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
+  const ghostKey = () => "ghost-ct27-v3-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
   let language = get("language", "it") === "en" ? "en" : "it";
   const txt = (it, en) => language === "en" ? en : it;
   const km = (metres) => (metres / 1000).toFixed(2).replace(".", txt(",", "."));
@@ -66,6 +74,7 @@
         ["sun", txt("Sereno", "Clear"), txt("Cielo limpido e asfalto asciutto.", "Clear skies and dry asphalt.")],
         ["sunset", txt("Tramonto", "Sunset"), txt("Luce radente sulle facciate in travertino.", "Low sunlight on the travertine façades.")],
         ["rain", txt("Pioggia", "Rain"), txt("Meno aderenza, spazi di frenata più lunghi.", "Less grip and longer braking distances.")],
+        ...(cfg.mode ? [["variable", txt("Variabile", "Variable"), txt("Meteo casuale. La pista si bagna e si asciuga gradualmente.", "Random weather. The track gets wet and dries gradually.")]] : []),
       ],
     ],
     [
@@ -73,12 +82,12 @@
       txt("Guida", "Driving"),
       [
         [
-          "steer",
+          "assist",
           txt("Assistita", "Assisted"),
-          txt("Frenata automatica e sterzo assistito. Gestisci il gas e scegli la traiettoria.", "Automatic braking and steering assistance. Control the throttle and choose your line."),
+          txt("Arcade · Tieni premuto il gas e scegli la traiettoria. La vettura aiuta a curvare e frenare.", "Arcade · Hold the throttle and pick your line. Steering and braking assistance."),
         ],
-        ["steer", "Sport", txt("Aiuto parziale in curva. Frena prima dei tornanti.", "Some steering assistance. Brake before hairpins.")],
-        ["steer", txt("Esperta", "Expert"), txt("Controlli tu sterzo, gas e freno. Se lasci lo sterzo, vai dritto.", "You control steering, throttle and brakes. Release the steering to go straight.")],
+        ["steer", "Sport", txt("Simcade · Sterzo e frenata manuali, gas progressivo, ABS e controllo di trazione.", "Simcade · Manual steering and braking, progressive throttle, ABS and traction control.")],
+        ["expert", txt("Esperta", "Expert"), txt("Simulazione · Gas diretto, nessun aiuto. Dosa i pedali per evitare pattinamenti e bloccaggi.", "Simulation · Direct throttle, no aids. Modulate both pedals to avoid wheelspin and lock-ups.")],
       ],
     ],
   ];
@@ -86,10 +95,9 @@
     "damage",
     txt("Danni", "Damage"),
     [
-      ["pit", txt("Assenti", "Off"), txt("I contatti rallentano l’auto ma non la danneggiano.", "Contacts slow the car but do not damage it.")],
-      ["pit", txt("Lievi", "Light"), txt("Un urto forte toglie un terzo delle prestazioni.", "A hard hit costs a third of the performance.")],
-      ["pit", txt("Moderati", "Moderate"), txt("Un urto forte toglie due terzi delle prestazioni.", "A hard hit costs two thirds of the performance.")],
-      ["pit", txt("Reali", "Realistic"), txt("Un urto forte distrugge l’auto. Solo i box la riparano.", "A hard hit wrecks the car. Only the pits repair it.")],
+      ["safe", txt("Assenti", "Off"), txt("I contatti rallentano l’auto ma non la danneggiano.", "Contacts slow the car but do not damage it.")],
+      ["partial", txt("Parziali", "Partial"), txt("Gli urti causano metà dei danni. I box riparano l’auto.", "Half damage from impacts. Pit stops repair the car.")],
+      ["impact", txt("Reali", "Realistic"), txt("Un urto forte distrugge l’auto. Solo i box la riparano.", "A hard hit wrecks the car. Only the pits repair it.")],
     ],
   ];
   const sensitivitySetting = () => [
@@ -129,20 +137,58 @@
   function livery(d) {
     return '<i class="livery" style="--paint:' + d.team.color + ';--second:' + d.team.accent + '"></i>';
   }
+  let picking = null;
+  function surfaceLabel() {
+    return run.water>0.25 ? txt("Pista bagnata","Wet track") :
+      run.water>0.05 ? txt("Pista umida","Damp track") : txt("Pista asciutta","Dry track");
+  }
+  function tyrePicker(phase) {
+    picking=phase;
+    release();
+    const grid=phase==="grid";
+    const names=[txt("Morbide","Soft"),txt("Dure","Hard"),txt("Bagnato","Wet")];
+    const notes=[txt("Massima aderenza","Peak grip"),txt("Passo costante","Steady pace"),txt("Pioggia e ristagni","Standing water")];
+    const wet=run.water>0.25;
+    const title=grid ? txt("Gomme di partenza","Starting tyres") : txt("Cambio gomme","Change tyres");
+    $("inside").innerHTML='<div class="modalHead"><h2>'+title+'</h2>'+
+      (grid ? btn(online ? "dismiss" : "menu","x",online ? txt("Chiudi","Close") : txt("Torna al menu","Back to menu")) : '<b class="stop-clock">0:00.000</b>')+
+      '</div><div class="tyre-info">'+icon(wet ? "rain" : run.clouds>0.5 ? "variable" : "sun")+'<span>'+surfaceLabel()+'</span>'+
+      (grid ? "" : txt(" · Il tempo scorre"," · Clock running"))+'</div><div class="compound-list">'+
+      AP.tyres.map(({code,color,life},i)=>'<button data-act="tyre" data-val="'+i+'" style="--stripe:'+color+'">'+
+        '<i>'+code+'</i><strong>'+names[i]+'</strong><span>'+notes[i]+'</span>'+
+        (run.wear ? '<small>~'+life+txt(" giri"," laps")+'</small>' : '')+
+        '<kbd>'+(i+1)+'</kbd></button>').join("")+'</div>';
+    if (!modal.open) modal.showModal();
+  }
+  function selectTyre(id) {
+    if (!picking || !run.chooseTyre(id)) return;
+    const starting = picking === "grid";
+    picking = null;
+    modal.close();
+    release();
+    // In a room the server starts the race.
+    if (starting && !online) {
+      count = 3.25;
+      state = "drive";
+      tick = actStart = performance.now();
+      frameId = requestAnimationFrame(frame);
+    }
+  }
   function setup() {
     const d = AP.grid[cfg.car] || AP.grid[0];
+    AP.paintCover?.(d.team);
     const toggle = (id, label, title) =>
       '<button data-act="' + id + '" title="' + title + '" aria-pressed="' + !!cfg[id] + '">' +
       label + '<i class="switch"></i></button>';
     $("touch").classList.toggle("tilt", cfg.tilt && tiltable);
     $("touch").classList.toggle("sequential", !!cfg.gearbox);
     $("setup").innerHTML =
-      '<button data-act="car">' + livery(d) + d.team.name + ' · ' + d.number + icon("down") + '</button>' +
+      '<button data-act="car">' + livery(d) + d.team.name + ' · ' + cfg.number + icon("down") + '</button>' +
       (cfg.mode ? '<button data-act="laps">' + cfg.laps + (cfg.laps === 1 ? txt(" giro", " lap") : txt(" giri", " laps")) +
         icon("down") + '</button>' +
         toggle("qualifying", txt("Qualifiche", "Qualifying"), txt("Qualifiche senza degrado", "Qualifying without wear")) +
-        toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("Durata di 5 giri", "Lasts 5 laps")) +
-        '<button data-act="damage">' + txt("Danni: ", "Damage: ") + damageSetting()[2][cfg.damage][1].toLowerCase() +
+        toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("La durata dipende dalla mescola", "Life depends on compound")) +
+        '<button data-act="damage">' + icon(damageSetting()[2][cfg.damage][0]) + txt("Danni: ", "Damage: ") + damageSetting()[2][cfg.damage][1].toLowerCase() +
         icon("down") + '</button>' : "") +
       toggle("gearbox", txt("Cambio sequenziale", "Sequential gearbox"), txt("Cambi marcia tu", "You shift gears")) +
       (tiltable ? toggle("tilt", txt("Accelerometro", "Tilt steering"), txt("Sterza inclinando il telefono", "Steer by tilting the phone")) +
@@ -159,8 +205,8 @@
       soundBtn() +
       btn("full", "full", txt("Schermo intero", "Full screen"));
     $("inTools").innerHTML =
-      ((online || cfg.mode) && !run?.qualifying ? '<button class="pit-call" data-act="pit" aria-pressed="false" aria-label="' +
-        txt("Sosta ai box (B)", "Pit stop (B)") + '">' + icon("pit") + "BOX</button>" : "") +
+      '<button class="pit-call" data-act="pit" aria-pressed="false" aria-label="' +
+        txt("Sosta ai box (B)", "Pit stop (B)") + '">' + icon("pit") + "BOX</button>" +
       btn("camera", "camera", txt("Visuale (C)", "Camera (C)")) +
       soundBtn() +
       btn("pause", "pause", txt("Pausa (Esc)", "Pause (Esc)"));
@@ -189,13 +235,12 @@
     const field = run.order();
     return (
       '<details class="classification"' + (run.qualifying ? " open" : "") + '><summary>' +
-      (run.qualifying ? txt("Griglia di partenza", "Starting grid") : txt("Classifica al momento dell’arrivo", "Standings at the finish")) + '</summary><ol>' +
+      (run.qualifying ? txt("Griglia di partenza", "Starting grid") : txt("Classifica finale", "Race results")) + '</summary><ol>' +
       field
         .map((d) => {
           const me = d === run.player;
-          const time = run.qualifying ? fmt(d.best) : d.finish
-            ? fmt(d.finish)
-            : "−" + Math.ceil(tr.L * run.laps - d.s) + " m";
+          const time = run.qualifying ? fmt(d.best) : !d.finish ? "DNF" :
+            d === field[0] ? fmt(d.finish) : "+" + (d.finish - field[0].finish).toFixed(3) + " s";
           return (
             '<li style="--paint:' +
             d.team.color +
@@ -206,7 +251,7 @@
             "</b>" +
             d.team.name +
             " · " +
-            d.number +
+            d.number + ' <span style="color:'+AP.tyres[d.compound].color+'">'+AP.tyres[d.compound].code+'</span>' +
             (me ? txt(" (tu)", " (you)") : "") +
             "</li>"
           );
@@ -241,13 +286,13 @@
     );
   }
   function carPicker() {
-    show(txt("Scegli la monoposto", "Choose your car"),
-      AP.teams.map((team, i) => '<div class="team-row">' + livery(AP.grid[i * 2]) + '<strong>' + team.name +
-        '</strong>' + team.numbers.map((number, seat) => {
-          const id = i * 2 + seat;
-          return '<button data-act="choice" data-keyname="car" data-val="' + id + '" aria-pressed="' +
-            (cfg.car === id) + '">' + number + '</button>';
-        }).join("") + '</div>').join(""));
+    show(txt("Sestiere e numero", "Team and number"),
+      '<div class="squads">'+AP.teams.map((team,i)=>
+        '<label><input type="radio" name="squad" value="'+2*i+'" '+(cfg.car===2*i?'checked':'')+'>'+
+        livery(AP.grid[2*i])+'<strong>'+team.name+'</strong></label>').join("")+'</div>'+
+      '<div class="statline"><label for="raceNumber">'+txt("Numero di gara","Race number")+
+      '</label><input id="raceNumber" type="number" inputmode="numeric" min="1" max="99" value="'+cfg.number+
+      '"></div><div class="stack">'+action("setDriver",txt("Conferma","Confirm"),true)+'</div>');
   }
   function show(title, body, close = "dismiss") {
     $("inside").innerHTML =
@@ -260,12 +305,18 @@
       [txt("Freno", "Brake"), "S", "↓", txt("Spazio", "Space")],
       [txt("Sterzo", "Steer"), "A", "D", "←", "→"],
       [txt("Cambia visuale", "Change camera"), "C"],
-      [txt("Sosta ai box in gara", "Pit stop during a race"), "B"],
+      [txt("Gas o freno al 55%", "55% throttle or brake"), "Shift"],
+      [txt("Richiedi sosta", "Request pit stop"), "B"],
+      [txt("Scegli gomme", "Select tyres"), "1", "2", "3"],
       [txt("Apri o chiudi il DRS", "Open or close the DRS"), "E"],
       [txt("Marcia su (cambio sequenziale)", "Shift up (sequential gearbox)"), "X", txt("Tasto destro", "Right button")],
       [txt("Marcia giù (cambio sequenziale)", "Shift down (sequential gearbox)"), "Z", txt("Tasto sinistro", "Left button")],
+      [txt("Retromarcia da fermo", "Reverse from rest"), txt("Tieni FRENO", "Hold BRAKE")],
       [txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)"), "R"],
       [txt("Pausa", "Pause"), "Esc"],
+      [txt("Gamepad · sterzo", "Gamepad · steering"), "LS"],
+      [txt("Gas / freno", "Throttle / brake"), "RT", "LT"],
+      [txt("Marcia su / giù", "Shift up / down"), "RB", "LB"],
     ];
     const multi = txt("Multigiocatore: da 2 a 12 piloti in una stanza privata con codice e link di invito. La gara non si mette in pausa; risultati online non entrano nei record personali.",
       "Multiplayer: 2 to 12 drivers in a private room with a code and an invite link. The race cannot be paused; online results do not count as personal bests.");
@@ -281,7 +332,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + multi + '</p><p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. Nella gara, prenota la sosta prima di lasciare Piazza Arringo. La sosta è automatica. Con il degrado attivo, cambia le gomme ogni cinque giri. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. Tagliare una curva costa 3 secondi. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. In a race, request a stop before leaving Piazza Arringo. Service is automatic. With wear enabled, change tyres every five laps. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. Corner cuts cost 3 seconds. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + multi + '</p><p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Scorri verso l’alto per ridurre la pressione sul pedale. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. In prova parti dai box. Il primo giro serve a prepararti. Prenota la sosta prima di lasciare Piazza Arringo e scegli le gomme appena entra il limitatore con 1, 2 o 3. Il tempo continua a scorrere. Al segnale END 60 riprendi la guida. Resta a destra della linea bianca continua fino alla sua fine davanti alla statua di Cecco d’Ascoli. Con il degrado attivo, controlla la percentuale di gomma rimasta. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. La frenata chiude l’ala fino alla successiva linea bianca DRS. Alla chicane del Duomo l’ala si chiude anche se non freni. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. Il taglio costa 3 secondi solo quando tutte e quattro le gomme perdono il contatto con l’asfalto e la linea bianca. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. Slide upwards to ease off either pedal. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. Time trials begin with an out lap from the pits. Request a stop before leaving Piazza Arringo and pick tyres when the limiter engages with 1, 2 or 3. The clock keeps running. Take control at END 60. Stay to the right of the solid white line until it ends by the statue of Cecco d’Ascoli. With wear enabled, watch the tyre life indicator. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Braking closes the flap until the next white DRS line. The flap also closes at the cathedral chicane if you coast in. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. A cut costs 3 seconds only when all four tyres lose contact with the asphalt and white line. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -289,7 +340,7 @@
   function info() {
     show(
       txt("Il circuito", "The circuit"),
-      '<p>Corso Vittorio Emanuele, Porta Tufilla, Lungotronto, centro storico, Porta Romana, Via Dino Angelini, Piazza Roma, Via XX Settembre e Piazza Arringo. ' + txt("Si torna su Corso Vittorio Emanuele per chiudere il giro di 3,49 km. L’ingresso ai box passa da Via Dante Alighieri e prosegue su Viale De Gasperi.", "The 3.49 km lap ends back on Corso Vittorio Emanuele. The pit lane runs from Via Dante Alighieri to Viale De Gasperi.") + '</p><p>' + txt("Pista immaginaria adattata alle corse. Raggi di curva, larghezze e pendenze sono stati regolarizzati. Le altezze mancanti e le facciate sono ricostruite. Il modello digitale del terreno ha una risoluzione di circa 30 m.", "This fictional circuit has been adapted for racing. Corner radii, widths and slopes have been adjusted. Façades and missing heights are estimates. The terrain model has a resolution of about 30 m.") + '</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL 1.0</a><br><a href="geo/osm.json" download>' + txt("Geometrie urbane", "City geometry") + '</a> · <a href="geo/track.json" download>' + txt("Tracciato adattato", "Adapted track") + '</a></p><p>Contains modified Copernicus Sentinel data 2025.<br>Produced using Copernicus data and information funded by the European Union – EU-DEM layers.</p><p><a href="geo/credits.txt" target="_blank">' + txt("Fonti e rilievi", "Sources and elevation") + '</a> · <a href="vendor/three.LICENSE.txt" target="_blank">Three.js</a> · <a href="assets/fonts/OFL.txt" target="_blank">Barlow</a></p><p>' + txt("Monumenti da modelli 3D Warehouse di Giorgio S., Marco Scoccia e guido C., ridotti e adattati. Facciate lungo il percorso ricostruite da un rilievo a vista delle vie.", "Landmarks from 3D Warehouse models by Giorgio S., Marco Scoccia and guido C., reduced and adapted. Façades along the lap rebuilt from a visual survey of the streets.") + ' <a href="geo/credits.txt" target="_blank">' + txt("Elenco dei modelli", "List of models") + '</a></p><p>' + txt("Foto di riferimento per la copertina", "Cover reference photo") +
+      '<p>Corso Vittorio Emanuele, Porta Tufilla, Lungotronto, centro storico, Porta Romana, Via Dino Angelini, Piazza Roma, Via XX Settembre e Piazza Arringo. ' + txt("Si torna su Corso Vittorio Emanuele per chiudere il giro di 3,53 km. L’ingresso ai box passa da Via Dante Alighieri e prosegue su Viale De Gasperi.", "The 3.53 km lap ends back on Corso Vittorio Emanuele. The pit lane runs from Via Dante Alighieri to Viale De Gasperi.") + '</p><p>' + txt("Pista immaginaria adattata alle corse. Raggi di curva, larghezze e pendenze sono stati regolarizzati. Le altezze mancanti e le facciate sono ricostruite. Il modello digitale del terreno ha una risoluzione di circa 30 m.", "This fictional circuit has been adapted for racing. Corner radii, widths and slopes have been adjusted. Façades and missing heights are estimates. The terrain model has a resolution of about 30 m.") + '</p><p><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL 1.0</a><br><a href="geo/osm.json" download>' + txt("Geometrie urbane", "City geometry") + '</a> · <a href="geo/track.json" download>' + txt("Tracciato adattato", "Adapted track") + '</a></p><p>Contains modified Copernicus Sentinel data 2025.<br>Produced using Copernicus data and information funded by the European Union – EU-DEM layers.</p><p><a href="geo/credits.txt" target="_blank">' + txt("Fonti e rilievi", "Sources and elevation") + '</a> · <a href="vendor/three.LICENSE.txt" target="_blank">Three.js</a> · <a href="assets/fonts/OFL.txt" target="_blank">Barlow</a></p><p>' + txt("Monumenti da modelli 3D Warehouse di Giorgio S., Marco Scoccia e guido C., ridotti e adattati. Facciate lungo il percorso ricostruite da un rilievo a vista delle vie.", "Landmarks from 3D Warehouse models by Giorgio S., Marco Scoccia and guido C., reduced and adapted. Façades along the lap rebuilt from a visual survey of the streets.") + ' <a href="geo/credits.txt" target="_blank">' + txt("Elenco dei modelli", "List of models") + '</a></p><p>' + txt("Foto di riferimento per la copertina", "Cover reference photo") +
         ' · <a href="https://commons.wikimedia.org/wiki/File:Ascoli_Piceno_piazza_del_Popolo.PNG" target="_blank" rel="noopener">Ascoli Piceno, Piazza del Popolo</a> © ITASVE · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>. ' +
         txt("Copertina rielaborata con IA, distribuita con la stessa licenza.", "AI-assisted cover adaptation released under the same license.") + '</p>',
     );
@@ -306,18 +357,18 @@
     );
   }
   function matches(r) {
-    return r.mode === cfg.mode && r.weather === (cfg.weather === 2 ? 2 : 0) && r.assist === cfg.assist &&
+    return r.mode === cfg.mode && r.weather === (cfg.weather >= 2 ? cfg.weather : 0) && r.assist === cfg.assist &&
       (!cfg.mode || (r.laps === cfg.laps && r.wear === cfg.wear && r.qualifying === cfg.qualifying));
   }
   function personal() { return records.find(matches)?.time; }
   function record(time) {
     const idx = records.findIndex(matches);
     if (idx >= 0 && records[idx].time <= time) return false;
-    const rec = { mode: cfg.mode, weather: cfg.weather === 2 ? 2 : 0, assist: cfg.assist, time,
+    const rec = { mode: cfg.mode, weather: cfg.weather >= 2 ? cfg.weather : 0, assist: cfg.assist, time,
       laps: cfg.laps, wear: cfg.wear, qualifying: cfg.qualifying };
     if (idx < 0) records.push(rec);
     else records[idx] = rec;
-    save("times-piazza", records);
+    save("times-ct27-v3", records);
     return true;
   }
   function recordList() {
@@ -333,7 +384,7 @@
                 (r.mode ? " · " + r.laps + txt(" giri", " laps") +
                   (r.wear ? txt(" · degrado", " · wear") : "") + (r.qualifying ? " · Q" : "") : "") +
                 '<small class="muted">' +
-                (r.weather === 2 ? settings[1][2][2][1] : txt("Asciutto", "Dry")) +
+                (r.weather === 3 ? txt("Variabile", "Variable") : r.weather === 2 ? settings[1][2][2][1] : txt("Asciutto", "Dry")) +
                 " · " +
                 settings[2][2][r.assist][1] +
                 "</small></span><b>" +
@@ -371,10 +422,12 @@
     c.lineJoin = "round";
     c.lineCap = "round";
     const xy = (p) => [(p.x + 418) * sc + w / 2, (p.z + 138) * sc + h / 2];
-    function road(path, stroke, width) {
+    function road(path, stroke, width, from = 0, to = path.L) {
       c.beginPath();
-      for (let i = 0; i < path.n; i += 2) c.lineTo(...xy(path.nodes[i]));
-      if (path === tr) c.closePath();
+      c.moveTo(...xy(path.at(from)));
+      for (let i = Math.ceil(from / path.ds); i < path.n && path.nodes[i].s < to; i += 2)
+        c.lineTo(...xy(path.nodes[i]));
+      c.lineTo(...xy(path.at(to)));
       c.strokeStyle = stroke;
       c.lineWidth = width;
       c.stroke();
@@ -394,9 +447,27 @@
       road(tr, "#101623cf", 14);
       road(tr.pit, "#6be4fd", 4);
     }
-    road(tr, "#f9fbfc", live ? 7 : 6.5);
+    AP.sectors.forEach(({ start }, i) => {
+      const color = live ? run.sectorColor(i) : AP.sectorColors.neutral;
+      road(tr, color, live ? 8 : 7, start, AP.sectors[i + 1]?.start);
+      if (live) {
+        const label = $("split" + i), time = run.player.splits[i];
+        label.style.color = color;
+        label.textContent = "S" + (i + 1) + "  " + (time == null ? "—" : time.toFixed(3));
+      }
+    });
+    for (const { start } of AP.sectors) dot(tr.at(start), 5, "#fff", "#101520");
+    if (live) for (const s of AP.drsLines) {
+        const p = tr.at(s), [x, y] = xy(p);
+        c.beginPath();
+        c.moveTo(x - p.dz * 11, y + p.dx * 11);
+        c.lineTo(x + p.dz * 11, y - p.dx * 11);
+        c.strokeStyle = "#ffffff";
+        c.lineWidth = 5;
+        c.stroke();
+    }
     if (live && run) {
-      for (let b of run.rivals) if (!b.finish) dot(run.sampleFor(b), 8, b.team.color, "#101520");
+      for (let b of run.rivals) if (!b.finish) dot(run.sampleFor(b), 8, b.team.color, b.team.color === "#101116" ? "#ced3df" : "#101520");
       const replay = run.ghost;
       if (replay) dot(tr.at(replay.s), 9, "#79eeff", "#142531");
       dot(run.sample, 13, run.player.team.color, "#ffffff");
@@ -432,7 +503,10 @@
     } else {
       const terrain = new Image();
       terrain.src = "geo/satellite.jpg";
-      const [land, , model] = await Promise.all([getJSON("land"), terrain.decode(), AP.model.load("geo/city.bin")]);
+      const [land, , model, roofs] = await Promise.all([
+        getJSON("land"), terrain.decode(), AP.model.load("geo/city.bin"), getJSON("roofs")
+      ]);
+      osm.roofs = roofs;
       world = await makeWorld(can, tr, osm, land, terrain, loading, model);
     }
     return world;
@@ -443,9 +517,12 @@
   }
   function release() {
     key = {};
+    thumbs.clear();
+    stripPointer = null;
+    place(0);
     document.querySelectorAll(".held").forEach((e) => e.classList.remove("held"));
   }
-  const { prepareAudio, quiet, tone, motor } = AP.sound(cfg, () => state === "drive");
+  const { prepareAudio, quiet, tone, motor, radio } = AP.sound(cfg, () => state === "drive");
   async function launch(isTour, order = null) {
     if (state === "boot") return;
     if (modal.open) modal.close();
@@ -460,6 +537,7 @@
       await loading(96, txt("Griglia di partenza", "Starting grid"));
       $("menu").hidden = true;
       $("game").hidden = false;
+      $("touch").hidden=false;
       $("race").hidden = isTour;
       $("explore").hidden = !isTour;
       if (isTour) {
@@ -469,16 +547,19 @@
         updateTour();
         world.render(tour, cfg);
       } else {
-        run = new AP.Session(tr, cfg, order);
+        run = new AP.Session(tr, cfg, order, order ? Object.fromEntries(run.cars.map(d=>[d.id,d.number])) : null);
         if (!cfg.mode) run.replay = get(ghostKey(), null);
-        count = 3.25;
+        // No session frames or start lights until the grid choice is made.
+        state = "grid";
+        count = 0;
         flashEnd = 0;
         tools();
         hud();
         world.render({ run, count }, cfg);
       }
       $("loading").hidden = true;
-      state = isTour ? "tour" : "drive";
+      if (!isTour) return tyrePicker("grid");
+      state = "tour";
       tick = performance.now();
       actStart = tick;
       frameId = requestAnimationFrame(frame);
@@ -495,6 +576,7 @@
     }
   }
   function endRace() {
+    picking = null;
     state = "end";
     release();
     quiet();
@@ -507,9 +589,11 @@
         action("menu", txt("Menu principale", "Main menu")) + "</div>", "menu");
       return;
     }
+    run.classify();
     const pb = record(run.time);
     show(
       txt("Arrivo · " + run.position + "° posto", "Finish · P" + run.position),
+      '<div class="finish-ribbon">'+livery(run.player)+run.player.team.name+' · '+run.player.number+'</div>'+
       '<div class="over">' +
         (pb ? txt("Nuovo record personale", "New personal best") : txt("Tempo finale", "Final time")) +
         '</div><div class="record">' +
@@ -532,6 +616,7 @@
   // The three steps of a room race: build the world, wait for the others, start on the server clock.
   async function prepare(link, race, order, players) {
     const ticket = ++boot;
+    picking = null;
     if (modal.open) modal.close();
     release();
     quiet();
@@ -544,14 +629,16 @@
     await loading(96, txt("Griglia di partenza", "Starting grid"));
     if (ticket !== boot) return null;
     $("menu").hidden = $("explore").hidden = true;
-    $("game").hidden = $("race").hidden = $("board").hidden = false;
-    run = new AP.Session(tr, race, order, players);
+    $("game").hidden = $("race").hidden = $("board").hidden = $("touch").hidden = false;
+    run = new AP.Session(tr, race, order, null, players);
     count = 5;
     flashEnd = 0;
     state = "wait";
     tools();
     hud();
     world.render({ run, count }, look());
+    // Until the start signal. Whoever does not choose keeps the tyres that suit the weather.
+    tyrePicker("grid");
     return run;
   }
   function waiting(text) {
@@ -569,6 +656,7 @@
   function halt() {
     if (state === "boot" || state === "wait") return toMenu();
     if (state !== "drive") return;
+    picking = null;
     state = "end";
     cancelAnimationFrame(frameId);
     release();
@@ -582,13 +670,14 @@
       txt("Gara in corso", "Race on"),
       "<p>" + txt("Le altre auto non si fermano.", "The other cars do not stop.") + '</p><div class="stack">' +
         action("resume", txt("Riprendi", "Resume"), true) +
-        action("reset", txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)")) +
+        (!run.pitPilot ? action("reset", txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)")) : "") +
         action("mpRetire", txt("Abbandona la gara", "Retire from the race")) +
         "</div>",
       "resume",
     );
   }
   function toMenu() {
+    picking = null;
     cancelAnimationFrame(frameId);
     boot++;
     online = null;
@@ -603,7 +692,7 @@
     tools();
   }
   function pause() {
-    if (state !== "drive") return;
+    if (state !== "drive" || picking) return;
     if (online) return raceMenu();
     state = "pause";
     release();
@@ -617,7 +706,7 @@
         fmt(run.time) +
         '</p><div class="stack">' +
         action("resume", txt("Riprendi", "Resume"), true) +
-        action("reset", txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)")) +
+        (!run.pitPilot ? action("reset", txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)")) : "") +
         action("start", txt("Ricomincia", "Restart")) +
         action("menu", txt("Menu principale", "Main menu")) +
         "</div>",
@@ -645,11 +734,11 @@
   function shift(direction) {
     if (state !== "drive" || !cfg.gearbox || count > 0) return;
     const p = run.player;
-    if (!run.shift(direction) && direction < 0 && p.gear > 1 && p.pit < 0) message(txt("Giri troppo alti", "Revs too high"));
+    if (!run.shift(direction) && direction < 0 && p.gear > 1 && !run.pitPilot) message(txt("Giri troppo alti", "Revs too high"));
   }
   function pit() {
-    if (state !== "drive" || !run.race) return;
-    if (run.lap === run.laps) {
+    if (state !== "drive" || picking) return;
+    if (run.race && run.lap === run.laps) {
       message(txt("Box chiusi nell’ultimo giro", "Pits closed on the last lap"));
       return;
     }
@@ -659,6 +748,7 @@
       return;
     }
     run.pitRequest = !run.pitRequest;
+    radio(run.pitRequest);
     document.querySelector("[data-act=pit]").setAttribute("aria-pressed", run.pitRequest);
     message(run.pitRequest ? txt("Sosta prenotata", "Pit stop requested") : txt("Sosta annullata", "Pit stop cancelled"));
   }
@@ -674,7 +764,7 @@
     if (tour.pos >= 1065 && tour.pos <= 1100) place = "Ponte Nuovo · Porta Tufilla";
     if (tour.pos >= 1125 && tour.pos <= 1155) place = "Porta Tufilla";
     if (tour.pos >= 1300 && tour.pos <= 1358) place = "Santa Maria Intervineas";
-    if (tour.pos >= 3228 && tour.pos <= 3287)
+    if (tour.pos >= 3268 && tour.pos <= 3327)
       place = txt("Battistero e Duomo", "Baptistery and Cathedral");
     $("landmark").textContent = tour.overview ? "Ascoli Piceno" : place;
     $("distance").textContent = km(tour.pos) + " / " + km(tr.L) + " km";
@@ -700,6 +790,11 @@
     tools();
   }
   function closePanel() {
+    if (picking) {
+      if (picking === "grid" && online) selectTyre(run.player.compound);
+      else if (picking === "grid") toMenu();
+      return;
+    }
     if (rooms.dismiss()) return;
     if (state === "pause" || (online && state === "drive")) resume();
     else if (state === "end") toMenu();
@@ -736,6 +831,13 @@
           cfg.laps + '"></div><div class="stack">' + action("setLaps", "OK", true) + '</div>');
         $("lapsInput").select();
         break;
+      case "setDriver":
+        cfg.car=Number($("inside").querySelector("input[name=squad]:checked").value);
+        cfg.number=AP.raceNumber($("raceNumber").value);
+        save("game",cfg);
+        setup();
+        modal.close();
+        break;
       case "setLaps":
         cfg.laps = AP.raceLaps($("lapsInput").value || cfg.laps);
         save("game", cfg);
@@ -759,14 +861,21 @@
         break;
       case "gearbox":
         cfg.gearbox = +!cfg.gearbox;
+        cfg.gearsByMode[cfg.assist] = cfg.gearbox;
         save("game", cfg);
         setup();
+        break;
+      case "tyre":
+        selectTyre(Number(b.dataset.val));
         break;
       case "grid":
         launch(false, run.order().map((d) => d.id));
         break;
       case "choice":
         cfg[b.dataset.keyname] = Number(b.dataset.val);
+        if (b.dataset.keyname === "assist") cfg.gearbox = cfg.gearsByMode[cfg.assist] ?? +(cfg.assist === 2);
+        if (!cfg.mode && cfg.weather === 3) cfg.weather = 0;
+        settings = sessionSettings();
         save("game", cfg);
         tools();
         modal.close();
@@ -875,6 +984,10 @@
     KeyD: "right",
   };
   addEventListener("keydown", (e) => {
+    if (picking && /^Digit[123]$/.test(e.code) && !e.repeat) {
+      selectTyre(Number(e.code.slice(-1))-1);
+      return;
+    }
     if (modal.open) return;
     if (state === "menu" && e.code === "Enter" && document.activeElement.tagName !== "BUTTON") {
       e.preventDefault();
@@ -883,6 +996,7 @@
     }
     if (state === "tour" && e.code === "Escape") return toMenu();
     if (state !== "drive") return;
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") key.pressure=key.throttle=0.55;
     if (keys[e.code]) {
       e.preventDefault();
       key[keys[e.code]] = true;
@@ -891,24 +1005,25 @@
     if (e.repeat) return;
     if (e.code === "Escape" || e.code === "KeyP") pause();
     if (e.code === "KeyC") camera();
-    if (e.code === "KeyB") pit();
+    if (e.code === "KeyB" && !e.repeat) pit();
     if (e.code === "KeyE") drs();
     if (e.code === "KeyX") shift(1);
     if (e.code === "KeyZ") shift(-1);
     if (e.code === "KeyM") toggleAudio();
-    if (e.code === "KeyR" && count <= 0) {
+    if (e.code === "KeyR" && count <= 0 && !run.pitPilot) {
       run.resetRoad();
       message(txt("Riposizionamento · +2 s", "Reset · +2 s"));
     }
   });
   addEventListener("keyup", (e) => {
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") key.pressure=key.throttle=1;
     if (keys[e.code]) key[keys[e.code]] = false;
   });
   // The way the driver holds the phone during the countdown, or on resuming, is straight ahead.
   let sensed = 0;
   addEventListener("deviceorientation", (e) => {
-    if (!cfg.tilt || !tiltable || e.beta == null || e.gamma == null) return;
-    sensor.sample(e.beta, e.gamma, screen.orientation?.angle ?? window.orientation ?? 0, (e.timeStamp - sensed) / 1000);
+    if (state !== "drive" || !cfg.tilt || !tiltable || !Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return;
+    sensor.sample(e.beta, e.gamma, screen.orientation?.angle ?? window.orientation ?? 0, recentre ? 0 : (e.timeStamp - sensed) / 1000);
     sensed = e.timeStamp;
     if (count > 0 || recentre) sensor.centre();
     recentre = false;
@@ -927,11 +1042,16 @@
   });
   // One thumb works both pedals: it slides from one to the other without leaving the glass.
   const pedalKeys = [...document.querySelectorAll("[data-key]")], thumbs = new Map();
-  function tread(id, pedal) {
-    if (pedal) thumbs.set(id, pedal);
+  function tread(id, pedal, origin) {
+    if (pedal) thumbs.set(id, {pedal, y:origin, amount:1});
     else thumbs.delete(id);
+    syncPedals();
+  }
+  function syncPedals() {
     for (const b of pedalKeys) {
-      const on = [...thumbs.values()].includes(b);
+      const amount = Math.max(0,...[...thumbs.values()].map(t=>t.pedal===b ? t.amount : 0));
+      const on = amount>0;
+      key[b.dataset.key==="go" ? "throttle" : "pressure"]=amount||1;
       key[b.dataset.key] = on;
       b.classList.toggle("held", on);
     }
@@ -940,19 +1060,26 @@
     el.onpointerdown = (e) => {
       e.preventDefault();
       el.setPointerCapture(e.pointerId);
-      tread(e.pointerId, el);
+      tread(e.pointerId, el, e.clientY);
     };
     el.onpointermove = (e) => {
       const under = pedalKeys.find((b) => {
         const r = b.getBoundingClientRect();
         return e.clientX >= r.left && e.clientX <= r.right;
       });
-      if (under && thumbs.has(e.pointerId) && under !== thumbs.get(e.pointerId)) tread(e.pointerId, under);
+      const press=thumbs.get(e.pointerId);
+      if (!press) return;
+      if (under && under!==press.pedal) tread(e.pointerId,under,e.clientY);
+      else {
+        press.amount=clamp(1+(e.clientY-press.y)/clamp(innerHeight*0.23,72,112),0.05,1);
+        syncPedals();
+      }
     };
     el.onpointerup = el.onlostpointercapture = el.onpointercancel = (e) => tread(e.pointerId);
     el.oncontextmenu = (e) => e.preventDefault();
   }
   // The steering strip: the distance of the thumb from the centre is the steering angle.
+  let stripPointer = null;
   const strip = $("strip"), knob = strip.firstElementChild;
   // The knob is 30 px wide and stays inside the strip.
   const place = (at) => (knob.style.left = "calc(50% + " + at + " * (50% - 15px))");
@@ -964,14 +1091,18 @@
   }
   strip.onpointerdown = (e) => {
     e.preventDefault();
+    if (stripPointer !== null) return;
+    stripPointer = e.pointerId;
     strip.setPointerCapture(e.pointerId);
     strip.classList.add("held");
     thumb(e);
   };
   strip.onpointermove = (e) => {
-    if (strip.classList.contains("held")) thumb(e);
+    if (stripPointer === e.pointerId) thumb(e);
   };
-  strip.onpointerup = strip.onlostpointercapture = strip.onpointercancel = () => {
+  strip.onpointerup = strip.onlostpointercapture = strip.onpointercancel = (e) => {
+    if (e.pointerId !== stripPointer) return;
+    stripPointer = null;
     delete key.tilt;
     strip.classList.remove("held");
     place(0);
@@ -1013,36 +1144,38 @@
     updateTour();
   };
   let tele = {};
-  // The assisted brake pulses at every step, so the pedals show their mean pressure.
+  // Show the actual demand after automatic braking and throttle cuts.
   const pedal = { gas: 0, brake: 0 };
   function pedals(dt) {
     const f = 1 - Math.exp(-dt * 9),
       p = run.player;
-    pedal.gas = lerp(pedal.gas, key.go && !p.brakes ? 1 : 0, f);
-    pedal.brake = lerp(pedal.brake, p.brakes ? 1 : 0, f);
+    pedal.gas = lerp(pedal.gas, p.throttle, f);
+    pedal.brake = lerp(pedal.brake, run.onLimiter ? +p.brakes : p.pressure, f);
   }
   function hud() {
     let p = run.player,
       s = run.sample,
-      speed = Math.round(p.v * 3.6);
-    const rpm = run.revs(p);
+      speed = Math.round(Math.hypot(p.v-p.reverse,p.vy) * 3.6);
+    const rpm = Math.min(1,run.revs(p)+0.24*p.wheelspin);
     $("rev").firstElementChild.style.clipPath = "inset(0 " + (100 - (Math.round(rpm * 15) / 15) * 100) + "% 0 0)";
     $("rpm").textContent = String(Math.round(80 + rpm * 160) * 50).replace(/(\d{3})$/, " $1");
     $("kmh").textContent = speed;
-    $("gear").textContent = p.gear;
+    $("gear").textContent = p.reverse ? "R" : p.gear;
+    if (diagnostics) {
+      const row = $("physics");
+      row.hidden = false;
+      row.textContent = "δ " + (p.delta*180/Math.PI).toFixed(1) + "°  vy " + p.vy.toFixed(1) +
+        " m/s  ω " + p.yawRate.toFixed(2) + " rad/s  grip ×" + run.grip(p).toFixed(2) +
+        (p.abs ? " ABS" : "") + (p.tc ? " TC" : "") + (p.esc ? " ESC" : "");
+    }
     $("gas").style.strokeDasharray = Math.round(pedal.gas * 100) + " 100";
     $("brake").style.strokeDasharray = Math.round(pedal.brake * 100) + " 100";
-    // G-forces from the change of speed and heading since the last frame, smoothed.
-    const heading = Math.atan2(s.dz, s.dx) + p.yaw,
-      step = run.t - tele.t;
-    if (tele.run !== run) tele = { run, lat: 0, lon: 0 };
-    else if (step > 0) {
-      const f = 1 - Math.exp(-step * 9),
-        turn = Math.atan2(Math.sin(heading - tele.h), Math.cos(heading - tele.h));
-      tele.lat = lerp(tele.lat, clamp((p.v * turn) / step / 9.81, -3, 3), f);
-      tele.lon = lerp(tele.lon, clamp((p.v - tele.v) / step / 9.81, -3, 3), f);
-    }
-    Object.assign(tele, { t: run.t, v: p.v, h: heading });
+    // Body accelerations include tyre sideslip, even with no heading change.
+    if (tele.run !== run) tele = { run, lat: 0, lon: 0, t: 0 };
+    const f = 1 - Math.exp(-(run.t-tele.t)*9);
+    tele.lat = lerp(tele.lat, clamp(p.ay/9.81,-3,3), f);
+    tele.lon = lerp(tele.lon, clamp(p.ax/9.81,-3,3), f);
+    tele.t = run.t;
     // The dot shows the force on the driver: up under braking, left in a right-hand bend.
     const reach = 50 / Math.max(3, Math.hypot(tele.lat, tele.lon));
     $("gdot").style.left = 50 - tele.lat * reach + "%";
@@ -1065,21 +1198,23 @@
       tele.told = true;
     }
     tele.ready = ready;
-    const ahead = run.cfg.mode && p.pit < 0 && p.v > 5 ? run.gapAhead(p) : Infinity;
-    $("gapBox").hidden = !(ahead < 10);
-    $("gapBox").classList.toggle("tow", p.tow > 0.15);
-    $("gap").textContent = "+" + ahead.toFixed(2);
+    $("gapBox").hidden = run.t >= run.gapUntil;
+    if (!$("gapBox").hidden) $("gap").textContent = "+" + run.sectorGap.toFixed(3) + " s";
     const elapsed = run.time - run.lapStart;
     $("clock").textContent = fmt(run.qualifying ? 600 - run.t : run.race ? run.time : elapsed);
-    $("lap").textContent = (run.qualifying ? txt("QUALIFICHE", "QUALIFYING") :
+    $("lap").textContent = (p.outLap ? "OUT LAP" : run.qualifying ? txt("QUALIFICHE", "QUALIFYING") :
       txt("GIRO ", "LAP ") + run.lap + (run.race ? "/" + run.laps : " / ∞")) +
       (run.cfg.mode ? "  ·  P" + run.position + "/" + run.cars.length : "");
     $("best").textContent = run.race ? txt("Giro  ", "Lap  ") + fmt(elapsed)
       : txt("Record  ", "Best  ") + fmt(run.qualifying ? p.best : personal());
-    const life = Math.ceil(100 * clamp(1 - run.tyreAge(p) / 5, 0, 1));
-    $("tyres").textContent = run.wear ? txt("Gomme ", "Tyres ") + life + "%" : "";
+    const tyre = AP.tyres[p.compound];
+    const life = Math.ceil(100 * clamp(1 - run.tyreAge(p) / tyre.life, 0, 1));
+    $("tyres").textContent = tyre.code + (run.wear ? " " + life + "%" : "") +
+      (p.esc ? " ESC" : p.abs ? " ABS" : p.tc ? " TC" : p.lockup>0.3 ? " LOCK" : p.wheelspin>0.32 ? " SLIP" : " "+Math.round(p.heat)+"°");
+    $("tyres").style.color = tyre.color;
     $("tyres").classList.toggle("worn", life <= 20);
-    $("wear").hidden = !run.wear;
+    $("tyreBar").hidden = !run.wear;
+    $("tyreBar").firstElementChild.style.background = tyre.color;
     $("tyreBar").firstElementChild.style.width = life + "%";
     $("damage").hidden = !run.damage;
     $("damage").textContent = txt("Danni ", "Damage ") + Math.round(p.damage * 100) + "%";
@@ -1091,8 +1226,8 @@
       " KM   /   " +
       Math.round(s.y) +
       " M";
-    $("count").textContent = online && count > 3 ? "" : count > 0 ? Math.min(3, Math.ceil(count)) : count > -0.77 ? txt("VIA!", "GO!") : "";
-    $("hint").textContent =
+    $("count").textContent = state === "grid" || (online && count > 3) ? "" : count > 0 ? Math.min(3, Math.ceil(count)) : count > -0.77 ? txt("VIA!", "GO!") : "";
+    $("hint").textContent = state === "grid" ? "" :
       performance.now() < flashEnd
         ? flash
         : count > 0 || (p.s < 3 && run.t < 6)
@@ -1106,7 +1241,9 @@
     if (p.pit >= 0) {
       warn = run.pitTime > 0
         ? txt("Sosta  ·  ", "Pit stop  ·  ") + run.pitTime.toFixed(1) + " s"
-        : p.pit < AP.pitRules.release ? "BOX  ·  60 km/h" : txt("Uscita box", "Pit exit");
+        : p.waiting ? txt("Attendi · corsia occupata","Hold · traffic")
+        : run.pitPilot && !run.onLimiter ? txt("Ingresso box","Pit entry")
+        : run.onLimiter ? "BOX  ·  60 km/h" : txt("Uscita box · Guida tu", "Pit exit · Take control");
     } else if (run.pitRequest && p.s >= 0 && tr.entry - mod(p.s, tr.L) < 330) {
       warn = txt("Ingresso automatico ai box", "Automatic pit entry");
     } else if (count <= 0) {
@@ -1120,7 +1257,7 @@
           break;
         }
       }
-      const cap = run.speedLimit[s.i];
+      const cap = run.speedLimit[s.i]*Math.sqrt(run.grip(p));
       if (dist < 1e4) {
         danger = p.v > cap * 1.03;
         warn =
@@ -1143,14 +1280,15 @@
     $("notice").classList.toggle("danger", danger);
     const bp = document.querySelector("[data-act=pit]");
     if (bp) bp.setAttribute("aria-pressed", run.pitRequest || p.pit >= 0);
-    motor(rpm, key.go && !p.brakes);
+    motor(rpm, p.throttle, Math.min(1, p.v/10) *
+      clamp((Math.max(Math.abs(p.slipF),Math.abs(p.slipR))-0.07)*5 + p.wheelspin+p.lockup,0,1));
     drawMap(true);
     if (online) rooms.hud();
   }
   function wetFx(t) {
     const can = $("weather"),
       c = can.getContext("2d");
-    if (run?.cfg.weather !== 2 || state !== "drive") {
+    if (state !== "drive" || !run?.rain) {
       if (can.width > 2) can.width = 1;
       return;
     }
@@ -1160,9 +1298,10 @@
     }
     c.clearRect(0, 0, can.width, can.height);
     c.lineWidth = 1;
+    c.globalAlpha = Math.min(1, run.rain * 2);
     c.strokeStyle = "#e7f2ff58";
     c.beginPath();
-    for (let i = 0; i < 170; i++) {
+    for (let i = 0; i < 170 * run.rain; i++) {
       let x = mod(i * 719.9 - t * 0.21, can.width),
         y = (i * 67.3 + t * (0.49 + (i % 5) * 0.25)) % can.height;
       c.moveTo(x, y);
@@ -1172,9 +1311,9 @@
   }
   const rooms = AP.lobby({ $, txt, show, modal, cfg, get, save, action, fmt, livery, toMenu,
     prepare, waiting, begin, halt, sound: prepareAudio,
-    driving: () => state === "drive", idle: () => state === "menu" });
+    driving: () => state === "drive" || state === "flag", cooling: () => state === "flag", idle: () => state === "menu" });
   function frame(now) {
-    if (state !== "drive" && state !== "tour") return;
+    if (state !== "drive" && state !== "tour" && state !== "flag") return;
     const dt = clamp((now - tick) / 1000, 0.0001, 0.15);
     if (fps) {
       fps.n++;
@@ -1206,6 +1345,22 @@
         updateTour();
       }
       world.render(tour, cfg);
+    } else if (state==="flag") {
+      if (online) {
+        run.sync((online.link.now() - online.go) / 1000);
+        online.link.pump();
+      }
+      const done=run.coolDown(dt);
+      world.render({run,count},look());
+      wetFx(now);
+      hud();
+      $("hint").textContent="";
+      $("notice").textContent=txt("Bandiera a scacchi","Chequered flag");
+      $("notice").classList.remove("danger");
+      if (done) {
+        endRace();
+        return;
+      }
     } else {
       const prev = count;
       if (online) {
@@ -1214,11 +1369,16 @@
       } else count -= dt;
       if (Math.ceil(prev) !== Math.ceil(count) && count > -1 && prev < 3.1) tone(count <= 0 ? 970 : 495);
       if (count <= 0) {
-        let rem = Math.min(dt, -count);
-        while (rem > 1e-6) {
-          let step = Math.min(1 / 90, rem);
+        if (picking === "grid") selectTyre(run.player.compound);
+        let pad;
+        try {
+          pad = window.navigator?.getGamepads?.().find(p => p?.mapping === "standard");
+        } catch { /* Embedded browsers can deny gamepad access. */ }
+        const controls = padInput(picking ? null : pad,key,shift);
+        run.frame(Math.min(dt, -count), step => {
           const lap = run.lapTimes.length;
-          run.step(step, key);
+          run.step(step, controls);
+          if (run.player.choosing && !picking) tyrePicker("stop");
           pedals(step);
           if (!run.race && run.lapTimes.length > lap) {
             const time = run.lapTimes[lap];
@@ -1227,20 +1387,35 @@
             message((!run.lastValid ? txt("Giro non valido", "Invalid lap") :
               pb ? txt("Nuovo record", "New best") : txt("Giro ", "Lap ") + (lap + 1)) + " · " + fmt(time), 3200);
           }
-          rem -= step;
-        }
+        });
         if (run.wear && run.lap < run.laps && !run.pitRequest && run.player.pit < 0 &&
-          run.tyreAge(run.player) >= 4 && run.warnedSet !== run.pitVisits) {
+          run.tyreAge(run.player) >= AP.tyres[run.player.compound].life-1 && run.warnedSet !== run.pitVisits) {
           run.warnedSet = run.pitVisits;
           message(txt("Gomme usurate · Prenota i box", "Worn tyres · Request a stop"), 3500);
         }
-        if (run.hit > 0.95 && run.t - run.lastImpact < dt) tone(72);
+        if (run.hit && run.lastImpact !== run.feedbackAt) {
+          run.feedbackAt = run.lastImpact;
+          if (run.t-run.lastImpact < 0.16) {
+            tone(72);
+            if (cfg.audio && run.hit>0.45) window.navigator?.vibrate?.(Math.round(36*run.hit));
+          }
+        }
       }
       online?.link.pump();
       world.render({ run, count }, look());
+      if (picking==="stop") {
+        $("inside").querySelector(".stop-clock").textContent=fmt(run.t-run.player.stoppedAt);
+        $("inside").querySelector(".tyre-info span").textContent=surfaceLabel();
+      }
       wetFx(now);
       hud();
-      if (run.finished) {
+      if (run.finished && run.race) {
+        release();
+        state="flag";
+        $("touch").hidden=true;
+        tone(970);
+        if (online) rooms.crossed(run);
+      } else if (run.finished) {
         endRace();
         return;
       }

@@ -105,7 +105,7 @@ button:active {
   isolation: isolate;
 }
 /* Keep the wheels above the controls without stretching the paving or skyline. */
-#menu::before {
+#teamCover {
   content: "";
   position: absolute;
   z-index: -2;
@@ -113,7 +113,9 @@ button:active {
   right: 0;
   height: calc(106.5% - clamp(112px, 17vh, 180px));
   aspect-ratio: 16 / 9;
-  background: url(assets/grid.png) center / cover no-repeat;
+  width:auto;
+  object-fit:cover;
+  pointer-events:none;
   mask-image: linear-gradient(90deg, transparent, black 26%);
 }
 #menu::after {
@@ -286,14 +288,16 @@ h1 em {
 }
 #dock {
   position: absolute;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 22px;
+  gap: 10px 22px;
   left: var(--edge);
   right: var(--edge);
   bottom: 0;
-  height: clamp(112px, 17vh, 180px);
+  height: auto;
+  padding-top: 12px;
+  background: #080c12ed;
   border-top: 1px solid #ffffff43;
   padding-bottom: calc(20px + env(safe-area-inset-bottom));
 }
@@ -632,6 +636,16 @@ progress::-webkit-progress-value {
   width: clamp(150px, 18vw, 290px);
   filter: drop-shadow(0 1px 4px #000b);
 }
+#splits {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 5px;
+  padding: 5px 8px;
+  background: #070c16db;
+  font: 700 13px/1.2 Race;
+  font-variant-numeric: tabular-nums;
+}
 .local {
   display: flex;
   align-items: center;
@@ -835,16 +849,18 @@ progress::-webkit-progress-value {
 #tyres.worn + #tyreBar div {
   background: #ffba44;
 }
-#gapBox {
-  margin-left: auto;
-  text-align: right;
+#timing #gapBox {
+  margin-top: 5px;
+  color: #58e9b0;
+  white-space: nowrap;
 }
-#gapBox span {
-  display: block;
-  margin-bottom: 0.4em;
+#timing #gapBox span {
+  font-size: 10px;
 }
-#gapBox.tow b {
-  color: var(--green);
+#timing #gap {
+  display: inline;
+  margin-left: 4px;
+  font-size: 16px;
 }
 #sector {
   display: block;
@@ -1052,9 +1068,7 @@ progress::-webkit-progress-value {
     font-size: 20px;
     min-height: 50px;
   }
-  #dock {
-    height: 105px;
-  }
+  #dock { gap: 7px; }
   #trace {
     width: 74px;
   }
@@ -1074,13 +1088,8 @@ progress::-webkit-progress-value {
     bottom: 100px;
   }
   #speedo {
-    font-size: 7.4px;
-  }
-  #sector {
-    font-size: 1.5em;
-  }
-  #drs {
-    padding: 0.75em 1em 0.7em;
+    font-size: 8px;
+    padding: 8px;
   }
   #inTools .round {
     height: 35px;
@@ -1117,12 +1126,12 @@ progress::-webkit-progress-value {
   :root {
     --edge: 5.7vw;
   }
-  #menu::before {
+  #teamCover {
     top: auto;
     bottom: calc(24% + max(72px, 8.5vh) + 82px + env(safe-area-inset-bottom));
     height: clamp(56.25vw, 35vh, 85vw);
     width: 100%;
-    background-position: 91% center;
+    object-position: 91% center;
     mask-image: linear-gradient(transparent, black 15%, black 91%, transparent);
   }
   #menu::after {
@@ -1166,8 +1175,8 @@ progress::-webkit-progress-value {
     gap: 6px;
   }
   #dock {
-    height: calc(21% + env(safe-area-inset-bottom) + 12px);
-    flex-direction: column;
+    grid-template-columns: 1fr;
+    height: auto;
     justify-content: center;
     gap: 1.6vh;
     padding-bottom: calc(24px + env(safe-area-inset-bottom));
@@ -1277,21 +1286,34 @@ progress::-webkit-progress-value {
   #hero .primary {
     min-height: 44px;
   }
+}
+@media (pointer: coarse), (max-width: 860px), (max-height: 570px) {
   #speedo {
-    width: auto;
+    width: clamp(94px, 25vw, 120px);
+    padding: 7px;
+    font-size: 8px;
   }
-  .revs b,
-  .gforce {
-    display: none;
-  }
+  .gforce, .revs b, .dial small, #sector { display: none; }
+  .gauges { margin: 3px 0; justify-content: center; }
+  .dial { width: 76px; height: 70px; }
+  .dial strong { font-size: 29px; }
+  .dial b { font-size: 18px; }
   .telemetry {
-    flex-wrap: wrap;
-    gap: 0.8em;
+    flex-direction: column;
+    align-items: stretch;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    gap: 4px;
+    text-align: center;
+    font-size: 11px;
   }
-  #wear {
-    order: 1;
-    flex-basis: 100%;
-  }
+  #drs { font-size: 16px; height: 40px; }
+  #hudLeft { width: clamp(100px, 30vw, 146px); gap: 4px; }
+  #hudLeft #liveMap { width: 100%; }
+  #splits { flex-direction: column; font-size: 12px; gap: 1px; }
+  .local { font-size: 12px; gap: 3px; }
+  .local svg { display: none; }
 }
 @media (max-height: 570px) and (orientation: landscape) {
   :root {
@@ -1311,7 +1333,7 @@ progress::-webkit-progress-value {
     width: 17px;
   }
   #dock {
-    height: 20vh;
+    height: auto;
     min-height: 64px;
   }
   #hero {
@@ -1350,9 +1372,12 @@ progress::-webkit-progress-value {
   #sector {
     display: none;
   }
-  #liveMap {
-    width: 107px;
-  }
+  #hudLeft { width: min(22vw, 140px); }
+  #speedo { width: 114px; }
+  .dial { flex-direction: row; gap: 5px; height: 30px; width: auto; }
+  .dial svg { display: none; }
+  .dial span { font-size: 9px; }
+  #drs { height: 36px; }
   .local {
     font-size: 13px;
   }
@@ -1407,11 +1432,33 @@ progress::-webkit-progress-value {
   text-decoration: underline;
 }
 #setup {
+  grid-column: 1/-1;
+  grid-row: 2;
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
-  margin-top: clamp(14px, 3.2vh, 36px);
   font-weight: 700;
 }
+.tyre-info { display:flex; align-items:center; gap:9px; color:#c2ccda; font-weight:700; }
+.tyre-info svg { width:20px; height:20px; }
+.stop-clock { color:#ffca58; font: bold 22px Race; font-variant-numeric:tabular-nums; }
+.compound-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; margin-top:18px; }
+.compound-list button {
+  position:relative; flex-direction:column; gap:7px; padding:16px 3px;
+  border:1px solid #ffffff30; border-bottom:3px solid var(--stripe);
+  border-radius:10px; background:linear-gradient(150deg,#252f40,#10151f);
+}
+.compound-list button:hover, .compound-list button:focus-visible { border-color:var(--stripe); background:#263144; }
+.compound-list strong { font: bold clamp(16px,4.4vw,25px) Race; text-transform:uppercase; }
+.compound-list i {
+  display:grid; place-items:center; background:#0a0c11; border:4px solid;
+  color:var(--stripe); border-radius:50%; font:bold 26px Race;
+  width:clamp(47px,12vw,66px); aspect-ratio:1; margin:5px 0;
+  box-shadow:0 0 0 5px #090b10,0 6px 12px #0008,inset 0 0 0 4px #181d24;
+}
+.compound-list span, .compound-list small { font-size:clamp(12px,3vw,16px); line-height:1.15; color:#d5dce7; }
+.compound-list kbd { position:absolute; top:6px; left:7px; color:#a5b2c2; }
+@media (pointer:coarse), (max-width:480px) { .compound-list kbd { display:none; } }
 #setup button, .team-row button, #lapsInput {
   background: #0c111bef;
   border: 1px solid #ffffff47;
@@ -1473,9 +1520,7 @@ progress::-webkit-progress-value {
 }
 @media (max-aspect-ratio: 1/1) {
   #setup {
-    position: absolute;
-    bottom: max(72px, 8.5vh);
-    width: calc(100% - 2 * var(--edge));
+    width: 100%;
     flex-wrap: wrap;
     font-size: clamp(12px, 3.55vw, 16px);
   }
@@ -1489,19 +1534,19 @@ progress::-webkit-progress-value {
     grid-template-columns: 1fr 1fr;
   }
   #setup button:only-child { grid-column: 1 / -1; }
-  #menu::before { bottom: calc(24% + max(72px, 8.5vh) + 99px + env(safe-area-inset-bottom)); }
+  #teamCover { bottom: calc(24% + max(72px, 8.5vh) + 99px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 1100px) and (orientation: landscape) {
   #setup button { padding: 0 8px; gap: 6px; font-size: 14px; }
 }
 @media (max-height: 570px) and (orientation: landscape) {
-  #menu::before { height: 87%; }
+  #teamCover { height: 87%; }
   #menu::after {
     background:
       linear-gradient(90deg, #080c12ed, #080c1299 30%, transparent 62%),
       linear-gradient(0deg, #080c12 13%, transparent 28%);
   }
-  #setup { margin-top: 2vh; font-size: 13px; flex-wrap: wrap; }
+  #setup { font-size: 13px; }
   #setup button { min-height: 34px; padding: 0 7px; gap: 5px; font-size: 13px; }
   #hero .primary { margin-top: 2vh; }
   #hero .eyebrow { display: none; }
@@ -1514,6 +1559,26 @@ progress::-webkit-progress-value {
     min-width: 78px;
     height: 52px;
   }
+}
+@media (max-height: 360px) and (orientation: landscape) {
+  .pit-call { top: 52px; height: 40px; }
+  #hudLeft .local { display: none; }
+  #hudLeft #liveMap { max-width: 115px; }
+  #speedo, #hudLeft { bottom: max(75px, calc(60px + env(safe-area-inset-bottom))); }
+}
+@media (max-height: 660px) and (orientation: portrait) {
+  #speedo { font-size: 7px; padding: 5px; }
+  .dial { height: 44px; flex-direction: row; gap: 4px; }
+  .dial svg, #hudLeft .local { display: none; }
+  #hudLeft { gap: 2px; }
+  #notice { top: 123px; }
+}
+@media (max-width: 360px) and (orientation: portrait) {
+  #hudLeft { width: 25vw; }
+  #speedo { width: 25vw; padding: 4px; }
+  .dial { width: 100%; }
+  .telemetry { font-size: 10px; }
+  #notice { top: 128px; }
 }
 .classification {
   font-variant-numeric: tabular-nums;
@@ -1541,7 +1606,7 @@ progress::-webkit-progress-value {
   .brand {
     font-size: 14px;
   }
-  .byline a {
+  .byline {
     font-size: 11px;
   }
   .identity {
@@ -1975,4 +2040,75 @@ dialog select:disabled {
   #netWarn {
     top: 45%;
   }
+}
+
+/* Reserve space for all setup rows. The cover belongs to the first row. */
+#menu:not([hidden]) {
+  display:grid;
+  grid-template-rows:minmax(265px,1fr) auto;
+  grid-template-columns:100%;
+  overflow-y:auto;
+}
+#teamCover, #hero, #menu header { grid-area:1/1/2/2; }
+#teamCover { height:100%; }
+#dock {
+  grid-area:2/1/3/2;
+  position:relative;
+  inset:auto;
+  margin:0 var(--edge);
+  padding-bottom:calc(35px + env(safe-area-inset-bottom));
+}
+#hero { top:55%; }
+.byline { grid-area:2/1/3/2; bottom:calc(7px + env(safe-area-inset-bottom)); }
+@media (max-aspect-ratio:1/1) {
+  #menu:not([hidden]) { grid-template-rows:minmax(320px,1fr) auto; }
+  #teamCover {
+    height:54%;
+    bottom:calc(7vh + 17px);
+    object-position:80% center;
+  }
+  #hero { top:14%; height:calc(86% - 10px); }
+  #dock { padding-top:5px; gap:9px; }
+  #setup { display:flex; flex-wrap:wrap; }
+  #setup button { flex:1 0 auto; min-height:36px; }
+  #tour { padding-top:7px; }
+  .subtitle { font-size:clamp(15px,3.8vw,22px); }
+}
+@media (max-height:570px) and (orientation:landscape) {
+  #menu:not([hidden]) { grid-template-rows:minmax(180px,1fr) auto; }
+  #dock { padding:4px 0 calc(21px + env(safe-area-inset-bottom)); gap:4px; }
+  #hero { top:60%; }
+  #setup button { min-height:30px; }
+  .byline { bottom:2px; }
+  .compound-list { margin-top:8px; }
+  .compound-list button { padding:7px; }
+  .compound-list i { width:42px; }
+  #inside { padding:14px 20px; }
+}
+
+.squads { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0; }
+.squads label, #raceNumber {
+  display:flex; align-items:center; gap:9px; min-height:48px; padding:6px 12px;
+  background:#0c111b; color:white; border:1px solid #ffffff47; border-radius:6px;
+  cursor:pointer; font:inherit;
+}
+.squads label:has(:checked) { background:#361921; border-color:#ff5949; }
+.squads input { accent-color:#ff3426; margin:0; }
+.squads .livery { flex:none; }
+#raceNumber { width:82px; text-align:center; font:italic 800 24px Race; }
+@media(max-width:500px) { .squads { grid-template-columns:1fr; } }
+.finish-ribbon {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin:6px 0 16px;
+  font:700 16px Race,sans-serif;
+  text-transform:uppercase;
+}
+.finish-ribbon::after {
+  content:"";
+  height:24px;
+  flex:1;
+  background:repeating-conic-gradient(#fff 0 25%,#15171a 0 50%) 0/16px 16px;
+  mask-image:linear-gradient(to right,transparent,#000);
 }

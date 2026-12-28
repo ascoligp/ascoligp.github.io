@@ -63,6 +63,28 @@
   function facade(i) {
     return tex(512, 512, (c, w, h) => {
       stone(c, w, h, ["#ead8bc", "#e3c3a1", "#d8cbb8", "#e5cdb2", "#f4e5cf"][i], i === 4 ? 32 : 16);
+      // UV repeats span two bays and two floors. Keep the church stone bare.
+      if (i < 4) for (const x of [128,384]) for (const y of [128,384]) {
+        c.fillStyle = "#392e274a";
+        c.fillRect(x-48,y-66,106,153);
+        c.fillStyle = "#eee1cb";
+        c.fillRect(x-43,y-68,86,139);
+        c.fillStyle = x===y ? "#44474a" : "#605852";
+        c.fillRect(x-35,y-59,70,120);
+        c.fillStyle = "#c2ac94";
+        c.fillRect(x-2,y-59,4,120);
+        c.fillRect(x-35,y-19,70,4);
+        const shutter = ["#4c5449","#674d3e","#56544e","#475448"][i];
+        for (const side of [-1,1]) {
+          const left = x + (x===y && i%2 ? 18 : 59)*side - 16;
+          c.fillStyle = shutter;
+          c.fillRect(left,y-60,32,122);
+          c.fillStyle = "#201d192e";
+          for (let j=-54;j<60;j+=6) c.fillRect(left+3,y+j,26,2);
+        }
+        c.fillStyle = "#f4e3cd";
+        c.fillRect(x-52,y+66,104,10);
+      }
       grit(c, w, h, 26);
     });
   }
@@ -94,26 +116,41 @@
         grit(c, w, h, 29);
       }),
     );
+    // Cool, porous travertine on Piazza Arringo. Keep the stream used
+    // for the other facades and the distribution of trees unchanged.
+    const saved = seed;
+    seed = 16433;
+    mk("travertine", tex(512,512,(c,w,h) => {
+      stone(c,w,h,"#e1d9c9",32);
+      for (let i=0;i<12000;i++) {
+        const x=rand()*w, y=rand()*h;
+        c.fillStyle = i%3 ? "#54432f25" : "#fffceb50";
+        c.fillRect(x,y,1+rand()*5,0.6+rand());
+      }
+      grit(c,w,h,34);
+    }));
+    seed = saved;
     for (let k = 0; k < 5; k++) mk("wall" + k, facade(k));
-    mk(
-      "tile",
-      tex(256, 256, (c, w, h) => {
-        for (let x = 0; x < w; x += 16) {
-          let grad = c.createLinearGradient(x, 0, x + 16, 0);
-          grad.addColorStop(0, "#88442b");
-          grad.addColorStop(0.4, "#e99863");
-          grad.addColorStop(0.81, "#e28d56");
-          grad.addColorStop(1, "#6f3a29");
-          c.fillStyle = grad;
-          c.fillRect(x, 0, 16, h);
+    // Reclaimed pantiles. Shade the curved barrel independently of the
+    // patches of pale lime, fired clay and darkened joints in each course.
+    mk("coppi", tex(256, 256, (c,w,h) => {
+      for (let x=0;x<w;x+=16) {
+        const curve=c.createLinearGradient(x,0,x+16,0);
+        curve.addColorStop(0,"#35271fa3");
+        curve.addColorStop(0.32,"#fff9e536");
+        curve.addColorStop(0.6,"#fff8ea03");
+        curve.addColorStop(1,"#412d2482");
+        for (let y=0;y<h;y+=32) {
+          c.fillStyle=pick(["#e9c2a8","#cda992","#d39b80","#bc9b8e","#cbb6a5","#edd2bd"]);
+          c.fillRect(x,y,16,32);
+          c.fillStyle="#543a3380";
+          c.fillRect(x,y,16,2);
         }
-        for (let y = 0; y < h; y += 32) {
-          c.fillStyle = "#592f2177";
-          c.fillRect(0, y, w, 3);
-        }
-        grit(c, w, h, 38);
-      }),
-    );
+        c.fillStyle=curve;
+        c.fillRect(x,0,16,h);
+      }
+      grit(c,w,h,49);
+    }));
     mk(
       "strada",
       tex(256, 256, (c, w, h) => {
@@ -223,8 +260,33 @@
     mk("wallAd", banner("CENTO TORRI", "#131c2a", "#fbfbf7", 3.3));
     mk("redAd", banner("ASCOLI GP", "#e82622", "#ffffff", 3.7));
     mk("gantry", banner("ASCOLI GP", "#111722", "#ffffff", 4.5));
+    mk("pitStart",tex(256,256,(c,w,h)=>{
+      c.fillStyle="#22272c";
+      c.fillRect(0,0,w,h);
+      for(const [r,color] of [[121,"#ec3026"],[98,"#fff"]]) {
+        c.fillStyle=color;
+        c.beginPath();
+        c.arc(128,128,r,0,2*pi);
+        c.fill();
+      }
+      c.font="900 123px Arial";
+      c.textAlign="center";
+      c.fillStyle="#101015";
+      c.fillText("60",128,172);
+    },false));
     mk("pitEnd", banner("END 60", "#06834c", "#fff", 1.8));
-    mk("boxAd", banner("BOX", "#161b28", "#fff", 4.5));
+    mk("drs", tex(512,256,(c,w,h) => {
+      c.fillStyle = "#fff";
+      c.fillRect(0,0,w,h);
+      c.fillStyle = "#080808";
+      c.textBaseline = "middle";
+      c.textAlign = "center";
+      c.font = "900 194px Arial, sans-serif";
+      c.fillText("DRS",w/2,h*0.55,w-40);
+    },false));
+    for (const { id, team } of AP.grid)
+      mk("bay" + id, banner(team.name.toUpperCase() + "  /  " + (id%2 ? "B" : "A"), team.color,
+        team.color === "#ffcb16" || team.color === "#f7f5ea" ? "#101116" : "#fff"));
     mk(
       "chev",
       tex(256, 256, (c) => {
@@ -281,12 +343,38 @@
         c.fillRect(37, 34, 446, 222);
         c.fillStyle = "#d5dad9";
         c.fillRect(65, 49, 386, 5);
-        c.fillStyle = "#8c1a14";
-        c.fillRect(55, 164, 397, 68);
-        c.fillStyle = "#646e78";
-        for (let j = 0; j < 5; j++) c.fillRect(55 + j * 76, 93, 61, 61);
+        // Work lights, timing monitors, rolling cabinets and spare wheels.
+        for (let j=0;j<4;j++) {
+          const x=124+j*68;
+          c.fillStyle="#465060";
+          c.fillRect(x,88,64,47);
+          c.fillStyle="#182434";
+          c.fillRect(x+3,91,58,40);
+          for (let row=0;row<6;row++) {
+            c.fillStyle=["#81e4b7","#e8bc5e","#f4f6fa"][(j+row)%3];
+            c.fillRect(x+8,95+row*6,7,2);
+            c.fillRect(x+19,95+row*6,14+(j*9+row*4)%22,2);
+          }
+          c.fillStyle="#697080";
+          c.fillRect(x,156,65,66);
+          c.fillStyle="#d0d5da";
+          c.fillRect(x-1,151,68,5);
+          c.fillStyle="#363e49";
+          for (let row=0;row<5;row++) c.fillRect(x+4,161+row*12,56,8);
+          for (const k of [3,53]) c.fillRect(x+k,222,9,10);
+        }
+        for(const x of [51,405]) for(let row=0;row<4;row++) {
+          const y=114+row*30;
+          c.fillStyle="#34373d";
+          c.fillRect(x,y,61,28);
+          c.fillStyle="#20232b";
+          c.fillRect(x+4,y+1,49,26);
+          c.fillStyle=x===51?"#d43431":"#e6e1d6";
+          c.fillRect(x+8,y+3,4,22);
+        }
       }),
     );
+    AP.sector.materials(mk);
     return m;
   }
   function section(name, all, m, x, z) {
@@ -328,9 +416,10 @@
         B = add(b, v),
         C = add(c, v),
         D = add(d, v);
-      const u = name === "stone" ? width / 6 : 1,
-        t = name === "stone" ? length / 6 : 1,
-        h = name === "stone" ? height / 6 : 1;
+      const masonry = name === "stone" || name === "travertine";
+      const u = masonry ? width / 6 : 1,
+        t = masonry ? length / 6 : 1,
+        h = masonry ? height / 6 : 1;
       quad(name, a, b, B, A, color, shade * 0.82, u, h);
       quad(name, c, d, D, C, color, shade * 0.74, u, h);
       quad(name, d, a, A, D, color, shade * 0.57, t, h);

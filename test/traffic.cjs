@@ -1,12 +1,144 @@
 const assert = require("node:assert/strict");
-for (const k of ["track", "field", "engine"]) require("../src/simulation/" + k + ".js");
+for (const k of ["track", "field", "vehicle", "engine"]) require("../src/simulation/" + k + ".js");
 const tr = AP.trackFrom(require("../public/geo/track.json"));
 assert.equal(AP.teams.length, 6);
 for (const t of AP.teams) assert.equal(AP.grid.filter((d) => d.team === t).length, 2);
 assert.equal(new Set(AP.grid.map((d) => d.number)).size, 12);
 assert.equal(new Set(AP.grid.map((d) => d.team.color)).size, 6);
+assert.deepEqual([0, 2, 5].map(i => [AP.teams[i].color, AP.teams[i].accent]), [
+  ["#101116", "#e32232"], ["#15a14d", "#101116"], ["#e32232", "#15a14d"]
+]);
+assert.equal(new Set(AP.grid.map(car => AP.pitRules.stop(car.id))).size, 12);
+for (const car of AP.grid) {
+  const session = new AP.Session(tr, { mode: 1, car: car.id, assist: 0 });
+  const p = session.player;
+  assert.equal(session.position, 12);
+  Object.assign(p, { s: tr.entry, lat: 0 });
+  session.enterPit(p, tr.entry - 1);
+  for (let i = 0; i < 2000 && !p.choosing; i++) session.drivePit(p, 1 / 90);
+  assert(p.choosing && session.onLimiter && p.v>0 && p.pit<AP.pitRules.stop(p.id));
+  for (let i=0;i<2000 && p.v>0;i++) session.drivePit(p,1/90);
+  assert.equal(p.pit, AP.pitRules.stop(car.id));
+  assert.equal(p.lat, AP.pitRules.offset);
+}
 assert.equal(new AP.Session(tr, { mode: 0, weather: 0, assist: 0 }).rivals.length, 0);
 const race = (weather) => new AP.Session(tr, { mode: 1, weather, assist: 0 });
+const grid = () => race(0).order().map(p => p.id).join(",");
+assert(new Set(Array.from({ length: 5 }, grid)).size > 1);
+
+// Both player and AI must wait for fast traffic before pulling out.
+for (const playerFirst of [true,false]) {
+  const pit = new AP.Session(tr,{mode:1,number:71});
+  assert.equal(pit.player.number,71);
+  const pair=[pit.player,pit.rivals[0]];
+  const [leaving,passing]=playerFirst ? pair : pair.reverse();
+  const stop=AP.pitRules.stop(leaving.id);
+  for (const p of pair) Object.assign(p,{origin:tr.entry,entryLat:0,served:true});
+  Object.assign(leaving,{pit:stop,lat:AP.pitRules.offset,v:0});
+  Object.assign(passing,{pit:stop-14,lat:-1.32,v:AP.pitRules.limit});
+  pit.drivePit(leaving,1/90);
+  assert(leaving.waiting && leaving.pit===stop && leaving.v===0);
+  passing.pit=stop+9;
+  pit.drivePit(leaving,1/90);
+  assert(!leaving.waiting && leaving.pit>stop);
+}
+
+// Send the full field through the pits at 0.4 second intervals.
+// Cycle the order across adjacent stalls and check the whole queue clears.
+{
+  const session=race(0);
+  const cars=[...session.cars].sort((a,b)=>(a.id*5)%12-(b.id*5)%12);
+  let exits=0;
+  for(let n=0;n<4500 && exits<12;n++) {
+    for(const [i,p] of cars.entries()) {
+      if(n===i*36) {
+        Object.assign(p,{s:tr.entry,v:20,lat:0});
+        session.enterPit(p,tr.entry-0.1);
+      }
+      if(p.pit<0) continue;
+      if(p.pit<AP.pitRules.start) assert(!p.choosing);
+      session.drivePit(p,1/90);
+      if(p.choosing) {
+        assert(session.onLimiter && p.pit<AP.pitRules.start+0.2);
+        session.chooseTyre(1);
+        assert.equal(p.pitTime,0);
+      }
+      if(p.pit>=AP.pitRules.release) {
+        assert.equal(p.pitVisits,1);
+        p.pit=-1;
+        exits++;
+      }
+    }
+    for(const p of cars) if(p.pit>=0) for(const b of cars) if(b.pit>=0 && b.id>p.id)
+      assert(Math.abs(p.pit-b.pit)>=5.33 || Math.abs(p.lat-b.lat)>=2,"Pit overlap");
+  }
+  assert.equal(exits,12);
+}
+
+// The gap uses the previous passage at this line, independent of car speeds.
+const clock = race(0), driver = clock.player;
+const { neutral, slower, personal, fastest } = AP.sectorColors;
+const colors = () => AP.sectors.map((_, i) => clock.sectorColor(i));
+assert.deepEqual(colors(), [neutral, neutral, neutral]);
+function pass(p, s, t) {
+  p.s = s;
+  clock.t = t;
+  clock.timing(p);
+}
+pass(clock.rivals[2], 1200, 29);
+pass(clock.rivals[1], 1200, 31.25);
+pass(driver, 1199, 32);
+assert.equal(clock.gapUntil, 0);
+pass(driver, 1200, 33);
+assert.equal(clock.sectorGap, 1.75);
+assert.equal(clock.gapUntil, 38);
+pass(driver, 2340, 65);
+assert.equal(clock.gapUntil, 0);
+pass(driver, tr.L, 96);
+assert.deepEqual(driver.splits, [33, 32, 31]);
+assert.deepEqual(colors(), [neutral, fastest, fastest]);
+pass(driver, tr.L + 1200, 128);
+assert.deepEqual(driver.splits, [32]);
+assert.deepEqual(colors(), [personal, neutral, neutral]);
+pass(driver, tr.L + 2340, 161);
+pass(driver, tr.L * 2, 191);
+assert.deepEqual(colors(), [personal, slower, fastest]);
+// A later passage takes the outright best. The player's improvement stays green.
+pass(clock.rivals[1], 2340, 165);
+pass(clock.rivals[1], tr.L, 193);
+assert.deepEqual(colors(), [personal, slower, personal]);
+clock.invalid = true;
+pass(driver, tr.L * 2 + 1200, 211);
+assert.deepEqual(colors(), [neutral, neutral, neutral]);
+assert.equal(clock.fastestSectors[0], 29000);
+
+// Brake, steering and sequential shifting become live at the limiter line.
+const exit = new AP.Session(tr, { mode: 1, assist: 2, gearbox: 1 });
+Object.assign(exit.player, { pit: AP.pitRules.release - 0.1, origin: tr.entry,
+  served: true, entryLat: 0, v: AP.pitRules.limit });
+assert(!exit.shift(1));
+exit.step(1 / 90, { stop: true });
+assert(exit.shift(1));
+exit.step(1 / 90, { stop: true, right: true });
+assert(exit.player.v < AP.pitRules.limit && exit.player.steer > 0 && exit.player.pit >= AP.pitRules.release);
+// Try to turn across the white line throughout the manual pit exit.
+const merge = new AP.Session(tr, { mode: 1, assist: 2, laps: 3 });
+const m = merge.player;
+Object.assign(m,{pit: AP.pitExit.line+1, origin: tr.entry, served: true, v: 19,
+  lat: -1.08, yaw: -0.07, s: tr.L+215, completed: 1});
+let lastLat;
+for (let i=0; i<400 && m.pit>=0; i++) {
+  lastLat=m.lat;
+  merge.step(1/90,{left:true,go:true});
+  if (m.pit>=0) {
+    const inner=m.lat-1.02-1.76*Math.abs(Math.sin(m.yaw));
+    assert(inner >= -tr.pit.at(m.pit).w+0.22-1e-6);
+  }
+}
+assert.equal(m.pit,-1);
+assert(m.merging && Math.abs(m.lat-lastLat-AP.pitExit.offset)<0.1);
+assert(Math.abs(m.s-tr.L-tr.exit)<1e-5);
+assert.equal(merge.penalty,0);
 assert(Math.abs(AP.gap({ s: tr.L - 2 }, { s: 3 }, tr.L) - 5) < 0.001);
 for (const wet of [0, 2]) {
   let s = race(wet),
@@ -52,7 +184,11 @@ for (let i = 0; i <= 600 * 90 && !quali.finished; i++) quali.step(1 / 90, { go: 
 assert.equal(quali.t, 600);
 assert(quali.finished && quali.cars.every((r) => Number.isFinite(r.best) && !r.pitVisits));
 const order = quali.order().map((r) => r.id);
-const longRace = new AP.Session(tr, cfg, order);
+const numbers = Object.fromEntries(quali.cars.map(p=>[p.id,p.number]));
+assert.equal(quali.player.number,1);
+assert.equal(new Set(Object.values(numbers)).size,12);
+const longRace = new AP.Session(tr, cfg, order, numbers);
+for (const p of longRace.cars) assert.equal(p.number,numbers[p.id]);
 assert(longRace.wear && longRace.race);
 for (const [i, id] of order.entries()) assert.equal(longRace.order()[i].id, id);
 let stopped = 0, released = false;
@@ -60,24 +196,28 @@ for (let i = 0; i < 800 * 90 && !longRace.finished; i++) {
   const p = longRace.player;
   if (longRace.lap === 5 && p.pit < 0) longRace.pitRequest = true;
   longRace.step(1 / 90, { go: true });
+  if (p.choosing) longRace.chooseTyre(0);
   if (p.pitTime > 0) {
     stopped++;
-    assert.equal(p.pit, AP.pitRules.stop);
+    assert.equal(p.pit, AP.pitRules.stop(p.id));
     assert.equal(p.lat, AP.pitRules.offset);
     assert.equal(p.v, 0);
   }
-  if (p.pit > 0 && p.pit < AP.pitRules.release) assert(p.v <= AP.pitRules.limit);
+  if (longRace.onLimiter) assert(p.v <= AP.pitRules.limit);
   if (p.pit > AP.pitRules.release && p.v > 25) released = true;
   if (i % 18 === 0) {
     for (const r of longRace.cars) {
-      if (r.pit >= 0 || r.merging) assert(!longRace.solid(r));
+      if (r.pit >= 0) assert(longRace.solid(r));
+      else if (r.merging) assert(!longRace.solid(r));
       assert(Number.isFinite(longRace.sampleFor(r).x + r.lat + r.s));
     }
   }
 }
 assert(longRace.finished && stopped >= 269 && released);
-assert(longRace.cars.every((r) => r.pitVisits === 1 && longRace.tyreAge(r) < 1.2 && !r.merging));
-console.log("Qualifying, 6 laps and 12 tyre changes OK");
+longRace.classify();
+assert(longRace.cars.every(r=>r.finish && !r.merging));
+assert(longRace.rivals.some(r=>r.pitVisits>0) && longRace.rivals.some(r=>!r.pitVisits));
+console.log("Qualifying and 6 laps with split strategies OK");
 
 // A rival just behind the line wins on corrected time when the player cut a corner.
 const penaltyRace = new AP.Session(tr, { mode: 1, laps: 1, assist: 0 });
@@ -87,3 +227,45 @@ Object.assign(penaltyRace.rivals[0], { s: tr.L - 22, v: 35, reaction: 0 });
 penaltyRace.step(1 / 90, { go: true });
 assert(penaltyRace.finished && penaltyRace.position === 2);
 assert.equal(penaltyRace.time, 3 + 1 / 90);
+penaltyRace.classify();
+assert(penaltyRace.order().every(d => d.finish > 0));
+assert.equal(penaltyRace.position, 2);
+
+// Sweep both sides of the body past the left-hand entry guide from the
+// two extreme approaches as well as a centred request.
+for (const lat of [-3.4,0,3.4]) {
+  const pit=race(0), p=pit.player, {paintFrom,divider,guide}=AP.pitRules;
+  Object.assign(p,{s:tr.entry,v:35,lat});
+  pit.enterPit(p,tr.entry-0.01);
+  let samples=0;
+  for (let n=0;n<400 && p.pit<32;n++) {
+    pit.drivePit(p,1/90);
+    const q=pit.sample, c=Math.cos(p.yaw), s=Math.sin(p.yaw);
+    for(const x of [-2.4,0,2.4]) for(const y of [-0.99,0.99]) {
+      const along=x*c-y*s, across=p.lat+x*s+y*c;
+      const X=q.x-q.dz*across+q.dx*along, Z=q.z+q.dx*across+q.dz*along;
+      for(let d=paintFrom;d<=divider+1;d+=0.1) {
+        const a=tr.pit.at(d), dx=X-a.x, dz=Z-a.z;
+        if(Math.abs(dx*a.dx+dz*a.dz)>0.08) continue;
+        const offset=dz*a.dx-dx*a.dz;
+        assert(offset>guide(d)+0.15 && offset<a.w);
+        samples++;
+      }
+    }
+  }
+  assert(samples>100);
+}
+
+// The post-flag animation consumes real time without restarting timing.
+for(const assist of [0,1,2]) {
+  const session=new AP.Session(tr,{mode:1,laps:1,assist,gearbox:+(assist===2)});
+  const p=session.player;
+  Object.assign(p,{s:tr.L-0.1,v:58,lat:0});
+  session.step(1/90,{go:true});
+  assert(session.finished);
+  const flag=session.time, line=p.s;
+  for(let i=1;i<=192;i++) assert.equal(session.coolDown(1/60),i===192);
+  assert(p.s>line+90 && p.v>0 && p.v<58 && p.completed===1);
+  assert.equal(session.time,flag);
+  assert.equal(session.lapTimes.length,1);
+}

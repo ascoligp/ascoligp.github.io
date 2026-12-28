@@ -1,18 +1,18 @@
 // Two cars per sestiere. A car keeps its identity when qualifying changes its grid slot.
 (function ({ mod, clamp }) {
   const teams = [
-    ["Porta Tufilla", "#e32232", "#101116", 27],
+    ["Porta Tufilla", "#101116", "#e32232", 27],
     ["Borgo Solestà", "#ffcb16", "#134cba", 11],
-    ["Porta Maggiore", "#12934f", "#101116", 31],
+    ["Porta Maggiore", "#15a14d", "#101116", 31],
     ["Piazzarola", "#f7f5ea", "#d81930", 41],
     ["Porta Romana", "#154cbd", "#eb1c30", 51],
-    ["Sant’Emidio", "#d91930", "#15a14d", 61],
+    ["Sant’Emidio", "#e32232", "#15a14d", 61],
   ].map(([name, color, accent, n]) => ({ name, color, accent, numbers: [n, n + 1] }));
   const grid = teams.flatMap((team, t) => team.numbers.map((number, seat) => {
     const id = t * 2 + seat;
     return {
       id, team, number,
-      pace: 1.034 + ((id * 7) % 12) * 0.0065,
+      pace: 0.977 + ((id * 7) % 12) * 0.0065,
       power: 1.055 + ((id * 5) % 11) * 0.007,
       preference: seat ? -1 : 1,
       s: -4 - id * 9,
@@ -39,7 +39,7 @@
     });
   }
   function plan(r, session, dt, cars) {
-    const { tr, t, speedLimit, wet } = session;
+    const { tr, t, speedLimit, water } = session;
     const q = tr.at(r.s),
       bound = q.w - 1.2;
     let lane = session.line[q.i],
@@ -56,12 +56,18 @@
     }
     nearby.sort((a, b) => a.d - b.d);
     const lead = nearby.find(({ other, d }) => d > 0 && Math.abs(other.lat - r.lat) < 2.45);
+    // Cover one inside line before turn-in. Never move across a car
+    // already alongside. A committed pass takes priority over defence.
+    const threat=nearby.find(({d,other})=>d < -7.5 && d > -17 && other.v>r.v+0.6);
+    r.defending=!!(threat && approach && r.attack>0.49 && !r.commit &&
+      !nearby.some(({d})=>Math.abs(d)<7.5));
+    if (r.defending) lane=Math.sign(tr.at(r.s+sight).k)*bound*0.54;
     r.commit = Math.max(0, r.commit - dt);
     if (t < 1.6) lane = r.lat;
     if (
       lead &&
       t > 1 &&
-      lead.d < Math.max(14, 1.05 * r.v) &&
+      lead.d < Math.max(14, (0.78+0.5*r.attack) * r.v) &&
       (!approach || lead.other.v < 4) &&
       (r.v > lead.other.v + 0.5 || target > lead.other.v + 1) &&
       !r.commit
@@ -75,7 +81,7 @@
       );
       if (choice !== undefined) {
         r.lane = choice;
-        r.commit = 1.35;
+        r.commit = 1.03+0.61*r.attack;
       }
     }
     r.passing = r.commit > 0;
@@ -101,18 +107,25 @@
       }
       if (d <= 0 || Math.abs(lateral) > (escape ? 2.16 : 2.25)) continue;
       // Brake to the leader's speed within the available distance.
-      const margin = 6.1 + r.v * (wet ? 0.14 : 0.08);
-      const safe = Math.sqrt(other.v ** 2 + 2 * (wet ? 11 : 16) * Math.max(0, d - margin));
+      const margin = 6.1 + r.v * (0.08 + 0.06 * water);
+      const safe = Math.sqrt(other.v ** 2 + 2 * (16 - 5 * water) * Math.max(0, d - margin));
       target = Math.min(target, safe, d < margin ? Math.max(0, other.v + (d - margin) * 1.6) : Infinity);
       if (d > 10 && d < 32 && !approach) target = Math.min(safe, target * 1.012);
     }
+    // Leave the return lane free beside the monument before Matteotti.
+    const approachExit = mod(r.s,tr.L);
+    if (approachExit > 193 && approachExit < tr.exit+5) right = Math.min(right,0.42);
     lane = clamp(left <= right ? clamp(lane, left, right) : r.lat, -bound, bound);
-    const rate = clamp((lane - r.lat) * 3.15, -4.6, 4.6) * Math.min(1, Math.max(escape ? 2.5 : 0, r.v) / 6);
-    const engine = (11.2 - 0.064 * r.v - 0.00075 * session.drag(r) * r.v * r.v) * session.grip(r) * r.power * (wet ? 0.75 : 1) - q.grade * 9;
-    const dv = clamp(target - r.v, -dt * (wet ? 17 : 24), dt * Math.max(0, engine));
+    const agility=4.6*Math.sqrt(session.grip(r)*(1-0.28*water));
+    const rate=clamp((lane-r.lat)*3.15+r.yawRate*2,-agility,agility)*
+      Math.min(1,Math.max(escape ? 2.5 : 0,r.v)/6);
+    r.yawRate*=Math.exp(-dt*5);
+    const engine = (11.2 - 0.064 * r.v - 0.00075 * session.drag(r) * r.v * r.v) * session.grip(r) * r.power * (1 - 0.25 * water) - q.grade * 9;
+    const dv = clamp(target - r.v, -dt * (24 - 7 * water)*session.grip(r), dt * Math.max(0, engine));
     r.stepping = dt * rate;
     r.nextV = t < r.reaction ? 0 : clamp(r.v + dv, 0, 86);
     r.brakes = dv < -0.03;
+    if (r.brakes) r.drs = 0;
     r.steer = clamp(q.k * 12 + rate * 0.09, -1, 1);
     r.yaw = Math.atan2(rate, Math.max(14, r.v));
   }
@@ -121,14 +134,16 @@
     const active = rivals.filter((r) => !r.finish);
     if (!active.length) return;
     const running = active.filter((r) => r.pit < 0);
-    const cars = [...running, p].filter((r) => session.solid(r));
+    const cars = [...running, p].filter((r) => r.pit<0 && session.solid(r));
     // Lateral speed of a car, for the closing speed of a side contact.
-    const drift = (r) => (r === p ? r.v * Math.sin(r.yaw) : r.stepping / dt);
+    const drift = (r) => (r === p ? r.v * Math.sin(r.yaw) + r.vy * Math.cos(r.yaw) : r.stepping / dt);
     // Plan against the same snapshot, then integrate and resolve contacts.
     for (const r of running) plan(r, session, dt, session.solid(r) ? cars : []);
     for (const r of active) {
+      const v0=r.v;
       if (r.pit >= 0) {
         session.drivePit(r, dt);
+        session.suspend(r,session.sampleFor(r),v0,dt,0);
         continue;
       }
       const prev = r.s;
@@ -137,7 +152,8 @@
       r.travel += dt * r.v;
       const edge = tr.at(r.s).w - 1.16;
       r.lat = clamp(r.lat + r.stepping, -edge, edge);
-      if (session.wear && session.tyreAge(r) >= 4.9) session.enterPit(r, prev);
+      session.suspend(r,tr.at(r.s),v0,dt,tr.at(r.s).k*r.v);
+      if (prev<tr.entry+r.completed*tr.L && r.s>=tr.entry+r.completed*tr.L && session.needsStop(r)) session.enterPit(r,prev);
       session.checkMerge(r);
     }
     // When three cars squeeze into a two-car gap, moving the middle car
@@ -157,6 +173,7 @@
             const sign = Math.sign(front.lat - back.lat);
             // Each car takes the flank of the other along the length that they share.
             const closing = sign * (drift(back) - drift(front)), shared = 2.675 - Math.abs(d) / 2;
+            if (!pass) session.impulse(back,front,closing,sign,-sign*Math.abs(d)/2);
             session.contact(back, [sign, 0.3, -Math.abs(d) / 2], [-sign, 0, 0], closing, shared);
             session.contact(front, [-sign, 0.3, Math.abs(d) / 2], [sign, 0, 0], closing, shared);
             const edge = tr.at(front.s).w - 1.16;
@@ -170,12 +187,12 @@
           const across = front.lat - back.lat, width = 1.04 - Math.abs(across) / 2;
           session.contact(back, [across / 2, 0.3, -2.65], [0, 0, 1], back.v - front.v, width);
           session.contact(front, [-across / 2, 0.3, 2.4], [0, 0, -1], back.v - front.v, width);
-          if (back === p && back.v - front.v > 4) session.impact(0.85);
-          back.v = Math.min(back.v, front.v * 0.985);
+          session.impulse(back,front,back.v-front.v,0,across/2);
         }
       if (!changed) break;
     }
     for (const r of active) session.timing(r);
   }
-  Object.assign(AP, { teams, grid, opponents, racingLine, advance, gap });
+  const raceNumber = value => clamp(Math.round(Number(value)||1),1,99);
+  Object.assign(AP, { raceNumber, teams, grid, opponents, racingLine, advance, gap });
 })(AP);

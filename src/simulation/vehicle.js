@@ -1,0 +1,158 @@
+// CT27. Body axes forward/right, positive yaw to the right. SI throughout.
+// Forces and inertia are divided by mass (N/kg and kg m²/kg).
+if (typeof require==="function") require("./chassis.js");
+(function ({ clamp, lerp, smooth, mod, pitExit }) {
+  const car = {
+    front: 1.658, rear: 1.682, height: 0.27, inertia: 2.45,
+    grip: 19.8, downforce: 0.0048, drag: 0.0008, rolling: 1.6,
+    drive: 13.7, powerFalloff: 0.075, brakes: 30, bias: 0.59,
+    frontSlope: 12, rearSlope: 14, // inverse radians, relative to peak
+    restitution: 0.09, friction: 0.56, lock: 0.56,
+    returnRate: 9.5, reversalRate: 12,
+    wetLoss: 0.28, escBrake: 3, halfTrack: 0.8,
+    halfLength: 2.3, halfWidth: 0.99,
+  };
+  const wheelbase = car.front + car.rear;
+  // Steering rates in normalized travel/s. TC reserve controls how much
+  // lateral capacity is protected when the driver asks for full power.
+  const profiles = [
+    { rate: 4, analog: 8, pedal: 7, reserve: 1, stability: 1, abs: true, pilot: true, wetReserve: 0.04 },
+    { rate: 4.6, analog: 10, pedal: 11, reserve: 0.92, stability: 0.64, abs: true, wetReserve: 0.12 },
+    { rate: 5, analog: 18, pedal: Infinity, reserve: 0, stability: 0, abs: false, wetReserve: 0 },
+  ];
+  const approach = (x, goal, step) => x + clamp(goal - x, -step, step);
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const steeringRange = v => Math.min(car.lock, 0.021 + 98 / (v*v + 98));
+  function commands(p, key, profile, dt) {
+    const digital = +!!key.right - +!!key.left;
+    const target = clamp(digital + (key.tilt || 0), -1, 1);
+    const reversing = target*p.steer < 0;
+    const rate = reversing ? car.reversalRate : !target ? car.returnRate : digital ?
+      profile.rate * (1 - 0.3*smooth(p.v/70)) : profile.analog;
+    p.steer = approach(p.steer, target, rate*dt);
+    p.pressure = key.stop ? clamp(key.pressure ?? 1, 0, 1) : 0;
+    // Soften the first few ticks of a digital pedal, but never delay
+    // lift-off or a brake input. Expert receives the raw trigger position.
+    const gas = key.go && !key.stop ? clamp(key.throttle ?? 1, 0, 1) : 0;
+    p.throttle = Math.min(gas,p.throttle+profile.pedal*dt);
+    p.delta = steeringRange(p.v) * p.steer;
+  }
+
+  // Pure pursuit aims at a movable lane, through the same steering rack
+  // as the manual modes. Only the assisted driver reads road curvature.
+  function pilot(run, path, p, q, grip, dt) {
+    const v = p.v, distance = clamp(0.39*v, 6, 24);
+    const goal = path.at(q.s + distance);
+    const room = Math.max(0, goal.w - 1.6);
+    p.lane = clamp(p.lane + dt * (p.steer * Math.min(v*0.52, 7) - 0.56*p.lane), -room, room);
+    const x = goal.x - goal.dz*p.lane - q.x + q.dz*p.lat;
+    const z = goal.z + goal.dx*p.lane - q.z - q.dx*p.lat;
+    const bearing = wrap(Math.atan2(z,x) - Math.atan2(q.dz,q.dx) - p.yaw);
+    const curvature = 2*Math.sin(bearing) / Math.max(3, Math.hypot(x,z));
+    p.delta = clamp(Math.atan(wheelbase*curvature) + 0.012*curvature*v*v/car.grip,
+      -car.lock, car.lock);
+
+    // Backward braking envelope includes downstream turns. Scale both
+    // corner speed and stopping distance with actual available traction.
+    const speeds = p.pit >= 0 ? run.pitSpeed : run.speedLimit;
+    const scale = (p.pit>=0 ? 0.94 : 1)*Math.sqrt(grip)*(0.983+0.18*smooth((speeds[q.i]-19)/26));
+    const now = speeds[q.i]*scale;
+    const ahead = speeds[path.at(q.s + Math.max(3, v*0.24)).i]*scale;
+    const brake = Math.max(4, (car.grip + car.downforce*v*v)*grip*(1-car.wetLoss*run.water)
+      * Math.sqrt(1 - Math.min(0.93, Math.abs(p.ay)/(car.grip*grip))**2) + 9.81*q.grade);
+    let demand = (now-ahead)/0.24 + (v-now)*3;
+    // In arcade races, let a closing car lift before the queue reaches
+    // a hairpin. A clear adjacent lane remains available for a pass.
+    if(run.race && run.solid(p) && p.pit<0) for(const b of run.rivals) {
+      if(!run.solid(b) || b.pit>=0 || Math.abs(b.lat-p.lat)>2.02) continue;
+      const gap=AP.gap(p,b,path.L), closing=v-b.v;
+      if(gap<=0 || gap>42 || closing<=0) continue;
+      const free=gap-6.25-0.11*v;
+      if(free<closing*1.2) demand=Math.max(demand,
+        closing*closing/(2*Math.max(0.35,free)) + Math.max(0,closing-free)*1.8);
+    }
+    const pedal = clamp(demand / brake, 0, 1);
+    p.autoBrake = approach(p.autoBrake, pedal, dt*8);
+    p.pressure = Math.max(p.pressure, p.autoBrake);
+    p.throttle *= p.pressure ? 0 : clamp(-demand/3, 0, 1);
+  }
+
+  // One short reverse manoeuvre per deliberate brake hold. Neither rack
+  // position nor the angle of a nearby wall determines gear selection.
+  function recover(p,key,dt) {
+    const stopped = p.v<0.15 && Math.abs(p.vy)<0.25;
+    if (p.pressure && !key.go && (stopped || p.heldBrake>0.6)) p.heldBrake+=dt;
+    else p.heldBrake=0;
+    const target = p.heldBrake>0.6 && p.heldBrake<2.1 ? 2.5*p.pressure : 0;
+    p.reverse=approach(p.reverse,target,dt*(target ? 5 : 10));
+    if (p.reverse) p.throttle=0;
+  }
+
+  function project(path, p, q, turn, dt) {
+    const heading = Math.atan2(q.dz,q.dx) + p.yaw + turn;
+    const c = Math.cos(heading), s = Math.sin(heading);
+    const x = q.x - p.lat*q.dz + dt*((p.v-p.reverse)*c - p.vy*s);
+    const z = q.z + p.lat*q.dx + dt*((p.v-p.reverse)*s + p.vy*c);
+    let next = q, distance = q.s;
+    for (let i=0; i<6; i++) {
+      const along = (x-next.x)*next.dx + (z-next.z)*next.dz;
+      if (Math.abs(along)<1e-7) break;
+      distance += along / clamp(1-p.lat*next.k,0.35,1.8);
+      next = path.at(distance);
+    }
+    p.lat = (z-next.z)*next.dx - (x-next.x)*next.dz;
+    p.yaw = wrap(heading - Math.atan2(next.dz,next.dx));
+    return next;
+  }
+
+  function wall(run, path, p, q, pit) {
+    if (Math.abs(p.lat) < q.w-2.95) return;
+    const side = Math.sign(p.lat);
+    const width = s => path.at(s).w + (pit ? 0 : AP.runoff(mod(s,path.L),side));
+    // Local wall tangent includes tapers and paved openings.
+    const slope = side*(width(q.s+0.5)-width(q.s-0.5))/Math.max(0.4,1-p.lat*q.k);
+    const angle = p.yaw - Math.atan(slope);
+    const nx = -side*Math.sin(angle), ny = -side*Math.cos(angle);
+    const x = -Math.sign(nx)*car.halfLength, y = -Math.sign(ny)*car.halfWidth;
+    const extent = -(nx*x + ny*y);
+    const line = pit && side<0 && q.s>=pitExit.line;
+    const edge = width(q.s) - (line ? Math.max(extent,1.25+1.76*Math.abs(Math.sin(p.yaw))) :
+      extent*Math.hypot(1,slope));
+    if (Math.abs(p.lat)<=edge) return;
+    p.lat = side*Math.max(0,edge);
+    const arm = x*ny-y*nx;
+    const closing = -((p.v-p.reverse)*nx + p.vy*ny + p.yawRate*arm);
+    if (closing<=0) return;
+    const impulse = closing*(1+car.restitution)/(1+arm*arm/car.inertia);
+    // Include contact rotation and the angular response to the normal impulse.
+    const tangent = -(p.v-p.reverse)*ny+p.vy*nx - extent*(p.yawRate+arm*impulse/car.inertia);
+    const friction = line ? 0 : clamp(-tangent/(1+extent*extent/car.inertia), -car.friction*impulse, car.friction*impulse);
+    p.v = Math.max(0,p.v + impulse*nx-friction*ny);
+    p.vy += impulse*ny+friction*nx;
+    p.yawRate += (arm*impulse-extent*friction)/car.inertia;
+    if (line || closing<0.7) return;
+    run.contact(p,[y,0.3,-x],[ny,0,-nx],closing);
+    p.damage = clamp(p.damage + run.damage*Math.max(0,impulse-1)/30,0,1);
+    if (run.t-run.lastImpact>0.47) {
+      run.lastImpact = run.t;
+      run.hit = clamp(closing/8,0.15,1);
+    }
+  }
+
+  function advance(run,p,dt,key) {
+    const pit = p.pit>=0, path = pit ? run.tr.pit : run.tr;
+    const q = run.sample, profile = p.finish ? profiles[0] : profiles[run.cfg.assist] || profiles[0];
+    commands(p,key,profile,dt);
+    recover(p,key,dt);
+    const grip = run.grip(p);
+    if (profile.pilot && !p.reverse) pilot(run,path,p,q,grip,dt);
+    p.brakes = p.pressure>0;
+    if (!pit && !p.finish) run.updateDrs(p);
+    run.autoGear(p);
+    const turn = AP.chassis.integrate(run,p,q,profile,grip,dt,car);
+    const next = project(path,p,q,turn,dt);
+    wall(run,path,p,next,pit);
+    return next.s;
+  }
+  AP.vehicle = { car, wheelbase, profiles, steeringRange, advance };
+})(AP);

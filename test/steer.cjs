@@ -31,3 +31,18 @@ assert.equal(AP.strip(0.05), 0);
 assert.equal(AP.strip(-0.75), -1);
 assert(AP.strip(0.4) > 0.3 && AP.strip(0.4) < 0.6);
 console.log("Tilt and strip steering OK");
+
+const readPad = AP.gamepad(), shifts = [];
+const device = { mapping:"standard", axes:[0.05],
+  buttons:Array.from({length:8},()=>({pressed:false,value:0})) };
+const input = () => readPad(device,{},d=>shifts.push(d));
+assert.deepEqual(input(),{});
+device.axes[0]=-0.5;
+device.buttons[7].value=0.63;
+device.buttons[5].pressed=true;
+const sample=input();
+assert(sample.go && sample.throttle===0.63 && sample.tilt<0);
+input();
+assert.deepEqual(shifts,[1]);
+assert.deepEqual(readPad(null,{},()=>{}),{});
+console.log("Gamepad stick, trigger, paddle edge and disconnect OK");

@@ -11,7 +11,8 @@ const wire = globalThis.AP.wire;
 
 const defaults = {
   loadTimeout: 45000,
-  goDelay: 5000,
+  goDelay: 8000, // time to choose the starting tyres
+  coolDown: 5000, // a car past the flag still sees the others
   grace: 30000,
   finishTimeout: 90000,
   rate: wire.RATE, // snapshots per second
@@ -160,9 +161,9 @@ export function attachRooms(httpServer, options = {}) {
       if (!hosting(room, p)) return;
       const checks = {
         laps: (v) => isInt(v, 1, 12),
-        weather: (v) => isInt(v, 0, 2),
+        weather: (v) => isInt(v, 0, 3),
         wear: (v) => typeof v === "boolean",
-        damage: (v) => isInt(v, 0, 3),
+        damage: (v) => isInt(v, 0, 2),
       };
       for (const [key, valid] of Object.entries(checks)) {
         if (m[key] === undefined) continue;
@@ -211,6 +212,7 @@ export function attachRooms(httpServer, options = {}) {
       const seen = p.driving > room.go ? Math.min(elapsed, (p.driving - room.go) / 1000) : elapsed;
       p.finish = Number.isFinite(m.time) && m.time >= seen - 1.5 ? Math.min(m.time, elapsed + 600) : elapsed;
       p.best = Number.isFinite(m.best) && m.best > 0 ? m.best : null;
+      p.until = now() + opt.coolDown;
       room.anyFinish = true;
       room.finishTimer ??= setTimeout(() => {
         endRace(room);
@@ -275,11 +277,13 @@ export function attachRooms(httpServer, options = {}) {
     let id = 0;
     while (room.players.has(id)) id++;
     let car = isInt(m.car, 0, wire.MAX - 1) ? m.car : 0;
+    // The menu chooses a team: its other car comes before those of the other teams.
+    if (carTaken(room, car)) car ^= 1;
     if (carTaken(room, car)) for (car = 0; carTaken(room, car); car++);
     const p = {
       id, car, name: wire.cleanName(text(m.name)) || "Pilota " + (id + 1),
       token: randomBytes(16).toString("base64url"), connected: true, ws: null, graceTimer: null,
-      racing: false, loaded: false, finish: null, best: null,
+      racing: false, loaded: false, finish: null, best: null, until: 0,
       state: null, stateT: -Infinity, driving: 0, changed: false, ack: 0, thin: 0, hits: {},
     };
     room.players.set(id, p);
@@ -422,7 +426,7 @@ export function attachRooms(httpServer, options = {}) {
     const frame = Buffer.from(wire.encodeSnap(room.count, cars));
     stats.snapshots++;
     for (const p of room.players.values()) {
-      if (!p.ws || !p.racing || p.finish !== null) continue;
+      if (!p.ws || !p.racing || (p.finish !== null && now() > p.until)) continue;
       // Behind a proxy the real send queue is invisible: judge it by what is not yet acknowledged.
       if ((room.count - p.ack > 15 && ++p.thin % 3) || p.ws.bufferedAmount > opt.backlog) {
         stats.thinned++;
@@ -480,5 +484,5 @@ export function attachRooms(httpServer, options = {}) {
     wss.close();
   }
 
-  return { close, rooms, wss, stats, options: opt, get ticking() { return ticker !== null; } };
+  return { version: wire.VERSION, close, rooms, wss, stats, options: opt, get ticking() { return ticker !== null; } };
 }

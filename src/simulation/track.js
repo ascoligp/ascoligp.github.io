@@ -6,32 +6,102 @@
     x = clamp(x, 0, 1);
     return x * x * (3 - 2 * x);
   }
-  // Distance, inside edge, extra paved runoff. Keep the old town walls intact.
+  // Inside paving from white line to barrier. The narrowest radii
+  // constrain the offset as well as the surrounding walls.
   const openings = [
-    [272, 307, -1, 2.4],
-    [1166, 1184, -1, 2],
-    [1835, 1869, 1, 3.2],
-    [2332, 2350, -1, 1.4],
+    [272,307,-1,2.95], [380,424,1,1.22], [454,494,-1,1.26],
+    [515,540,-1,0.95], [603,626,-1,1.32],
+    [1166,1184,-1,2.45], [1184,1201,1,1.28],
+    [1314,1340,1,3.04], [1338,1349,-1,1.22], [1355,1369,1,1.2],
+    [1369,1390,-1,0.91], [1428,1449,-1,0.92], [1490,1527,-1,0.88],
+    [1541,1565,-1,0.78], [1568,1597,1,2.7], [1647,1675,1,2.85],
+    [1697,1722,-1,0.37], [1826,1842,-1,1.55], [1835,1870,1,3.4],
+    [2323,2352,-1,1.38], [3300,3313,-1,0.94],
   ];
   function runoff(s, side) {
-    for (const [a, b, dir, extra] of openings)
-      if (side === dir && s > a && s < b) return extra * smooth(Math.min(s - a, b - s) / 7);
+    for (const [a,b,dir,extra] of openings)
+      if (side === dir && s>a && s<b) return extra*smooth(Math.min(s-a,b-s)/Math.min(8,(b-a)/2));
     return 0;
   }
-  const pitRules = { stop: 159, offset: 2.35, release: 310, limit: 60 / 3.6 };
+  // Tyre centres and half widths from the CT27 model, metres. Forward
+  // distances are positive here. The footprint is 14 cm long.
+  const axles = [[1.658,0.825,0.166],[-1.682,0.793,0.203]];
+  function offTrack(path, car) {
+    const p = path.at(car.s);
+    if (Math.abs(car.lat) < p.w-1) return false;
+    const c=Math.cos(car.yaw), s=Math.sin(car.yaw);
+    const x=p.x-p.dz*car.lat, z=p.z+p.dx*car.lat;
+    const fx=p.dx*c-p.dz*s, fz=p.dz*c+p.dx*s;
+    // Test a triangle in the contact patch's local coordinates on all
+    // five separating axes. A shared point on the limit still counts.
+    function touches(a,b,d,width) {
+      if (Math.min(a[0],b[0],d[0])>width || Math.max(a[0],b[0],d[0]) < -width ||
+          Math.min(a[1],b[1],d[1])>0.07 || Math.max(a[1],b[1],d[1]) < -0.07) return false;
+      function split(u,v,w) {
+        const nx=v[1]-u[1], ny=u[0]-v[0], r=Math.abs(nx)*width+Math.abs(ny)*0.07;
+        const t=u[0]*nx+u[1]*ny, h=w[0]*nx+w[1]*ny;
+        return Math.min(t,h)>r || Math.max(t,h)<-r;
+      }
+      return !(split(a,b,d)||split(b,d,a)||split(d,a,b));
+    }
+    for (const [forward,offset,width] of axles) for (const side of [-1,1]) {
+      const wx=x+fx*forward-fz*side*offset, wz=z+fz*forward+fx*side*offset;
+      const steer=forward>0 ? car.delta ?? (car.steer||0)*0.3 : 0;
+      const dx=fx*Math.cos(steer)-fz*Math.sin(steer), dz=fz*Math.cos(steer)+fx*Math.sin(steer);
+      const local=(q,k) => {
+        const u=q.x-q.dz*q.w*k-wx, v=q.z+q.dx*q.w*k-wz;
+        return [v*dx-u*dz,u*dx+v*dz];
+      };
+      // Look beyond the wheelbase on tight hairpins, where the inner
+      // edge is substantially shorter than the centreline.
+      let a,b;
+      for(let j=p.i-6;j<=p.i+7;j++) {
+        const q=path.point(j), u=local(q,-1), v=local(q,1);
+        if (a && (touches(a,b,v,width)||touches(a,v,u,width))) return false;
+        a=u; b=v;
+      }
+    }
+    return true;
+  }
+  // End the separator at the first disjoint road edges. Paint only the
+  // left edge of the pit approach, clear of the full entry envelope.
+  const pitRules = {
+    fork: 21, divider: 24, paintFrom: 18,
+    guide: s => lerp(-2.28,-3.65,smooth((s-18)/6)),
+    start: 52, stop: (id) => 127 + id * 12, offset: 2.25, release: 310, limit: 60 / 3.6 };
+  const drsLines = [2500, 3368];
+  // Pit distances are measured from the cathedral. At the end of the
+  // solid line the car is still on the right of Corso Vittorio Emanuele.
+  const pitExit = { start: 480, line: 545, parallel: 552, join: 260, offset: 4.12, width: 2.25 };
+  const sectors = [{ start: 0 }, { start: 1200 }, { start: 2340 }];
+  const sectorColors = { neutral: "#dce3ed", slower: "#ffda32", personal: "#39e88d", fastest: "#ff49d2" };
   function trackFrom(data) {
-    // Keep the upper street at the 1.20 km junction. Dip the racing surface
-    // below it, with level transitions into the original elevation profile.
-    const crossing = 1084.5, approach = 1010, junction = 1200;
+    const crossing = 1084.5, approach = 520, junction = 1186;
     function elevation(s) {
       const u = s * data.points.length / data.length, i = Math.floor(u);
       return lerp(data.points[i][2], data.points[i + 1][2], u - i);
     }
-    const deck = elevation(junction), drop = elevation(crossing) + 9.6 - deck;
+    const bankEnd=1328, deck=elevation(bankEnd), floor=elevation(1200)-9.6;
+    // Keep the survey ties at Matteotti and Intervineas. Between them
+    // the hairpins lose the height, leaving a gentle fall towards the arch.
+    function profile(s, y) {
+      if (s < 270 || s > bankEnd) return y;
+      if (s >= junction) return deck;
+      if (s < approach) {
+        const t = (s - 270) / (approach - 270);
+        return lerp(elevation(270), floor + 0.9, smooth(t)) -
+          (approach - 270) * t * (1 - t) * (0.084 * (1 - t) - 0.003 * t);
+      }
+      if (s <= crossing) return floor + 0.9 * (1 - smooth((s - approach) / (crossing - approach)));
+      const t = (s - crossing) / (junction - crossing);
+      const ramp=0.17;
+      const rise=t<ramp ? t*t/(2*ramp) : t>1-ramp ? 1-ramp-(1-t)**2/(2*ramp) : t-ramp/2;
+      return lerp(floor,deck,rise/(1-ramp));
+    }
     const tufilla = {
-      crossing, approach, junction, deck, radius: 6.4, spring: 2.15,
+      crossing, approach, junction, bankEnd, deck, floor, oldBridge: 1027, radius: 6.4, spring: 2.15,
       bankRise(p) {
-        return (deck - p.y) * smooth((p.s - 870) / 195) * smooth((1170 - p.s) / 60);
+        return (deck - p.y) * smooth((p.s - 492) / 32);
       },
     };
     // Smooth only the affected stretches, keeping the surveyed joins and timing distances.
@@ -39,9 +109,7 @@
       const ds = length / (points.length - (loop ? 0 : 1));
       return points.map(([x, z, y], i) => {
         const s = i * ds;
-        if (loop && s > approach && s < junction)
-          y -= drop * smooth((s - approach) / (crossing - approach)) *
-            smooth((junction - s) / (junction - crossing));
+        if (loop) y = profile(s, y);
         if (loop && s > 246 && s < 305) {
           // A ten metre radius sweeps through 120 degrees in Piazza Matteotti.
           if (s < 282) {
@@ -62,16 +130,39 @@
           x -= 0.35 * Math.exp(-(((s - 1850) / 6) ** 2));
           z -= 2.9 * smooth((s - 1822) / 23) * smooth((1874 - s) / 13);
         }
-        if (!loop && s > 480) {
-          // Cubic Hermite exit with a tangent parallel to Corso Vittorio Emanuele.
-          const t = (s - 480) / (length - 480), u = 1 - t;
-          const end = points.at(-1);
+        // Follow the north wall of the Duomo, then turn around the Musa
+        // steps just after clearing the south-east corner of the Baptistery.
+        if (loop && s > 3241 && s < 3327) {
+          z -= 0.32*smooth((s-3241)/28)*smooth((3327-s)/12);
+          z -= 1.65*smooth((s-3296)/11)*smooth((3327-s)/17);
+        }
+        if (!loop && (s < 45 || (s > 72 && s < 120) || s > 480)) {
+          // Two tangent curves along the cathedral and onto Viale De Gasperi.
+          const entry = s < 45, bend = s < 120;
+          const t = entry ? s / 45 : bend ? (s - 72) / 48 : (s - pitExit.start) / (pitExit.parallel - pitExit.start), u = 1 - t;
           const bezier = (a, b, c, d) => u ** 3 * a + 3 * t * u * u * b + 3 * t * t * u * c + t ** 3 * d;
-          x = bezier(170.15, 194, 215, end[0]);
-          z = bezier(41.04, 13.2, -14.91, end[1]);
-          // Match the racing surface before the two strips overlap.
-          const main = path.at(data.exit + x - end[0]);
-          y = lerp(y, main.y, smooth((s - 511) / 30));
+          if (entry) {
+            x = bezier(points[0][0], -185.6, -170.75, -171.866);
+            z = bezier(points[0][1], 10.41, 21.65, 31.069);
+          } else if (bend) {
+            x = bezier(-175.28, -178.65, -174.4, -153.059);
+            z = bezier(57.85, 83, 83.18, 87.119);
+          } else {
+            const station = pitExit.join - (length - s);
+            const first = path.at(pitExit.join - (length - pitExit.parallel));
+            const apron = 8.72;
+            if (s < pitExit.parallel) {
+              x = bezier(170.15,188,first.x-19,first.x-first.dz*apron);
+              z = bezier(41.04,20,first.z+apron+0.9,first.z+first.dx*apron);
+              y = lerp(y,path.at(x).y,smooth((s-512)/30));
+            } else {
+              const p = path.at(station);
+              const shift = lerp(apron,pitExit.offset,smooth((s-pitExit.parallel)/(length-pitExit.parallel-5)));
+              x = p.x-p.dz*shift;
+              z = p.z+p.dx*shift;
+              y = p.y;
+            }
+          }
         }
         return [x, z, y];
       });
@@ -89,7 +180,7 @@
           dz = b[1] - a[1],
           l = Math.hypot(dx, dz),
           s = i * ds;
-        let w = loop ? 4.7 : 3.85;
+        let w = loop ? 4.7 : lerp(3.85,pitExit.width,smooth((s-490)/52));
         if (loop) {
           let widths = [
             [0, 6.6],
@@ -120,24 +211,28 @@
             [1900, 4.45],
             [2250, 4.6],
             [2300, 5.15],
-            [2329, 5.15],
-            [2336, 5.8],
-            [2341, 5.1],
-            [2450, 4.9],
-            [2630, 4.7],
-            [2900, 4.5],
-            [2980, 5.25],
-            [3020, 4.35],
+            [2312, 6.15],
+            [2368, 6.15],
+            [2380, 5.05],
+            [2490, 4.9],
+            [2670, 4.7],
+            [2940, 4.5],
+            [3020, 5.25],
             [3060, 4.35],
-            [3100, 5.65],
-            [3190, 5.55],
-            [3228, 4.25],
-            [3240, 3.32],
-            [3253, 3.12],
-            [3262, 3.12],
-            [3275, 4.44],
-            [3310, 5.15],
-            [3380, 6.6],
+            [3100, 4.35],
+            [3140, 5.65],
+            [3230, 5.55],
+            [3254, 4.35],
+            [3269, 3.18],
+            [3283, 2.96],
+            [3294, 2.89],
+            [3301, 2.68],
+            [3303, 2.68],
+            [3310, 2.87],
+            [3316, 3.15],
+            [3327, 4.68],
+            [3350, 5.15],
+            [3420, 6.6],
             [L, 6.6],
           ];
           const j = widths.findIndex((v) => v[0] >= s);
@@ -147,7 +242,11 @@
             w = lerp(a[1], b[1], (s - a[0]) / (b[0] - a[0]));
           } else w = 6.6;
         }
-        return { x, z, y, dx: dx / l, dz: dz / l, grade: (b[2] - a[2]) / l, w, s, i };
+        // The packed city already follows the former dip under Ponte Nuovo.
+        const dip = smooth((s - 1010) / (crossing - 1010)) * smooth((junction - s) / (junction - crossing));
+        const lowering = loop && s > 270 && s < bankEnd ?
+          data.points[i][2] - (elevation(crossing) - floor) * dip - y : 0;
+        return { x, z, y, dx: dx / l, dz: dz / l, grade: (b[2] - a[2]) / l, w, s, i, lowering };
       });
       function point(j) {
         return nodes[idx(j)];
@@ -183,31 +282,37 @@
       return { nodes, at, L, n, ds, point };
     }
     const path = makePath(data.points, data.length, true),
-      pit = makePath(data.pit, data.pitLength, false);
+      // Resample the extra distance at the original pit spacing so the
+      // numbered boxes and limiter remain at their surveyed locations.
+      spacing = data.pitLength / (data.pit.length-1),
+      extended = data.pit.concat(Array(6).fill(data.pit.at(-1))),
+      pit = makePath(extended, spacing*(extended.length-1), false);
     function street(s) {
       let name = "Corso Vittorio Emanuele";
       s = mod(s, path.L);
       for (let n of data.names) if (n[0] <= s) name = n[1];
       return name;
     }
-    return { ...path, pit, tufilla, entry: data.entry, exit: data.exit, street, names: data.names };
+    return { ...path, pit, tufilla, entry: data.entry, exit: pitExit.join, street, names: data.names };
   }
-  function limits(tr, wet) {
+  function limits(tr, wet, exitSpeed) {
     const g = wet ? 0.69 : 1,
       N = tr.n;
     const cap = tr.nodes.map((p, i) => {
       const k = Math.max(...[-2, -1, 0, 1, 2].map((j) => Math.abs(tr.point(i + j).k)));
-      return Math.min(87, Math.sqrt((18.8 * g) / Math.max(k, 0.0001)) + 0.6);
+      // Leave a braking margin where the inside tyres can climb a kerb.
+      const tight = (wet ? 0.2 : 1)*smooth((k-0.032)/0.035);
+      return Math.min(87, Math.sqrt(((18.8-1.6*tight) * g) / Math.max(k, 0.0001)) + 0.6);
     });
-    for (let i = 2 * N - 1; i >= 0; i--)
+    if (exitSpeed != null) cap[N - 1] = Math.min(cap[N - 1], exitSpeed);
+    for (let i = exitSpeed == null ? 2 * N - 1 : N - 2; i >= 0; i--)
       cap[i % N] = Math.min(cap[i % N], Math.sqrt(cap[(i + 1) % N] ** 2 + 2 * tr.ds * 13.2 * g));
     return cap;
   }
-  // The gate piers and the two church walls take the place of race barriers.
-  function hasBarrier(s, side) {
-    if (runoff(s, side)) return false;
-    if (s >= 1142 && s <= 1152) return false;
-    return side < 0 ? s < 3237 || s > 3263 : s < 3228 || s > 3295;
+  // At Porta Tufilla the gate piers are the barriers.
+  function hasBarrier(s,side) {
+    if (s>=3268 && s<3325) return side>0 && s>=3297 && s<3310;
+    return s < 1142 || s > 1152;
   }
-  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, pitRules, hasBarrier };
+  global.AP = { trackFrom, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
 })(globalThis);

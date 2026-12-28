@@ -7,7 +7,7 @@
   // the monuments from 3D Warehouse, which bring their own photos and coordinates.
 
   // Metres covered by one repeat of each texture.
-  const spans = { stone: 6, rubble: 3.2, intonaco: 4, brick: 1.6, tile: 4, serranda: 1.6, grille: 1 };
+  const spans = { stone: 6, travertine: 6, rubble: 3.2, intonaco: 4, brick: 1.6, tile: 4, serranda: 1.6, grille: 1 };
 
   async function inflate(buffer) {
     const bytes = new Uint8Array(buffer);
@@ -43,14 +43,39 @@
     }
   }
 
-  // A monument wears its photo as soon as the browser has decoded it, and its shading
-  // alone until then.
-  function photo(bytes) {
-    const material = new T.MeshBasicMaterial({ side: T.DoubleSide, vertexColors: true });
+  // Texture slots in the shipped Warehouse export. Use the same metric
+  // courses as the game for plain surfaces, preserving the original UVs
+  // only where windows, arches, clock faces or reliefs live in the image.
+  const surfaces = new Map([
+    [0,"travertine"], [1,"rubble"], [2,"coppi"], [4,"travertine"], [6,"travertine"], [11,"travertine"],
+    [13,"lastricato"], [14,"coppi"], [15,"coppi"], [16,"stone"], [17,"stone"],
+    [18,"plain"], [20,"stone"], [22,"lastricato"], [32,"stone"], [33,"lastricato"],
+    [34,"coppi"], [35,"coppi"]
+  ].map(([i,m]) => ["@"+i,m]));
+
+  function relief(bytes, base) {
+    const material = new T.MeshBasicMaterial({ name: "relief-"+base.name, side: T.DoubleSide, vertexColors: true });
     if (typeof Image === "undefined") return material;
     const image = new Image(), url = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
     image.onload = () => {
-      const texture = new T.Texture(image);
+      // Keep dark recesses and pale mouldings, suppress baked lighting
+      // and use the local stone/plaster for the rest of the colour.
+      const canvas = document.createElement("canvas");
+      const w = canvas.width = image.width, h = canvas.height = image.height;
+      const ctx = canvas.getContext("2d", {willReadFrequently:true});
+      ctx.drawImage(image,0,0);
+      const detail = ctx.getImageData(0,0,w,h);
+      ctx.drawImage(base.map.image,0,0,w,h);
+      const wall = ctx.getImageData(0,0,w,h).data;
+      const rgb = detail.data;
+      for (let i=0;i<rgb.length;i+=4) {
+        const l = 0.3*rgb[i]+0.59*rgb[i+1]+0.11*rgb[i+2];
+        const shade = AP.clamp(0.17+l/190,0.2,1.21);
+        const mix = AP.smooth((l-40)/110)*0.46+0.27;
+        for (let j=i;j<i+3;j++) rgb[j] = AP.lerp(rgb[j],wall[j]*shade,mix);
+      }
+      ctx.putImageData(detail,0,0);
+      const texture = new T.CanvasTexture(canvas);
       texture.colorSpace = T.SRGBColorSpace;
       texture.wrapS = texture.wrapT = T.RepeatWrapping;
       texture.anisotropy = 4;
@@ -59,16 +84,62 @@
       material.needsUpdate = true;
       URL.revokeObjectURL(url);
     };
+    image.onerror = () => URL.revokeObjectURL(url);
     image.src = url;
     return material;
   }
 
-  function build(city, materials, scene) {
+  // The packed survey predates the wider racing corridor. Keep the cathedral
+  // facade and the end of Ponte Maggiore clear, including their photo meshes.
+  function fit(position, land) {
+    const { smooth } = AP;
+    for (let i = 0; i < position.length; i += 3) {
+      const x = position[i], z = position[i + 2];
+      if (x > -275 && x < -190 && z > 15.5 && z < 64)
+        position[i + 2] += AP.arringo.setback * smooth(Math.min(x + 275, 64 - z) / 12) *
+          smooth((-190-x)/8) * (x > -225 ? 1 : smooth((z-15.5)/2));
+      if (x > 282 && x < 330 && z > -55 && z < -5)
+        position[i] += 6 * smooth(Math.min(x - 282 - 5 * smooth((-z - 14) / 10), 330 - x, z + 55, -5 - z) / 6);
+      if (x > 180 && x < 230 && z < -18 && z > -32)
+        position[i + 2] -= 1.5 * smooth(Math.min(x - 180, 230 - x) / 12);
+      if (x > -306 && x < -265 && z < -344 && z > -370)
+        position[i + 2] -= 2 * smooth(Math.min(x + 306, -265 - x) / 8);
+      // Draw the projecting sills and ledges in against the two walls
+      // that back directly onto the inside paving.
+      if (x < -465 && x > -479 && z < -346 && z > -360)
+        position[i + 2] += 0.88 * smooth(Math.min(-465-x,x+479,-346-z,z+360) / 4);
+      if (x > 227 && x < 237 && z > -193 && z < -176)
+        position[i] -= 0.94 * smooth(Math.min(x-227,237-x,z+193,-176-z) / 3);
+      if (x < -458 || x > 320 || z > 0 || z < -385) continue;
+      const { p, d } = land.nearest(x, z);
+      if (p?.lowering && d < 30) {
+        // Lift doors, windows and eaves together on the level promenade.
+        if (p.s>=1084.5) {
+          position[i+1] -= p.lowering*smooth((30-d)/12);
+          continue;
+        }
+        const left = (z - p.z) * p.dx < (x - p.x) * p.dz;
+        // Stretch the foot of the facade down to the bank, keeping ridges level.
+        const slope = left && p.s > 520 ? smooth((135 - position[i + 1]) / 5) :
+          smooth((p.y + 13 - position[i + 1]) / 9);
+        position[i + 1] -= p.lowering * smooth((30 - d) / 20) * slope;
+      }
+    }
+  }
+
+  function build(city, materials, scene, land, osm, slabs) {
     const { data, faces, step, cell, height, mapping, mapped } = city;
     const column = (i) => data.subarray(i * faces, (i + 1) * faces);
     const [cx, cy, cz, ux, uy, uz, wx, wy, wz] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(column);
+    // The four Ponte Maggiore photo slots in this export are contiguous:
+    // travertine, abutments, arches, and an aerial photo of the deck.
+    const maggiore = city.omit.includes("maggiore") && city.materials.some(([name])=>name==="@26");
+    const bridge = new Set(maggiore ? ["@23","@24","@25","@26"] : []);
+    const deck = AP.geometry.batches(materials);
+    let crossBuilt = false, duomoCross = false;
     city.images.forEach((bytes, i) => {
-      materials["@" + i] = photo(bytes);
+      if (!bytes.byteLength || bridge.has("@"+i) || surfaces.has("@"+i)) return;
+      materials["@" + i] = relief(bytes, i>=36 ? materials.intonaco : i<15 ? materials.travertine : materials.stone);
     });
     // One mesh for each texture in each cell, as the batches of geometry.js.
     const parts = new Map();
@@ -88,10 +159,14 @@
       const position = new Float32Array(part.vertices * 3), uv = new Float32Array(part.vertices * 2),
         tint = new Float32Array(part.vertices * 3),
         index = new (part.vertices > 65535 ? Uint32Array : Uint16Array)(part.indices);
-      const span = spans[part.name] || 1, own = part.name[0] === "@";
+      const masonry = bridge.has(part.name);
+      const surface = surfaces.get(part.name);
+      const name = masonry ? "stone" : part.name === "tile" ? "coppi" : surface || part.name;
+      const span = spans[name] || (name === "coppi" || name === "lastricato" ? 4 : 1);
+      const own = name[0] === "@";
       let v = 0, k = 0;
       for (const [hex, i, j, quads, triangles, start, first] of part.groups) {
-        color.set(hex);
+        color.set(name === "coppi" ? 0xfff4e7 : masonry ? 0xe9dfca : surface === "plain" ? 0x564738 : surface ? 0xfff4e7 : hex);
         const x0 = (i + 0.5) * cell, z0 = (j + 0.5) * cell;
         let px = 0, py = 0, pz = 0;
         for (let r = start; r < start + quads + triangles; r++) {
@@ -102,6 +177,70 @@
           const ax = x0 + px * step, ay = height + py * step, az = z0 + pz * step;
           const ex = ux[r] * step, ey = uy[r] * step, ez = uz[r] * step,
             fx = wx[r] * step, fy = wy[r] * step, fz = wz[r] * step;
+          if (masonry && part.name === "@26") {
+            // The pavement stands 15 cm above the sloping roadway.
+            const points = [[ax,ay,az],[ax+ex,ay+ey,az+ez],[ax+fx,ay+fy,az+fz]];
+            if (land) for (const p of points) fit(p,land);
+            const walk = points.some(([x,y]) => y > 141.1 + (x-304)*0.0024);
+            deck.push(walk ? "lastricato" : "strada",points,walk ? 0xeadfc9 : 0xe3e1df,1,
+              points.flatMap(([x,,z]) => [(x-z*0.065)/5,(z+x*0.065)/5]),[0,1,2]);
+            continue;
+          }
+          // Skip the extruded theatre and obsolete roadside strips. Decode
+          // the delta corner above even for faces we replace procedurally.
+          const w = r < start + quads ? 0.5 : 1 / 3;
+          const x = ax + (ex + fx) * w, z = az + (ez + fz) * w;
+          if (AP.landmarks.inTheatre(x, z) || AP.landmarks.inRomanSite(x, z) || AP.sector.replaced(x, z, osm)) continue;
+          // The Duomo's steeple ends in a vertical alpha card. This export
+          // has no alpha. Anchor solid bronze at the fitted spire instead.
+          if (part.name === "plain" && Math.abs(x+247.79)<0.15 &&
+              Math.abs(z-47.95)<0.64 && Math.min(ay,ay+ey,ay+fy)>199.85) {
+            if (!duomoCross) {
+              const foot = {x:-247.79,y:199.88,z:47.95+(land ? AP.arringo.setback : 0),dx:1,dz:-0.095};
+              deck.box(foot,0.17,3.32,0.17,0x35463f);
+              deck.box({...foot,y:201.98},1.87,0.16,0.17,0x35463f);
+              duomoCross = true;
+            }
+            continue;
+          }
+          // Replace the opaque rectangular cutout above the bell tower
+          // of SS. Vincenzo e Anastasio with a slender bronze cross.
+          if (part.name === "plain" && Math.abs(x+620.21)<0.02 &&
+              Math.abs(z+405.98)<0.6 && Math.min(ay,ay+ey,ay+fy)>167.49) {
+            if (!crossBuilt) {
+              const foot = {x:-620.21,y:167.46,z:-405.98,dx:1,dz:0};
+              deck.box(foot,0.12,1.91,0.12,0x374940);
+              deck.box({...foot,y:168.7},1.13,0.12,0.12,0x374940);
+              crossBuilt = true;
+            }
+            continue;
+          }
+          // The exporter removed the bridge's ironwork but kept its
+          // blue glass panes. The replacement lanterns include their posts.
+          if (maggiore && hex === "#a8c9f7" && x>285 && x<440 && z>-50 && z<4) continue;
+          // The old lamps use the original DEM. Identify the three cylinder
+          // strips by their dimensions in city.py, retaining wall lanterns.
+          if (r < start + quads && (hex === "#2d2f2f" || hex === "#f4efe4")) {
+            const h = Math.abs(wy[r]), l = Math.round(Math.hypot(ux[r],uz[r]));
+            if (hex === "#2d2f2f" ? (h === 620 && l <= 6) || (h === 10 && l >= 24 && l <= 26)
+              : h === 35 && (l === 16 || l === 17)) continue;
+          }
+          // The export also contains horizontal caps painted with tiles.
+          // Keep the inclined panels and photo-textured monuments intact.
+          if (slabs && !ey && !fy && (hex === "#8d8880" || part.name === "tile")) {
+            const id = city.buildings.find(i => AP.trees.inside(osm.buildings[i][2], x, z));
+            if (id !== undefined) {
+              slabs.set(id, part.name === "tile" ? ay : ay + 0.15);
+              continue;
+            }
+          }
+          if (land && z < -30 && z > -380 && x > -300 && x < 320 &&
+            (hex === "#67743f" || part.name === "rubble" || part.name === "brick")) {
+            // city.py starts each retaining wall 0.6 m beyond the edge.
+            // Keep the house facades behind it, even where materials match.
+            const { p, d } = land.nearest(ax, az);
+            if (p && p.s > 305 && p.s < 1170 && d < (hex === "#67743f" ? 28 : p.w + 0.85)) continue;
+          }
           let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
           const length = Math.hypot(nx, ny, nz) || 1;
           nx /= length; ny /= length; nz /= length;
@@ -119,7 +258,10 @@
           for (let c = 0; c < corners; c++) {
             const s = c === 1 || (quad && c === 2) ? 1 : 0, t = c === corners - 1 || (quad && c === 2) ? 1 : 0;
             const x = ax + s * ex + t * fx, y = ay + s * ey + t * fy, z = az + s * ez + t * fz;
-            position[v * 3] = x; position[v * 3 + 1] = y; position[v * 3 + 2] = z;
+            // The imported pier feet shared the former waterline. Extend
+            // only those bottom vertices, keeping the springing unchanged.
+            const level = masonry && land && y < 124.5 ? land.waterLevel - 3 : y;
+            position[v * 3] = x; position[v * 3 + 1] = level; position[v * 3 + 2] = z;
             if (own) {
               // Three corners carry coordinates; a fourth follows from them.
               const m = first + r - start, at = (c, axis) => mapping[(2 * c + axis) * mapped + m] / 512;
@@ -127,6 +269,11 @@
                 uv[v * 2 + axis] = quad && c >= 2
                   ? at(2, axis) + (c === 2 ? at(1, axis) - at(0, axis) : 0)
                   : at(c, axis);
+            } else if (masonry) {
+              // Project continuous stone courses across adjacent triangles.
+              const along = x-z*0.065, across = z+x*0.065;
+              uv[v*2] = (Math.abs(nx) > 0.7 ? across : along)/span;
+              uv[v*2+1] = (Math.abs(ny) > 0.7 ? across : level)/span;
             } else {
               uv[v * 2] = (x * tx + z * tz) / span;
               uv[v * 2 + 1] = (x * bx + y * by + z * bz) / span;
@@ -140,20 +287,24 @@
           }
         }
       }
+      if (!k) continue;
+      const positions = position.subarray(0, v * 3);
+      if (land) fit(positions, land);
       const geometry = new T.BufferGeometry();
-      geometry.setAttribute("position", new T.BufferAttribute(position, 3));
-      geometry.setAttribute("uv", new T.BufferAttribute(uv, 2));
-      geometry.setAttribute("color", new T.BufferAttribute(tint, 3));
-      geometry.setIndex(new T.BufferAttribute(index, 1));
+      geometry.setAttribute("position", new T.BufferAttribute(positions, 3));
+      geometry.setAttribute("uv", new T.BufferAttribute(uv.subarray(0, v * 2), 2));
+      geometry.setAttribute("color", new T.BufferAttribute(tint.subarray(0, v * 3), 3));
+      geometry.setIndex(new T.BufferAttribute(index.subarray(0, k), 1));
       geometry.computeBoundingSphere();
-      const mesh = new T.Mesh(geometry, materials[part.name] || materials.plain);
+      const mesh = new T.Mesh(geometry, materials[name] || materials.plain);
       mesh.userData.chunk = true;
-      mesh.name = "city-" + part.name;
+      mesh.name = masonry ? "city-maggiore" : "city-" + part.name;
       scene.add(mesh);
       meshes.push(mesh);
     }
+    deck.flush(scene);
     return meshes;
   }
 
-  AP.model = { load, parse, inflate, build };
+  AP.model = { load, parse, inflate, build, fit };
 })();

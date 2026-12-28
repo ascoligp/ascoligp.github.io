@@ -27,6 +27,7 @@ global.THREE.WebGLRenderer = class {
   setSize() {}
   render(s, c) {
     global.drawn = s;
+    global.eye = c;
     if (!this.called) {
       this.called = true;
       let draw = 0,
@@ -65,26 +66,133 @@ global.THREE.WebGLRenderer = class {
 for (const m of [
   "simulation/track",
   "simulation/field",
-  "simulation/engine",
+  "simulation/vehicle", "simulation/engine",
   "simulation/body",
   "render/car",
   "render/geometry",
   "render/landmarks",
   "render/trees",
+  "render/arringo",
+  "render/centro",
+  "render/sector",
   "render/city",
   "render/model",
   "render/circuit",
+  "render/crew",
   "render/world",
 ])
   file("src/" + m + ".js");
 let tr = AP.trackFrom(file("geo/track.json"));
+file("geo/osm.json").roofs = file("geo/roofs.json");
 const crossing = tr.at(tr.tufilla.crossing);
 const land = AP.city.landBuilder(file("geo/land.json"), file("geo/osm.json"), {}, new THREE.Scene(), tr);
+// Both rivers meet under the bridges without a step at the confluence.
+let surfaces = 0;
+AP.sector.rivers({ push(material, vertices, tint, shade, uv, indices) {
+  assert.equal(material, "river");
+  assert(indices.length && vertices.every(p => p[1] === 110.32));
+  surfaces++;
+} }, file("geo/osm.json"), land.waterLevel);
+assert(surfaces >= 2 && surfaces === file("geo/osm.json").water.length);
+for (const [x,z] of [[-197,-390],[344,0],[180,-318]])
+  assert(Math.abs(land.high(x,z) - (land.waterLevel-2.4)) < 0.001);
+assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shops.length);
+const sector = new THREE.Scene(), batches = AP.geometry.batches({});
+AP.sector.build(batches, land, file("geo/osm.json"), tr);
+assert.equal(AP.centro.shops.length,13);
+assert.equal(AP.arringo.shops.length,28);
+for (const pin of AP.arringo.shops) assert(AP.sector.shops.includes(pin));
+const coping = [];
+AP.landmarks.romana({...AP.geometry.batches({}),box(p,w,h) {
+  if (w===2.62 && h===0.38) coping.push(p.y+h);
+}},land,tr,file("geo/osm.json"));
+assert(coping.length>10 && coping.every(y=>Math.abs(y-168.7)<1e-5));
+const towerRing = file("geo/osm.json").buildings.find(b => b[3] === "Torre campanaria")[2];
+const tx = towerRing.reduce((sum,v)=>sum+v[0],0)/towerRing.length;
+const tz = towerRing.reduce((sum,v)=>sum+v[1],0)/towerRing.length+2;
+AP.landmarks.campanile(batches,{x:tx,y:land.streetLevel(tx,tz),z:tz,dx:1,dz:0});
+AP.city.neighbourhood(batches, land, file("geo/osm.json"));
+AP.landmarks.streetLights(batches, tr, land, file("geo/osm.json"));
+batches.flush(sector);
+// Each freestanding light starts below the terrain and reaches the shaft.
+const fixtures = [];
+AP.landmarks.streetLights({ box(p,w,h,d) { fixtures.push({p,w,h,d}); } }, tr, land, file("geo/osm.json"));
+assert(fixtures.length > 500 && fixtures.length % 5 === 0);
+for (let i=0;i<fixtures.length;i+=5) {
+  const [foot, shaft, arm, cover, glass] = fixtures.slice(i,i+5);
+  assert(foot.p.y <= land.high(foot.p.x, foot.p.z));
+  const joins = (a,b) => Math.abs(a.p.x-b.p.x) <= (a.w+b.w)/2 &&
+    Math.abs(a.p.z-b.p.z) <= (a.w+b.w)/2 && a.p.y+a.h >= b.p.y && b.p.y+b.h >= a.p.y;
+  assert(joins(foot,shaft) && joins(shaft,arm) && joins(arm,cover) && joins(cover,glass));
+}
+// The narrow bridge's wearing course meets Via Porta Tufilla. The larger
+// crossing beyond it still clears the road through its own arch.
+const lane = tr.at(tr.tufilla.oldBridge);
+let foundDeck = false;
+AP.landmarks.bridges({
+  quad() {}, push() {},
+  box(p, width, height, length, color) {
+    if (color === 0x68676a && width === 82) {
+      assert(Math.abs(p.y + height - lane.y) < 0.001);
+      foundDeck = true;
+    }
+  },
+}, tr, land);
+assert(foundDeck);
+const buildings = file("geo/osm.json").buildings;
+assert(!AP.landmarks.romanSite(buildings[919][2]), "The house beside Porta Gemina must stay");
+assert(AP.landmarks.romanSite(buildings.find(b => b[3] === "Porta Gemina")[2]));
+for (const s of [610, 700, 810, 950, 1020]) {
+  const p = tr.at(s);
+  const height = d => land.high(p.x - p.dz * d, p.z + p.dx * d);
+  assert(Math.abs(height(-p.w - 17.5) - tr.tufilla.deck) < 0.45);
+  assert(height(p.w + 6) < height(p.w + 1) && height(p.w + 6) > p.y - 1);
+}
+const panels = [];
+AP.city.hipRoof({ push(name, vertices) {
+  assert.equal(name, "coppi");
+  panels.push(vertices);
+} }, [[0, 0], [20, 0], [20, 8], [0, 8]], 10, 0xffffff);
+assert.equal(panels.length, 4);
+for (const panel of panels) {
+  assert(panel.some(p => p[1] > 11 && p[1] < 12));
+  assert(panel.some(p => p[1] === 10));
+}
+// Every straight-skeleton face starts and ends at its own eave.
+const roofs = file("geo/roofs.json");
+assert.equal(roofs.length, buildings.length);
+for (const [id,[nodes,faces]] of roofs.entries()) {
+  const ring = buildings[id][2];
+  assert.equal(faces.length,ring.length);
+  assert(nodes.length && nodes.every(([x,z,d]) => d>=0 && Number.isFinite(x+z+d)));
+  const points = [...ring,...nodes.map(([x,z]) => [x/1000,z/1000])];
+  const area = outline => Math.abs(THREE.ShapeUtils.area(outline.map(p => new THREE.Vector2(...p))));
+  let covered = 0;
+  for (const face of faces) {
+    const a=face[0], b=face.at(-1);
+    assert(a<ring.length && b<ring.length);
+    assert(Math.abs(a-b)===1 || Math.abs(a-b)===ring.length-1);
+    covered += area(face.map(i => points[i]));
+  }
+  assert(Math.abs(covered-area(ring))<0.08, "Roof area for building " + id);
+}
+const ruins = file("geo/osm.json").buildings.filter(([, , poly]) =>
+  poly.length === 4 && poly.every(([x, z]) => AP.landmarks.inTheatre(x, z)));
+assert.equal(ruins.length, 18);
+for (const [, , poly] of ruins) {
+  AP.landmarks.theatreWall({
+    quad(material) { assert.equal(material, "stone"); },
+    push(material, top) {
+      assert.equal(material, "stone");
+      for (const [x, y, z] of top) assert(Math.abs(y - land.high(x, z) - 1.3) < 0.001);
+    },
+  }, land, poly);
+}
 const depth = (p) => p.y - land.high(p.x, -390);
 assert(Math.abs(depth(crossing) - depth(tr.at(1010))) < 0.15);
 assert(Math.abs(crossing.y + tr.tufilla.bankRise(crossing) - tr.at(1200).y) < 0.01);
 assert(crossing.y + tr.tufilla.spring + tr.tufilla.radius < tr.at(1200).y - 0.9);
-for (let s = 1010; s <= 1200; s++) {
+for (let s = 270; s <= tr.tufilla.bankEnd; s++) {
   const p = tr.at(s);
   for (const r of [-p.w, 0, p.w])
     assert(land.high(p.x - p.dz * r, p.z + p.dx * r) < p.y, "Terrain crosses road at " + s);
@@ -108,6 +216,11 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const packed = require("fs").readFileSync(path.resolve(__dirname, "../public/geo/city.bin"));
   const city = AP.model.parse(await AP.model.inflate(packed.buffer.slice(packed.byteOffset, packed.byteOffset + packed.length)));
   assert(city.faces > 50000 && city.data.length === city.faces * 9 && city.mapping.length === city.mapped * 6);
+  assert(city.images.slice(8,15).every(img=>!img.byteLength));
+  for (let i=0;i<city.faces;i++) {
+    const [a,b,c,d,e,f]=Array.from({length:6},(_,k)=>city.data[i+(k+3)*city.faces]);
+    assert(a*e!==b*d || b*f!==c*e || c*d!==a*f,"Zero area in city.bin at "+i);
+  }
   assert(city.buildings.length > 300 && city.buildings.every((i) => i < osm.buildings.length));
   assert(city.groups.reduce((n, g) => n + g[3] + g[4], 0) === city.faces);
   const count = (scene, test) => scene.children.filter(test).reduce((n, o) => n + o.geometry.index.count / 3, 0);
@@ -116,19 +229,116 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const before = count(drawn, walls);
   const world = await makeWorld({}, tr, osm, land, {}, () => {}, city);
   world.render({ run, count: 2 }, { weather: 0, camera: 0 });
+  const service = new AP.Session(tr, {mode:1});
+  for (const p of [service.player,service.rivals[0]])
+    Object.assign(p,{pit:AP.pitRules.stop(p.id),lat:AP.pitRules.offset,pitTime:1.55,pendingTyre:1});
+  world.render({run:service,count:0},{weather:0,camera:0});
+  const crew=drawn.children.filter(o=>o.name==="Pit crew");
+  assert.equal(crew.length,3);
+  assert(crew.every(o=>o.visible && o.count>=8 && o.instanceMatrix.array.every(Number.isFinite)));
+  assert.equal(crew[2].count,8*5);
+  for(const mesh of crew) assert(mesh.count<=mesh.instanceMatrix.count);
+  const driver=service.player, marks=driver.pit;
+  driver.pitTime=0;
+  driver.pit=marks-61;
+  assert.equal(AP.servicePose(driver,0),null);
+  driver.pit=marks-30;
+  const deploying=AP.servicePose(driver,0);
+  assert(deploying.inbound>0 && deploying.inbound<1);
+  driver.pit=marks-12;
+  assert.equal(AP.servicePose(driver,0).inbound,1);
+  Object.assign(driver,{pit:marks,pitVisits:1,served:true,waiting:true});
+  assert(!AP.servicePose(driver,1).go);
+  Object.assign(driver,{waiting:false,crewReleased:1,pit:marks+14});
+  assert(AP.servicePose(driver,1.15).go);
+  assert(AP.servicePose(driver,2.8).outbound>0);
+  assert.equal(AP.servicePose(driver,4),null);
+  world.render({run,count:0},{weather:0,camera:0});
+  assert(crew.every(o=>!o.visible && o.count===0));
+  const chase = new AP.Session(tr, { mode: 0, weather: 0, assist: 1 });
+  for (const [s,v,yaw,lat,heave] of [[0,0,0,0,0],[680,75,0,2,0.04],[3290,5,1.25,-1,-0.05]]) {
+    Object.assign(chase.player,{s,v,yaw,lat,heave,pit:-1});
+    chase.hit = +!!yaw;
+    world.render({run:chase,count:0},{weather:0,camera:0});
+    const pivot = new THREE.Vector3(...AP.geometry.at(chase.sample,lat,0.075+heave));
+    assert(Math.abs(eye.position.distanceTo(pivot)-Math.hypot(7.85,2.755))<1e-6);
+    assert.equal(eye.fov,61);
+  }
+  world.render({ run, count: 2 }, { weather: 0, camera: 0 });
   const modelled = drawn.children.filter((o) => o.name.startsWith("city-"));
+  const maggiore = modelled.filter(o => o.name === "city-maggiore");
+  assert(maggiore.length && maggiore.every(o => o.material.name === "stone"));
+  assert(!modelled.some(o => /^city-@2[3456]$/.test(o.name)));
+  const monument = i => modelled.find(o => o.name === "city-@" + i)?.material.name;
+  assert.equal(monument(15),"coppi");
+  for (const id of [16,17,20]) assert.equal(monument(id),"stone");
+  assert.equal(monument(19),"relief-stone");
+  assert.equal(monument(22),"lastricato");
+  assert(modelled.every(o => !o.material.name.startsWith("@")));
+  assert(maggiore.some(o => o.geometry.attributes.position.array.some((v,i) =>
+    i%3===1 && v < 107.92)), "Ponte Maggiore must meet the riverbed");
   assert(modelled.length > 20 && modelled.every((o) => o.userData.chunk && o.material));
+  assert.equal(new Set(drawn.children.map(o => o.material?.name).filter(n => /^bay\d+$/.test(n))).size, 12);
+  assert.equal(count(drawn, o => o.material?.name === "drs"), AP.drsLines.length*4);
+  assert(!drawn.children.some(o => ["drsEnd","tile"].includes(o.material?.name)));
+  // Test faces, including long walls with both ends outside the road. Sweep
+  // a 3.8 m high box along the track and pit lane in local road coordinates.
+  const triangle = new THREE.Triangle(), box = new THREE.Box3();
+  for (const mesh of [...modelled, ...sector.children]) {
+    const { attributes, index, boundingSphere } = mesh.geometry;
+    const centre = boundingSphere.center, r = boundingSphere.radius + 12;
+    const nearby = tr.nodes.concat(tr.pit.nodes).filter(p => Math.hypot(p.x - centre.x, p.z - centre.z) < r);
+    if (!nearby.length) continue;
+    const vertices = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const bounds = new THREE.Box3();
+    for (let i = 0; i < index.count; i += 3) {
+      vertices.forEach((v, j) => v.fromBufferAttribute(attributes.position, index.array[i + j]));
+      if (mesh.name.startsWith("city-")) assert(!vertices.every(v => AP.landmarks.inTheatre(v.x, v.z)), "Old theatre extrusion left in city");
+      bounds.setFromPoints(vertices).expandByScalar(12);
+      for (const p of nearby) {
+        if (!bounds.containsPoint(p)) continue;
+        const pit = tr.pit.nodes[p.i] === p;
+        const left = pit ? 0 : AP.runoff(p.s,-1), right = pit ? 0 : AP.runoff(p.s,1);
+        const w = p.w - (left || right ? 0.02 : 0.2);
+        box.min.set(-w - left, 0.04, -0.92);
+        box.max.set(w + right, 3.8, 0.92);
+        triangle.set(...vertices.map(v => {
+          const dx = v.x - p.x, dz = v.z - p.z, along = dx * p.dx + dz * p.dz;
+          return new THREE.Vector3(dz * p.dx - dx * p.dz, v.y - p.y - p.grade * along, along);
+        }));
+        assert(!box.intersectsTriangle(triangle), mesh.name + " on road at " + p.s);
+      }
+    }
+  }
+  // The packed tiled caps used to bypass hipRoof. All remaining tile
+  // triangles in the packed meshes must belong to pitched roofs.
+  for (const {geometry} of modelled.filter(o => o.name === "city-tile")) {
+    const pos = geometry.attributes.position, indices = geometry.index.array;
+    for (let i=0;i<indices.length;i+=3) {
+      const y = pos.getY(indices[i]);
+      assert(y !== pos.getY(indices[i+1]) || y !== pos.getY(indices[i+2]), "Horizontal tile cap");
+    }
+  }
+  assert(count(drawn, o => o.material?.name === "coppi" && !o.name) > 4000);
   const faces = count(drawn, (o) => o.name.startsWith("city-"));
   assert(faces > 100000 && faces < 450000, "Modelled city has " + faces + " triangles");
   assert(count(drawn, walls) < before * 0.8, "Modelled buildings still drawn as outlines");
   console.log("Modelled city", { meshes: modelled.length, faces, outlines: [before, count(drawn, walls)] });
   // Deformation: a hit on the right front corner moves the bodywork and the wheel there and nothing at the
   // rear. No vertex is lost, and a repair gives the first shape back.
-  const crash = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 }), p = crash.player;
+  const crash = new AP.Session(tr, { mode: 1, weather: 0, assist: 0, damage: 2 }), p = crash.player;
   const show = () => world.render({ run: crash, count: 2 }, { weather: 0, camera: 0 });
   show();
   const car = drawn.children.find((o) => o.visible && o.name === "CT27 • " + p.team.name + " " + p.number);
   const meshes = car.children.filter((o) => o.isMesh);
+  const wing = car.getObjectByName("DRS");
+  const closed = wing.rotation.x;
+  p.flap = 1;
+  show();
+  assert(wing.children.length >= 2 && wing.rotation.x < closed - 0.8);
+  p.flap = 0;
+  show();
+  assert.equal(wing.rotation.x, closed);
   const skin = meshes.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a));
   const wheel = car.children.find((o) => o.isGroup && o.position.x > 0 && o.position.z < 0);
   const place = skin.geometry.attributes.position.array, first = place.slice(), hub = wheel.position.clone();
@@ -164,5 +374,6 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   p.body = null;
   show();
   assert.deepEqual(place, first);
-  assert(wheel.position.equals(hub));
+  // The repair restores the hub relative to the live suspension travel.
+  assert(wheel.position.distanceTo(hub.clone().add(new THREE.Vector3(0,p.suspension[2],0)))<1e-8);
 })();

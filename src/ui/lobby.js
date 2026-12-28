@@ -192,6 +192,8 @@ AP.lobby = function (ui) {
     }
     if (room.phase === "results") {
       if (view !== "results") {
+        // The last metres past the flag: finished() follows.
+        if (ui.cooling()) return;
         ui.halt();
         if (modal.open) modal.close();
         view = null;
@@ -245,6 +247,8 @@ AP.lobby = function (ui) {
       next = await ui.prepare(link, race, drivers.map((p) => p.car), {
         players: drivers.map(({ id, name, car }) => ({ id, name, car })),
         you: link.you,
+        // The same showers for everyone, different ones in each round.
+        seed: [...room.code].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, round),
         onHit: (p, n, v, h) => link === mine && mine.send({ t: "hit", p, n, v, h }),
       });
     } catch (e) {
@@ -268,8 +272,8 @@ AP.lobby = function (ui) {
   }
 
   // ---- Lobby ----
-  const weathers = () => [txt("Sereno", "Clear"), txt("Tramonto", "Sunset"), txt("Pioggia", "Rain")];
-  const damages = () => [txt("Assenti", "Off"), txt("Lievi", "Light"), txt("Moderati", "Moderate"), txt("Reali", "Realistic")];
+  const weathers = () => [txt("Sereno", "Clear"), txt("Tramonto", "Sunset"), txt("Pioggia", "Rain"), txt("Variabile", "Variable")];
+  const damages = () => [txt("Assenti", "Off"), txt("Parziali", "Partial"), txt("Reali", "Realistic")];
   const onOff = () => [txt("No", "Off"), txt("Sì", "On")];
   const settingList = () => [
     ["laps", txt("Giri", "Laps"), Array.from({ length: 12 }, (_, i) => [i + 1, i + 1])],
@@ -435,10 +439,12 @@ AP.lobby = function (ui) {
         : connected() < AP.wire.MIN ? errors("not-enough") : "")));
   }
 
-  // The own car crossed the line.
+  // The own car crossed the line. The others need the time now, the screen comes after the flag.
+  function crossed(race) {
+    if (link && race === run) report(race);
+  }
   function finished(race) {
     if (!link || race !== run) return;
-    report(race);
     view = null;
     results();
   }
@@ -510,5 +516,5 @@ AP.lobby = function (ui) {
     if (code && !modal.open && ui.idle()) open(code);
   }).catch(() => {});
 
-  return { act, dismiss, reopen, finished, hud };
+  return { act, dismiss, reopen, crossed, finished, hud };
 };

@@ -86,8 +86,7 @@
         accel += (a - accel) * 0.6;
       }
       if (!last || t - last.t > 1) last = { t, v: p.v };
-      return { t, s: p.s, lat: p.lat, yaw: p.yaw, v: p.v, pit: p.pit, a: accel, steer: p.steer, brakes: p.brakes,
-        drs: p.drs, merging: p.merging, served: p.served, damage: p.damage, completed: p.completed };
+      return { ...AP.wire.stateOf(p), t, a: accel };
     }
 
     function end() {

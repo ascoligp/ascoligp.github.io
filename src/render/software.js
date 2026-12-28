@@ -37,7 +37,12 @@
     for (let p of osm.parks) paint(map, p, "#476834bd");
     for (let [w, t, p] of osm.roads) paint(map, p, "#9b9686", true, w);
     for (let p of osm.plazas) paint(map, p, "#e4d7c2");
-    for (let [h, t, p] of osm.buildings) paint(map, p, t === "church" ? "#deb689" : "#b17653b0");
+    for (let [h, t, p] of osm.buildings)
+      if (!AP.landmarks.romanSite(p))
+        paint(map, p, AP.landmarks.inTheatre(...p[0]) ? "#e5d3b2" : t === "church" ? "#deb689" : "#b17653b0");
+    for (const [, way] of osm.walls)
+      if (AP.landmarks.romanWall(way)) paint(map, way, "#cebfa3", true, 2.6);
+    paint(map, [[-1187, -99], [-1186, -90]], "#f0e2ca", true, 2.5);
     for (const [a, b, depth] of [
       [[-134, -350], [-118, -429], 5], [[-191, -332], [-187, -436], 13], [[300, -18], [396, -23], 14],
     ]) {
@@ -125,19 +130,77 @@
         c.beginPath();
         c.roundRect(x - 0.224, -0.753, 0.448, 0.78, 0.082);
         c.fill();
-        box(x - 0.174, -0.67, 0.022, 0.49, "#45454b");
+        box(x - 0.174, -0.67, 0.036, 0.49, AP.tyres[driver.compound]?.color || "#45454b");
         box(x - 0.17, -0.413, 0.35, 0.04, "#26262c");
       }
       box(-0.56, -0.27, 1.12, 0.24, "#15141c");
+      c.save();
+      c.translate(0, -0.91);
+      c.scale(1, 1 - 0.78 * AP.smooth(driver.flap || 0));
+      c.translate(0, 0.91);
       box(-0.83, -0.876, 1.66, 0.301, "#11151b");
       box(-0.85, -0.91, 1.7, 0.063, color);
-      for (let i of [-1, 1]) box(i * 0.81 - 0.031, -0.918, 0.065, 0.388, accent);
-      box(-0.085, -0.36, 0.17, 0.13, brake ? "#ff4a38" : "#a50b0b");
+
       c.font = "italic 900 .235px Race, sans-serif";
       c.fillStyle = "white";
       c.textAlign = "center";
       if (!driver.ghost) c.fillText(driver.team.name.toUpperCase(), 0, -0.637, 1.45);
       c.restore();
+      for (let i of [-1, 1]) box(i * 0.81 - 0.031, -0.918, 0.065, 0.388, accent);
+      box(-0.085, -0.36, 0.17, 0.13, brake ? "#ff4a38" : "#a50b0b");
+      c.restore();
+    }
+    // Draw the same bay-fixed crew on devices without WebGL.
+    function crew(driver,pose,project,front) {
+      const {color,accent}=driver.team;
+      const travel=AP.smooth(pose.inbound)*(1-AP.smooth(pose.outbound));
+      const bend=AP.smooth(pose.t/0.55)*(1-AP.smooth(pose.away/0.46));
+      const sway=0.1*Math.sin(travel*24)*Math.sin(Math.PI*travel);
+      function person(r,d,kneel,role) {
+        const [x,y,k,depth]=project(tr.pit.at(AP.pitRules.stop(driver.id)+d),
+          AP.pitRules.offset+lerp(3.2,r,travel));
+        if(depth<1) return;
+        c.save();
+        c.translate(x,y);
+        c.scale(k,k);
+        const h=-1.52+0.52*kneel+sway;
+        box(-0.15,h+0.2,0.3,-h-0.25,color);
+        box(-0.19,-0.13,0.41,0.14,"#161a20");
+        box(-0.22,h+0.2,0.44,0.14,accent);
+        const disc=(a,b,r,tint)=>{
+          c.fillStyle=tint;
+          c.beginPath();
+          c.arc(a,b,r,0,2*pi);
+          c.fill();
+        };
+        disc(0,h,0.194,color);
+        disc(0,h-0.078,0.135,accent);
+        box(-0.16,h-0.045,0.32,0.09,"#142333");
+        if(role==="flag") {
+          const raise=AP.smooth(pose.away/0.25);
+          c.strokeStyle="#acb3bc";
+          c.lineWidth=0.045;
+          c.beginPath();
+          c.moveTo(0,h+0.37);
+          c.lineTo(-1.27+raise,-1.69-raise);
+          c.stroke();
+          disc(-1.27+raise,-1.69-raise,0.26,pose.go?"#0ac26a":"#ea2823");
+        } else if(role==="jack") {
+          box(-0.25,-0.11,0.5,0.11,accent);
+          box(-0.06,h+0.4,0.12,-h-0.4,"#9ea2a8");
+        } else if(kneel>0) {
+          const {pull}=pose;
+          box(r>0?-0.68:0,-0.46,0.68,0.14,accent);
+          if(pull) {
+            const x=Math.sign(r)*(pull*0.52-0.8), y=-0.79+0.12*pull;
+            box(x-0.18,y,0.36,0.68,"#17171b");
+            box(x-0.15,y,0.03,0.68,AP.tyres[pose.t<1.53?driver.compound:driver.pendingTyre].color);
+          }
+        }
+        c.restore();
+      }
+      person(front?1.69:1.13*(1-bend),front?3.4:-3.6,front?0:bend,front?"flag":"jack");
+      for(const side of [-1,1]) person(side*(1.9-bend*0.26),front?1.66:-1.68,bend);
     }
     const cityIndex = tr.nodes.map((p, i) => {
       if (i % 5) return [];
@@ -145,9 +208,9 @@
         const x = p.x - p.dz * side * 15,
           z = p.z + p.dx * side * 15;
         const hit = osm.buildings.find(
-          ([h, t, pts]) => Math.abs(pts[0][0] - x) < 16 && Math.abs(pts[0][1] - z) < 16,
+          ([h, t, pts]) => Math.abs(pts[0][0] - x) < 16 && Math.abs(pts[0][1] - z) < 16 && !AP.landmarks.romanSite(pts),
         );
-        return hit ? hit[0] : 0;
+        return hit ? (AP.landmarks.inTheatre(...hit[2][0]) ? 1.3 : hit[0]) : 0;
       });
     });
     function render(view, cfg) {
@@ -170,10 +233,11 @@
         tail = seat ? 0.42 : high ? 11.2 : 7.8,
         F = Math.min(H * 1.03, W * 1.02),
         hor = H * (seat ? 0.47 : 0.444),
-        wet = cfg.weather === 2;
+        wet = r.water > 0.3;
+      const tint = (dry, rain) => "rgb(" + dry.map((v, i) => Math.round(v + (rain[i] - v) * r.clouds)).join(",") + ")";
       const sky = c.createLinearGradient(0, 0, 0, H * 0.54);
-      sky.addColorStop(0, ["#498ed0", "#735b90", "#738497"][cfg.weather]);
-      sky.addColorStop(1, ["#e2eeef", "#ffbd88", "#ccd0d1"][cfg.weather]);
+      sky.addColorStop(0, cfg.weather === 1 ? "#735b90" : tint([73,142,208], [115,132,151]));
+      sky.addColorStop(1, cfg.weather === 1 ? "#ffbd88" : tint([226,238,239], [204,208,209]));
       box(0, 0, W, H, sky);
       for (let i = 0; i < 3; i++) {
         let p = [[0, H * 0.6]];
@@ -193,14 +257,17 @@
         polygon(p, ["#829aa2", "#5e7672", "#485d4a"][i]);
       }
       box(0, H * 0.51, W, H * 0.5, "#625f55");
+      // Canvas only paints forward road segments. Bound its view at extreme yaw.
+      const look = AP.clamp(a.yaw + (seat ? 0 : a.slide*0.35),-0.95,0.95);
+      const cs = Math.cos(look), sn = Math.sin(look);
       function project(p, d, h = 0) {
         const x = p.x - t.x - p.dz * d,
           z = p.z - t.z + p.dx * d,
-          camx = -x * t.dz + z * t.dx - a.lat,
-          camz = x * t.dx + z * t.dz + tail;
+          right = -x*t.dz + z*t.dx - a.lat, forward = x*t.dx + z*t.dz,
+          camx = right*cs-forward*sn, camz = forward*cs+right*sn+tail;
         let k = F / Math.max(0.5, camz);
         return [
-          W / 2 + (camx - 0.12 * a.yaw * camz) * k,
+          W / 2 + camx * k,
           hor + (t.y + height - p.y - h + (camz - tail) * t.grade) * k,
           k,
           camz,
@@ -254,14 +321,29 @@
             }
           }
           const roadS = mod(p.s, tr.L);
-          if (path === tr && side < 0 && roadS >= 870 && roadS < 1170) {
+          if (path === tr && side < 0 && roadS >= 870 && roadS < tr.tufilla.junction) {
             const rise = tr.tufilla.bankRise;
             polygon([project(p, w - 2), project(q, b - 2), project(q, b - 2, rise(q)), project(p, w - 2, rise(p))], "#b9a284");
           }
-          if (path === tr ? AP.hasBarrier(roadS, side) : side < 0 || p.s < 132 || p.s > 257)
-            polygon([u, v, project(q, b, 1.1), project(p, w, 1.1)], turn ? "#dd3425" : "#e9ebea");
+          const r0 = path === tr ? AP.runoff(roadS,side) : 0;
+          const r1 = path === tr ? AP.runoff(mod(q.s,tr.L),side) : 0;
+          const outer=w+side*r0, end=b+side*r1;
+          if (r0 || r1) {
+            polygon([u,v,project(q,end),project(p,outer)],"#baa99b");
+            polygon([u,v,project(q,b+side*Math.min(1.05,r1)),project(p,w+side*Math.min(1.05,r0))],
+              p.i%2 ? "#cd3030" : "#fff8ec");
+          }
+          if (path===tr && roadS>=3268 && roadS<3325 && !AP.hasBarrier(roadS,side)) {
+            polygon([u,v,project(q,b-side*1.21),project(p,w-side*1.21)],p.i%2?"#df322a":"#fff7e6");
+          }
+          const returning = path === tr.pit && p.s >= AP.pitExit.line;
+          if (returning && side < 0) polygon([u,v,project(q,b+0.22),project(p,w+0.22)],"#fff");
+          if (path === tr ? AP.hasBarrier(roadS,side) && !(side>0 && roadS>tr.entry-4 && roadS<tr.entry+AP.pitRules.fork) && !(side>0 && roadS>=tr.exit-44 && roadS<tr.exit-9)
+            : side < 0 ? p.s>=AP.pitRules.divider && !returning : p.s>=10 && p.s < 119 || (p.s > 267 && p.s < path.L-9))
+            polygon([project(p,outer),project(q,end),project(q,end,1.1),project(p,outer,1.1)],turn ? "#dd3425" : "#e9ebea");
           polygon(
-            [project(p, w * 0.89), project(p, w * 0.94), project(q, b * 0.94), project(q, b * 0.89)],
+            [project(p, w - side * (r0 ? 0.16 : 0.34)), project(p, w - side * (r0 ? 0 : 0.18)),
+              project(q, b - side * (r1 ? 0 : 0.18)), project(q, b - side * (r1 ? 0.16 : 0.34))],
             "#fffefa",
           );
         }
@@ -275,9 +357,31 @@
               j % 2 ? "#cdbb9e" : "#c4b397");
           }
         }
-        if (path !== tr && Math.abs(p.s - AP.pitRules.stop) < 4.5) {
-          polygon([project(p, 0.8), project(p, 3.8), project(q, 3.8), project(q, 0.8)], "#147891");
-          polygon([project(p, 0.8), project(p, 1), project(q, 1), project(q, 0.8)], "#ffe038");
+        if (path !== tr) {
+          const bay = AP.grid.find(d => Math.abs(p.s - AP.pitRules.stop(d.id)) < 4.4);
+          if (bay) {
+            const delta=p.s-AP.pitRules.stop(bay.id);
+            for(const x of [0.83,3.65]) if (Math.abs(delta)>1.9)
+              polygon([project(p,x),project(p,x+0.1),project(q,x+0.1),project(q,x)],"#fff");
+            if(delta<2.7 && delta+q.s-p.s>=2.7) {
+              const a=path.at(AP.pitRules.stop(bay.id)+2.7),b=path.at(a.s+0.16);
+              polygon([project(a,1),project(a,3.5),project(b,3.5),project(b,1)],"#ffd131");
+            }
+          }
+        } else {
+          for (const line of AP.drsLines) {
+            if (mod(line-p.s,tr.L) >= q.s-p.s) continue;
+            const a = tr.at(line), b = tr.at(line + 0.36);
+            polygon([project(a,-a.w),project(a,a.w),project(b,b.w),project(b,-b.w)],"#fff");
+            for (const side of [-1,1]) {
+              const [x,y,k] = project(a,side*(a.w+0.83),2.28);
+              c.fillStyle="#fff";
+              c.fillRect(x-0.74*k,y,k*1.48,k*0.74);
+              c.fillStyle="#080808";
+              c.font="bold "+(0.55*k)+"px Arial";
+              c.fillText("DRS",x-0.59*k,y+0.57*k,1.2*k);
+            }
+          }
         }
         if (path === tr && p.s < 17 && q.s >= 17) {
           let u = project(q, -q.w, 6),
@@ -290,6 +394,8 @@
           c.fillText("ASCOLI GP", W / 2, u[1] - k[2] * 0.49);
         }
       }
+      const crews=path===tr.pit ? r.cars.map(p=>[p,AP.servicePose(p,r.t)]).filter(([,pose])=>pose) : [];
+      for(const [p,pose] of crews) crew(p,pose,project,true);
       const replay = r.ghost;
       for (let b of (replay ? [replay] : r.rivals)
         .filter((b) => !b.finish)
@@ -320,6 +426,7 @@
           box(W / 2 + W * 0.28 * s - W * 0.06, H * 0.74, W * 0.12, H * 0.22, "#17171d");
         }
       }
+      for(const [p,pose] of crews) crew(p,pose,project,false);
     }
     return { render, scale() {} };
   };

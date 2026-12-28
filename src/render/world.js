@@ -78,13 +78,16 @@
     const m = materials(),
       B = batches(m);
     neighbourhood(B, land, building);
-    city(B, land, building, tr, model);
-    if (model) AP.model.build(model, m, scene);
+    const flat = new Map();
+    if (model) AP.model.build(model, m, scene, land, building, flat);
+    city(B, land, building, tr, model, flat);
     await loading(72, "Mura e giardini", "Walls and gardens");
-    landscape(B, land, building, tr, model ? model.trees : []);
+    const canopyHeight = landscape(B, land, building, tr, model ? model.trees : []);
     await loading(85, "Asfalto e corsia box", "Asphalt and pit lane");
     const lamps = roads(B, tr, scene);
     B.flush(scene);
+    const shadow = AP.sector.sunlight(renderer, scene, sky);
+    const service=AP.pitCrew(scene);
     const users = new Map(), bots = AP.grid.map(makeRival);
     const ghost = makeRival({ number: "", team: { color: "#82f6ff", accent: "#fff", name: "Ghost" } });
     const glass = new T.MeshBasicMaterial({ color: 0x7deeff, transparent: true, opacity: 0.26,
@@ -130,40 +133,46 @@
         lastH = h;
       }
     }
-    function condition(w) {
-      if (w === curWeather) return;
-      curWeather = w;
-      const warm = w === 1,
-        wet = w === 2;
-      const tone = wet ? 0xacbbc8 : warm ? 0xffba8b : 0xfaf8f6;
-      fog.color.set(wet ? 0x9caab5 : warm ? 0xf6c29d : 0xd9e4ec);
+    const overcast = new T.Color();
+    function condition(w, run) {
+      const warm = w === 1, clouds = run?.clouds ?? +(w === 2), water = run?.water ?? clouds;
+      if (shadow) shadow.value = (warm ? 0.53 : 0.46) * (1 - 0.82 * clouds);
+      const key = warm ? -2 : Math.round(clouds * 200) * 201 + Math.round(water * 200);
+      if (key === curWeather) return;
+      curWeather = key;
+      const mix = (color, dry, rain, sunset) =>
+        color.set(warm ? sunset : dry).lerp(overcast.set(rain), clouds);
+      mix(fog.color, 0xd9e4ec, 0x9caab5, 0xf6c29d);
       const u = sky.material.uniforms;
-      u.top.value.set(wet ? 0x536e87 : warm ? 0x514b85 : 0x227bd3);
-      u.horizon.value.set(wet ? 0xc3cbd1 : warm ? 0xffb475 : 0xe1ecf8);
-      u.opacitySun.value = wet ? 0 : warm ? 1.7 : 0.67;
+      mix(u.top.value, 0x227bd3, 0x536e87, 0x514b85);
+      mix(u.horizon.value, 0xe1ecf8, 0xc3cbd1, 0xffb475);
+      u.opacitySun.value = warm ? 1.7 : 0.67 * (1 - clouds);
       for (let k in m) {
-        m[k].color.set(tone);
-        if (k === "tarmac") m[k].color.multiplyScalar(wet ? 0.57 : 0.95);
+        mix(m[k].color, 0xfaf8f6, 0xacbbc8, 0xffba8b);
+        if (k === "tarmac") m[k].color.multiplyScalar(0.95 - 0.38 * water);
       }
-      sun.color.set(warm ? 0xffa45d : wet ? 0xabb9c5 : 0xffe9cf);
-      sun.intensity = wet ? 1.2 : warm ? 2.45 : 2.1;
-      fill.intensity = wet ? 1.34 : warm ? 1.35 : 1.75;
-      fill.color.set(warm ? 0xffc7b1 : wet ? 0xcbd9f9 : 0xfffffe);
+      mix(sun.color, 0xffe9cf, 0xabb9c5, 0xffa45d);
+      sun.intensity = warm ? 2.45 : 2.1 - 0.9 * clouds;
+      fill.intensity = warm ? 1.35 : 1.75 - 0.41 * clouds;
+      mix(fill.color, 0xfffffe, 0xcbd9f9, 0xffc7b1);
     }
     const offset = (p, d, h, f) => new V(...at(p, d, h, f));
     function align(car, p, r, lean = 0, steer = 0) {
-      car.position.set(...at(p, r.lat, 0.075));
-      car.rotation.set(Math.atan(p.grade), Math.atan2(-p.dx, -p.dz) - lean, -steer * 0.018, "YXZ");
+      const lift=r.pitTime>0 ? AP.servicePose(r,0)?.lift || 0 : 0;
+      car.position.set(...at(p, r.lat, 0.075+(r.heave||0)+0.115*lift));
+      car.rotation.set(Math.atan(p.grade)+(r.pitch||0), Math.atan2(-p.dx, -p.dz) - lean, r.roll||0, "YXZ");
+      car.userData.setNumber?.(r.number);
       car.userData.deform(r.body);
-      car.userData.drive(-steer * 0.3, r.travel / 0.36, r.brakes || false);
+      car.userData.drive(-(r.delta ?? steer * 0.3), r.travel / 0.36, r.brakes || false, r.flap, r);
     }
     const chunks = scene.children.filter((m) => m.userData.chunk);
     function render(view, cfg) {
       size();
-      condition(cfg.weather);
+      condition(cfg.weather, view.run);
       const touring = view.type === "tour",
         s = view.run,
         d = cfg.camera || 0;
+      service(touring ? null : s);
       marker.visible = touring;
       traces[0].visible = touring && view.overview;
       traces[1].visible = touring && !view.overview;
@@ -180,6 +189,31 @@
         camera.position
           .copy(pivot)
           .add(new V(Math.sin(a) * Math.cos(el) * r, Math.sin(el) * r, Math.cos(a) * Math.cos(el) * r));
+        // The orbit can pass under the uphill side of a switchback.
+        // Leave the entire near plane above the terrain and water.
+        if (!all) {
+          const eye = camera.position;
+          const clearance = Math.max(2, camera.aspect);
+          eye.y = Math.max(eye.y, land.waterLevel+clearance);
+          // Lift the orbit above foreground crowns. Keep the driver's
+          // cameras at their usual heights.
+          for (let i=0;i<6;i++) {
+            const t=1-i*0.08;
+            const y=canopyHeight(lerp(pivot.x,eye.x,t),lerp(pivot.z,eye.z,t));
+            const weight=1-AP.smooth(i/6);
+            const target=pivot.y+(y+clearance-pivot.y)/t;
+            eye.y=Math.max(eye.y,lerp(eye.y,target,weight));
+          }
+          // Keep the focus visible when there is a second slope between
+          // the eye and the chosen point on the lower road.
+          for (let distance=4;distance<r;distance+=3) {
+            const t=distance/r;
+            const y=land.high(lerp(pivot.x,eye.x,t),lerp(pivot.z,eye.z,t));
+            eye.y=Math.max(eye.y,pivot.y+(y+0.38-pivot.y)/t);
+          }
+          for (const x of [-clearance,0,clearance]) for (const z of [-clearance,0,clearance])
+            eye.y = Math.max(eye.y, land.high(eye.x+x,eye.z+z)+clearance);
+        }
         camera.lookAt(pivot);
         camera.fov = all ? 46 : 57;
         camera.far = Math.max(7800, r + 5200);
@@ -202,7 +236,7 @@
           const b = bots[bot.id], sample = s.sampleFor(bot);
           align(b, sample, bot, bot.yaw, bot.steer);
           b.visible = b.position.distanceTo(user.position) < 280 &&
-            (s.solid(bot) && s.solid(r) || b.position.distanceTo(user.position) > 4);
+            (bot.pit>=0 || r.pit>=0 || s.solid(bot) && s.solid(r) || b.position.distanceTo(user.position) > 4);
         }
         const replay = s.ghost;
         if (replay) {
@@ -211,39 +245,48 @@
           ghost.visible = distance < 240 && distance > 1;
           glass.opacity = 0.28 * clamp((distance - 1) / 4, 0, 1);
         }
-        let f = d === 1 ? -0.7 : d === 2 ? 11.8 : 7.85,
-          up = d === 1 ? 1.36 : d === 2 ? 5.22 : 2.83;
-        const along = (delta) => {
-          if (r.pit < 0) {
-            const after = r.s - r.origin - (tr.L - tr.entry + tr.exit) + delta;
-            if (r.served && after < 0) return tr.pit.at(tr.pit.L + after);
-            return tr.at(r.s + delta);
-          }
-          const s = r.pit + delta;
-          if (s < 0) return tr.at(tr.entry + s);
-          if (s > tr.pit.L) return tr.at(tr.exit + s - tr.pit.L);
-          return tr.pit.at(s);
+        // Follow the chassis in world space. A little velocity lead lets
+        // the driver see the rear step out without swinging through a spin.
+        const cockpit = d === 1;
+        const yaw = r.yaw + (cockpit ? 0 : clamp(0.35*r.slide,-0.2,0.2));
+        const forward = Math.atan2(p.dz,p.dx) + yaw;
+        const grade = p.grade*Math.cos(yaw);
+        const point = (distance, height) => {
+          const eye = offset(p,r.lat,height + grade*distance,0);
+          eye.x += distance*Math.cos(forward);
+          eye.z += distance*Math.sin(forward);
+          return eye;
         };
-        const back = along(-f), forward = along(10);
-        camera.position.copy(offset(back, r.lat * (d === 1 ? 1 : 0.87), up, 0));
-        let target = offset(p, r.lat * 0.93 + (d === 1 ? 1 : 0.68) * r.yaw * 9, 1.03, 9);
-        target.y += 9 * p.grade;
-        target.lerp(offset(forward, r.lat * 0.6, 1.02, 0), d === 1 ? 0.26 : 0.48);
-        if (d === 1) {
-          camera.position.copy(offset(p, r.lat, 1.34, 0.37));
-          target.y += 0.21;
+        if (d === 0) {
+          // Rotate a rigid offset with the road grade about the chassis.
+          // Clip foreground masonry during a spin instead of moving the eye.
+          const scale = 1 / Math.hypot(1, grade);
+          const back = (7.85 + 2.755*grade)*scale;
+          camera.position.copy(user.position);
+          camera.position.x -= back*Math.cos(forward);
+          camera.position.z -= back*Math.sin(forward);
+          camera.position.y += (2.755 - 7.85*grade)*scale;
+          const lateral = Math.sin(yaw);
+          const room = p.w + Math.sign(lateral)*r.lat;
+          camera.near = clamp(back - (room-0.4)/Math.max(0.01,Math.abs(lateral)),0.1,4.8);
+          camera.fov = 61;
+        } else {
+          const room = p.w + Math.sign(Math.sin(yaw))*r.lat;
+          const back = clamp((room-0.4)/Math.max(0.01,Math.abs(Math.sin(yaw))),3.5,11.8);
+          camera.position.copy(cockpit ? point(0.37,1.34+r.heave) : point(-back,5.22+0.4*r.heave));
+          if (s.hit) {
+            camera.position.y += Math.sin(s.t * 129) * s.hit * 0.095;
+            camera.position.x += Math.cos(s.t * 113) * s.hit * 0.055;
+          }
+          camera.near = 0.1;
+          camera.fov = (cockpit ? 73 : 59) + r.v * 0.115;
         }
-        if (s.hit) {
-          camera.position.y += Math.sin(s.t * 129) * s.hit * 0.095;
-          camera.position.x += Math.cos(s.t * 113) * s.hit * 0.055;
-        }
-        camera.lookAt(target);
-        camera.rotateZ(-0.017 * r.steer);
-        camera.fov =
-          (d === 1 ? 73 : d === 2 ? 59 : 57) + r.v * 0.115 + clamp((1.28 - camera.aspect) * 24, 0, 27);
-        camera.near = 0.1;
+        camera.fov += clamp((1.28 - camera.aspect) * 24, 0, 27);
+        camera.lookAt(point(9, cockpit ? 1.24+r.heave+7*r.pitch :
+          1.03+2*r.pitch-(innerHeight<=570 ? 0.85 : 0)));
+        camera.rotateZ(0.52*r.roll-0.02*r.delta);
         camera.far = 6400;
-        fog.density = cfg.weather === 2 ? 0.0034 : cfg.weather === 1 ? 0.0019 : 0.00145;
+        fog.density = cfg.weather === 1 ? 0.0019 : 0.00145 + 0.00195 * s.clouds;
         lamps.forEach((l, i) =>
           l.material.color.set(
             view.count > 0 && i < Math.ceil((3.3 - view.count) * 1.7)
