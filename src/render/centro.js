@@ -142,9 +142,21 @@
       const side=turn(adj(church,s*13),s*pi/2);
       B.quad("coppi",at(church,s*13,15.5,-27.5),at(church,s*13,15.5,27.5),
         at(church,s*7,17,27.5),at(church,s*7,17,-27.5),0xd6c6c1,s===1?0.98:0.78,14,1.6);
-      block(side,0,2.2,0,55,0.31,0.47,trim);
+      if(s>0) block(side,0,2.2,0,55,0.31,0.47,trim);
+      else {
+        const centre=2.5*6.37;
+        for(const [a,b] of [[-27.5,centre-2.08],[centre+2.08,27.5]])
+          block(side,(a+b)/2,2.2,0,b-a,0.31,0.47,trim);
+      }
       for(let i=-4;i<=4;i++) {
-        block(side,i*6.37,0,0,0.46,15.55,0.37,stone);
+        block(side,i*6.37,-4,0,0.46,19.55,0.37,stone);
+        if(s<0 && i===2) {
+          const transom=adj(side,2.5*6.37,9.42,0.03);
+          panel(transom,0,0,0,1.96,1.53,glass);
+          for(let j=-3;j<=3;j++) panel(transom,j*0.255,0,0.018,0.043,1.53,0x3e4543);
+          block(transom,0,-0.14,0,2.22,0.14,0.35,trim);
+          continue;
+        }
         if(i!==4) windowArch(adj(side,i*6.37+3.18,7.6,0.07),0.81,4.72,0xa39584);
       }
     }
@@ -169,10 +181,103 @@
         block(face,0,rise-0.15,depth,width+i*0.09+0.06,0.15,0.36,trim);
       }
     }
-    const martire=turn(adj(church,-13.1,0.55,16.3),-pi/2);
-    block(martire,0,-5,2.9,12.5,2.61,6.6,stone,"lastricato");
-    steps(martire,14,4.34);
-    portal(martire,3.02,5,false);
+    // Via delle Donne. Set the sill from the sloping street, independently
+    // of the apse floor. The two plinths flank a short, straight stair.
+    const martire=turn(adj(church,-13,0,2.5*6.37),-pi/2);
+    const ground=(x,f)=>{
+      const p=adj(martire,x,0,f);
+      return land.high(p.x,p.z);
+    };
+    martire.y=ground(-1.6,2.1)+0.06;
+    const marble=(x,y,f,w,h,d,col=trim)=>block(martire,x,y,f,w,h,d,col,"travertine");
+    const paving=(x,f)=>{
+      const h=ground(x,f), level=martire.y-0.032*(f-2.1);
+      const blend=AP.smooth(Math.min(6-Math.abs(x),5-f)/2.8);
+      return at(martire,x,Math.max(h+0.026,AP.lerp(h+0.026,level,blend))-martire.y,f);
+    };
+    for(let i=-6;i<6;i++) for(let j=0;j<5;j++) {
+      const a=paving(i,j), b=paving(i+1,j), c=paving(i+1,j+1), d=paving(i,j+1);
+      B.quad("lastricato",a,b,c,d,0xf2e5d0,0.94,0.15,0.15,i*0.15);
+      if(i===-6 || i===5 || j===4) {
+        const close=(u,v)=>B.quad("stone",u,v,[v[0],v[1]-0.6,v[2]],[u[0],u[1]-0.6,u[2]],grey);
+        if(i===-6) close(a,d);
+        if(i===5) close(b,c);
+        if(j===4) close(c,d);
+      }
+    }
+    const sill=0.93, oakFrame=0x5c331c;
+    for(let j=0;j<6;j++) {
+      const y=sill*(6-j)/6, f=0.525+0.29*j;
+      marble(0,-0.75,f,2.86,y+0.7,0.29,0xd3cabc);
+      marble(0,y-0.05,f+0.014,2.86,0.05,0.318);
+    }
+    marble(0,-0.5,0.14,2.86,1.43,0.48);
+    panel(martire,0,sill,0.04,2.76,4.99,0x2d1d14);
+    for(const side of [-1,1]) {
+      const x=side*0.674;
+      block(martire,x,sill,0.062,1.323,4.93,0.08,oakFrame,"plain");
+      for(const y of [sill+0.09,sill+2.55]) {
+        panel(martire,x,y,0.11,1.13,2.29,0x9b5b2b);
+        panel(martire,x,y+0.048,0.118,1.04,2.19,oakFrame);
+        panel(martire,x,y+0.104,0.125,0.94,2.08,0x865028);
+        const oval=(i,r)=>at(martire,x+0.392*r*Math.cos(i*pi/12),
+          y+1.14+0.867*r*Math.sin(i*pi/12),0.14);
+        for(let i=0;i<24;i++) {
+          B.quad("plain",oval(i,1),oval(i+1,1),oval(i+1,0.87),oval(i,0.87),0x4c2816);
+          B.quad("plain",oval(i,0.87),oval(i+1,0.87),oval(i+1,0.8),oval(i,0.8),0xb4773f);
+        }
+      }
+      marble(side*1.52,sill,0.093,0.31,5.22,0.35);
+      marble(side*1.68,sill,0.12,0.07,5.33,0.39);
+      marble(side*2.08,1.96,0.09,0.56,4.81,0.37,stone);
+      // Layered bases, recessed panels and fluted shafts.
+      const centre=side*2.1;
+      marble(centre,-1,0.99,1.34,1.94,2.23,0xd4c9b9);
+      marble(centre,0.94,0.99,1.39,0.16,2.29);
+      marble(centre,1.1,0.85,1.18,0.15,1.91,0xdbcdbb);
+      marble(centre,1.25,0.73,0.97,0.87,1.64);
+      panel(martire,centre,1.31,1.56,0.75,0.74,0xbfb5a7);
+      panel(martire,centre,1.36,1.57,0.64,0.64,stone);
+      marble(centre,2.12,0.79,1.15,0.105,1.8,grey);
+      marble(centre,2.225,0.79,1.26,0.14,1.96);
+      const col=adj(martire,centre,0,1.14);
+      for(const [y,r,h,top] of [[2.365,0.46,0.1,0.46],[2.465,0.42,0.12,0.34],
+        [6.36,0.31,0.1,0.38],[6.46,0.38,0.07,0.34],[6.53,0.34,0.16,0.46],[6.69,0.46,0.07,0.46]])
+        ring(col,y,r,h,top,trim,"travertine",24);
+      const flute=(i,y,r)=>{
+        const angle=i*pi/20, radius=r-(i%2)*0.024;
+        return at(col,radius*Math.cos(angle),y,radius*Math.sin(angle));
+      };
+      for(let j=0;j<40;j++) B.quad("travertine",flute(j,2.58,0.34),flute(j+1,2.58,0.34),
+        flute(j+1,6.36,0.308),flute(j,6.36,0.308),trim,(j%2?0.79:0.94)+0.06*Math.cos(j*pi/20),0.01,0.63);
+      marble(centre,6.76,1.14,0.96,0.11,0.94);
+    }
+    marble(0,5.88,0.09,3.38,0.28,0.36);
+    marble(0,6.16,0.12,3.58,0.12,0.44);
+    // Coffered soffit, triglyphs and the recessed terracotta tympanum.
+    marble(0,6.87,0.79,5.24,0.18,1.92);
+    for(let j=-4;j<=4;j++) {
+      const x=j*0.45;
+      for(const f of [0.55,1.06,1.57]) {
+        B.quad("plain",at(martire,x-0.193,6.864,f-0.186),at(martire,x+0.193,6.864,f-0.186),
+          at(martire,x+0.193,6.864,f+0.186),at(martire,x-0.193,6.864,f+0.186),0x9b8c76);
+        marble(x,6.833,f,0.31,0.036,0.31,stone);
+      }
+    }
+    marble(0,7.05,0.78,5.12,0.42,1.79,stone);
+    for(let i=-5;i<=5;i++) for(let j=-1;j<=1;j++)
+      marble(i*0.48+j*0.064,7.05,1.697,0.048,0.42,0.081);
+    marble(0,7.47,0.82,5.56,0.19,2.04);
+    triangle(at(martire,-2.69,7.66,1.64),at(martire,2.69,7.66,1.64),at(martire,0,8.91,1.64),0xb76f51,"travertine");
+    for(const side of [-1,1]) {
+      const roof=(x,y,d)=>at(martire,side*x,8.91-1.25*x/2.69+y,d);
+      B.quad("travertine",roof(0,-0.15,1.84),roof(2.79,-0.15,1.84),
+        roof(2.79,0.09,1.84),roof(0,0.09,1.84),trim,0.95,0.5,0.04);
+      B.quad("travertine",roof(0,-0.15,1.84),roof(2.79,-0.15,1.84),
+        roof(2.79,-0.15,-0.06),roof(0,-0.15,-0.06),grey,0.7,0.5,0.31);
+      B.quad("coppi",roof(0,0.09,1.84),roof(2.79,0.09,1.84),
+        roof(2.79,0.09,-0.06),roof(0,0.09,-0.06),0xd6c6c1,0.89,0.77,0.48);
+    }
     belfry(adj(church,10,0,20),4.5,20.5);
     portal(turn(adj(church,0,0,-27.6),pi),3.6,6);
 
@@ -320,7 +425,7 @@
     for(const s of [-1,1]) cloister(turn(adj(school,0,0,s*13.4),s<0?pi:0),8,4.36);
 
     // Santissimo Crocifisso dell'Icona, at the turn beyond the island.
-    const icona=point(-1136.04,159,-53.8,-pi/2);
+    const icona=point(-1136.04,159,-51.9,-pi/2);
     block(icona,0,-9,0,18.8,21.3,27.56);
     gable(icona,18.8,27.56,12.3,2.13);
     const drum=adj(icona,0,0,-4.78);
@@ -341,21 +446,53 @@
       const wall=turn(adj(icona,s*9.44),s*pi/2);
       for(let j=-1;j<2;j++) windowArch(adj(wall,j*7,7.7,0.04),0.84,2);
     }
-    const entrance=adj(icona,0,1.23,13.86);
-    block(entrance,0,-4,1.87,12.1,2.65,4.18,stone,"lastricato");
-    steps(entrance,8,5.66);
-    portal(entrance,3.1,5,false);
-    for(const s of [-1,1]) {
-      const tree=adj(entrance,s*4.48,-1.25,1.38);
-      ring(tree,-2,0.21,4.7,0.15,0x59402a,"plain",8);
-      for(let j=0;j<9;j++) {
-        const crown=turn(tree,j*0.53);
-        const r=1.09*Math.sqrt(1-(j/9)**2);
-        ring(crown,1.15+j*0.89,r*0.82,0.56,r,0x324629,"plain",11);
-        ring(crown,1.71+j*0.89,r,1.29,j===8?0:r*0.62,j%2?0x425930:0x394f2e,"plain",11);
+    // Piazza Cecco d'Ascoli. A dark door under a shallow stone pediment,
+    // a high rectangular light, and two cypresses in raised beds.
+    const entrance=adj(icona,0,1.36,13.86);
+    const limestone=(x,y,f,w,h,d,col=stone)=>block(entrance,x,y,f,w,h,d,col,"travertine");
+    limestone(0,-5,0,18.79,4.96,0.22,0x998874);
+    limestone(0,-0.17,0.07,18.82,0.13,0.26,grey);
+    limestone(0,10.87,0,18.98,0.15,0.42,0xba9a81);
+    panel(entrance,0,0,0.04,2.38,4.32,0x192a29);
+    for(let i=-5;i<=5;i++) panel(entrance,0.21*i,0,0.052,0.022,4.32,0x11211f);
+    panel(entrance,0,0,0.065,1.21,2.18,0x0e1719);
+    panel(entrance,0,0,0.078,1.06,2.08,0x243330);
+    for(const side of [-1,1]) {
+      for(const [x,w,d,col] of [[1.24,0.11,0.24,trim],[1.41,0.22,0.19,grey],[1.57,0.13,0.33,stone]])
+        limestone(side*x,0,d/2,w,4.54,d,col);
+      limestone(side*1.44,4.35,0.16,0.55,0.26,0.51);
+      const edge=(x,y)=>at(entrance,side*x,5.51-x*0.34+y,0.41);
+      B.quad("travertine",edge(0.47,0),edge(1.86,0),edge(1.86,0.14),edge(0.47,0.14),trim,0.75,0.22,0.03);
+    }
+    limestone(0,4.32,0.06,3.24,0.45,0.37);
+    limestone(0,4.77,0.12,3.88,0.16,0.61,trim);
+    const crest=adj(entrance,0,0,0.3);
+    ring(crest,4.9,0.13,0.56,0.46,grey,"travertine",8);
+    ring(crest,5.46,0.46,0.37,0.28,trim,"travertine",8);
+    limestone(0,9,0.03,2.53,1.55,0.26);
+    panel(entrance,0,9.17,0.17,2.18,1.23,0x414961);
+    for(const x of [-0.38,0.38]) panel(entrance,x,9.17,0.19,0.041,1.23,0x353942);
+    limestone(0,8.94,0.12,2.75,0.16,0.44);
+    limestone(0,-5,1.72,10.9,3.43,3.82,grey);
+    steps(entrance,9,3.82);
+    for(const side of [-1,1]) {
+      const rail=(f,y,r)=>at(entrance,side*(2.25+r),0.38-0.49*(f-0.6)+y,f);
+      const a=rail(0.6,0,-0.18), b=rail(3.43,0,-0.18), c=rail(3.43,0,0.18), d=rail(0.6,0,0.18);
+      B.quad("travertine",a,b,c,d,trim,0.89,0.51,0.06);
+      for(const [u,v] of [[a,b],[b,c],[c,d]]) B.quad("travertine",u,v,[v[0],158.64,v[2]],[u[0],158.64,u[2]],stone,0.69,0.47,0.27);
+      const post=adj(entrance,side*2.25,0,0.58);
+      ring(post,0,0.16,0.89,0.13,trim,"travertine",8);
+      ring(post,0.89,0.078,0.17,0.17,grey,"travertine",8);
+      ring(post,1.06,0.17,0.22,0.046,stone,"travertine",8);
+      const tree=adj(entrance,side*3.92,-1.16,1.85);
+      ring(tree,-2,1.58,2,1.58,stone,"travertine",12);
+      ring(tree,0,1.47,0.045,1.47,0x55422e,"plain",12);
+      ring(tree,0,0.17,3.5,0.11,0x59402a,"plain",8);
+      for(let j=0;j<3;j++) {
+        const p=turn(tree,j*pi/3);
+        B.quad("tree-cypress",at(p,-2.14),at(p,2.14),at(p,2.14,16.3),at(p,-2.14,16.3),0xffffff,0.89);
       }
     }
-    oculus(adj(icona,0,9.32,13.86),1.12);
     // The survey labels this footprint Auditorium San Leonardo. Restore
     // the unfinished Rainaldi front facing Piazza Cecco d'Ascoli.
     const angelo=point(-1156.32,158.84,-124.14,0.56);
@@ -412,11 +549,6 @@
       block(p,0,0.52,0,0.84,0.12,3.48,trim);
       for(const f of [-2.46,2.46]) block(p,0,-2,f,0.27,2.94,0.27,0x645e55,"plain");
     }
-    const bust=point(-1139,land.high(-1139,-71),-71,0);
-    block(bust,0,-2,0,1.27,3.62,1.12);
-    ring(bust,1.62,0.52,0.51,0.28,glass,"plain");
-    ring(bust,2.13,0.24,0.47,0.21,glass,"plain");
-    ring(bust,2.6,0.21,0.13,0,glass,"plain");
   }
   AP.centro={buildings,shops,replaced,build};
 })();

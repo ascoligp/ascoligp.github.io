@@ -70,12 +70,12 @@
             if (!pit && s>=3268 && s<3325 && !AP.hasBarrier(s,side)) {
               const lip=(v,r,y)=>at(v,side*(v.w-r),y);
               const red=i%2 ? 0xd52d27 : 0xfff9ed;
-              const width=AP.kerbWidth(s);
-              const next=AP.kerbWidth(t);
-              quad("plain",lip(p,width,0.015),lip(q,next,0.015),lip(q,0.23,0.145),lip(p,0.23,0.145),red);
+              const {width,height:y}=AP.arringoKerb(s,side);
+              const {width:next,height:z}=AP.arringoKerb(t,side);
+              quad("plain",lip(p,width,0.015),lip(q,next,0.015),lip(q,0.23,z),lip(p,0.23,y),red);
               const backA=-0.16-runA, backB=-0.16-runB;
-              quad("plain",lip(p,0.23,0.145),lip(q,0.23,0.145),lip(q,backB,0.145),lip(p,backA,0.145),red,0.76);
-              quad("plain",lip(p,backA,0.145),lip(q,backB,0.145),lip(q,backB,-0.5),lip(p,backA,-0.5),red,0.64);
+              quad("plain",lip(p,0.23,y),lip(q,0.23,z),lip(q,backB,z),lip(p,backA,y),red,0.76);
+              quad("plain",lip(p,backA,y),lip(q,backB,z),lip(q,backB,-0.5),lip(p,backA,-0.5),red,0.64);
               stripe(p,q,a-side*width,a-side*(width+0.13),b-side*next,b-side*(next+0.13),0.018,0xfffcf4);
               stripe(p,q,a,a+side*2,b,b+side*2,-0.04,0xd3cabb,"lastricato",0.31,0.28);
               continue;
@@ -151,6 +151,15 @@
                 at(p, a + cap(p) * side, 1.04),
                 ad ? 0xf9f6ec : faceCol,
               );
+              // The two ends and back of the short guard are visible from the steps.
+              if (!pit && side>0 && s>=3268 && s<3325) {
+                const endFace=(v,r)=>quad("plain",at(v,r,-0.18),at(v,r+cap(v),-0.18),
+                  at(v,r+cap(v),1.04),at(v,r,1.04),faceCol,0.69);
+                if(!AP.hasBarrier(path.point(i-1).s,side)) endFace(p,a);
+                if(!AP.hasBarrier(t,side)) endFace(q,b);
+                quad("plain",at(p,a+cap(p),-0.18),at(q,b+cap(q),-0.18),
+                  at(q,b+cap(q),1.04),at(p,a+cap(p),1.04),faceCol,0.72);
+              }
               // The pit lane looks onto the back of the advertising boards.
               if (ad && side > 0 && s < 245) {
                 const u = a + cap(p), v = b + cap(q);

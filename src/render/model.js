@@ -191,6 +191,12 @@
           const w = r < start + quads ? 0.5 : 1 / 3;
           const x = ax + (ex + fx) * w, z = az + (ez + fz) * w;
           if (AP.landmarks.inTheatre(x, z) || AP.landmarks.inRomanSite(x, z) || AP.sector.replaced(x, z, osm)) continue;
+          // Remove only the obsolete garden wall and elevated grass strips
+          // replaced in arringo.js. Preserve the house, trees and pavements.
+          if ((hex==="#67743f" || (part.name==="brick" && hex==="#b8694c")) &&
+              x>-1123 && x< -1103 && z> -88 && z< -68) continue;
+          if (x> -1005 && x< -990 && z> -16 && z< -6 &&
+              (hex==="#67743f" || (hex==="#e3d8c1" && z< -13 && ay<160))) continue;
           // The Duomo's steeple ends in a vertical alpha card. This export
           // has no alpha. Anchor solid bronze at the fitted spire instead.
           if (part.name === "plain" && Math.abs(x+247.79)<0.15 &&
