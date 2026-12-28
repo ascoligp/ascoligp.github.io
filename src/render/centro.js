@@ -142,9 +142,21 @@
       const side=turn(adj(church,s*13),s*pi/2);
       B.quad("coppi",at(church,s*13,15.5,-27.5),at(church,s*13,15.5,27.5),
         at(church,s*7,17,27.5),at(church,s*7,17,-27.5),0xd6c6c1,s===1?0.98:0.78,14,1.6);
-      block(side,0,2.2,0,55,0.31,0.47,trim);
+      if(s>0) block(side,0,2.2,0,55,0.31,0.47,trim);
+      else {
+        const centre=2.5*6.37;
+        for(const [a,b] of [[-27.5,centre-2.08],[centre+2.08,27.5]])
+          block(side,(a+b)/2,2.2,0,b-a,0.31,0.47,trim);
+      }
       for(let i=-4;i<=4;i++) {
-        block(side,i*6.37,0,0,0.46,15.55,0.37,stone);
+        block(side,i*6.37,-4,0,0.46,19.55,0.37,stone);
+        if(s<0 && i===2) {
+          const transom=adj(side,2.5*6.37,9.42,0.03);
+          panel(transom,0,0,0,1.96,1.53,glass);
+          for(let j=-3;j<=3;j++) panel(transom,j*0.255,0,0.018,0.043,1.53,0x3e4543);
+          block(transom,0,-0.14,0,2.22,0.14,0.35,trim);
+          continue;
+        }
         if(i!==4) windowArch(adj(side,i*6.37+3.18,7.6,0.07),0.81,4.72,0xa39584);
       }
     }
@@ -169,10 +181,103 @@
         block(face,0,rise-0.15,depth,width+i*0.09+0.06,0.15,0.36,trim);
       }
     }
-    const martire=turn(adj(church,-13.1,0.55,16.3),-pi/2);
-    block(martire,0,-5,2.9,12.5,2.61,6.6,stone,"lastricato");
-    steps(martire,14,4.34);
-    portal(martire,3.02,5,false);
+    // Via delle Donne. Set the sill from the sloping street, independently
+    // of the apse floor. The two plinths flank a short, straight stair.
+    const martire=turn(adj(church,-13,0,2.5*6.37),-pi/2);
+    const ground=(x,f)=>{
+      const p=adj(martire,x,0,f);
+      return land.high(p.x,p.z);
+    };
+    martire.y=ground(-1.6,2.1)+0.06;
+    const marble=(x,y,f,w,h,d,col=trim)=>block(martire,x,y,f,w,h,d,col,"travertine");
+    const paving=(x,f)=>{
+      const h=ground(x,f), level=martire.y-0.032*(f-2.1);
+      const blend=AP.smooth(Math.min(6-Math.abs(x),5-f)/2.8);
+      return at(martire,x,Math.max(h+0.026,AP.lerp(h+0.026,level,blend))-martire.y,f);
+    };
+    for(let i=-6;i<6;i++) for(let j=0;j<5;j++) {
+      const a=paving(i,j), b=paving(i+1,j), c=paving(i+1,j+1), d=paving(i,j+1);
+      B.quad("lastricato",a,b,c,d,0xf2e5d0,0.94,0.15,0.15,i*0.15);
+      if(i===-6 || i===5 || j===4) {
+        const close=(u,v)=>B.quad("stone",u,v,[v[0],v[1]-0.6,v[2]],[u[0],u[1]-0.6,u[2]],grey);
+        if(i===-6) close(a,d);
+        if(i===5) close(b,c);
+        if(j===4) close(c,d);
+      }
+    }
+    const sill=0.93, oakFrame=0x5c331c;
+    for(let j=0;j<6;j++) {
+      const y=sill*(6-j)/6, f=0.525+0.29*j;
+      marble(0,-0.75,f,2.86,y+0.7,0.29,0xd3cabc);
+      marble(0,y-0.05,f+0.014,2.86,0.05,0.318);
+    }
+    marble(0,-0.5,0.14,2.86,1.43,0.48);
+    panel(martire,0,sill,0.04,2.76,4.99,0x2d1d14);
+    for(const side of [-1,1]) {
+      const x=side*0.674;
+      block(martire,x,sill,0.062,1.323,4.93,0.08,oakFrame,"plain");
+      for(const y of [sill+0.09,sill+2.55]) {
+        panel(martire,x,y,0.11,1.13,2.29,0x9b5b2b);
+        panel(martire,x,y+0.048,0.118,1.04,2.19,oakFrame);
+        panel(martire,x,y+0.104,0.125,0.94,2.08,0x865028);
+        const oval=(i,r)=>at(martire,x+0.392*r*Math.cos(i*pi/12),
+          y+1.14+0.867*r*Math.sin(i*pi/12),0.14);
+        for(let i=0;i<24;i++) {
+          B.quad("plain",oval(i,1),oval(i+1,1),oval(i+1,0.87),oval(i,0.87),0x4c2816);
+          B.quad("plain",oval(i,0.87),oval(i+1,0.87),oval(i+1,0.8),oval(i,0.8),0xb4773f);
+        }
+      }
+      marble(side*1.52,sill,0.093,0.31,5.22,0.35);
+      marble(side*1.68,sill,0.12,0.07,5.33,0.39);
+      marble(side*2.08,1.96,0.09,0.56,4.81,0.37,stone);
+      // Layered bases, recessed panels and fluted shafts.
+      const centre=side*2.1;
+      marble(centre,-1,0.99,1.34,1.94,2.23,0xd4c9b9);
+      marble(centre,0.94,0.99,1.39,0.16,2.29);
+      marble(centre,1.1,0.85,1.18,0.15,1.91,0xdbcdbb);
+      marble(centre,1.25,0.73,0.97,0.87,1.64);
+      panel(martire,centre,1.31,1.56,0.75,0.74,0xbfb5a7);
+      panel(martire,centre,1.36,1.57,0.64,0.64,stone);
+      marble(centre,2.12,0.79,1.15,0.105,1.8,grey);
+      marble(centre,2.225,0.79,1.26,0.14,1.96);
+      const col=adj(martire,centre,0,1.14);
+      for(const [y,r,h,top] of [[2.365,0.46,0.1,0.46],[2.465,0.42,0.12,0.34],
+        [6.36,0.31,0.1,0.38],[6.46,0.38,0.07,0.34],[6.53,0.34,0.16,0.46],[6.69,0.46,0.07,0.46]])
+        ring(col,y,r,h,top,trim,"travertine",24);
+      const flute=(i,y,r)=>{
+        const angle=i*pi/20, radius=r-(i%2)*0.024;
+        return at(col,radius*Math.cos(angle),y,radius*Math.sin(angle));
+      };
+      for(let j=0;j<40;j++) B.quad("travertine",flute(j,2.58,0.34),flute(j+1,2.58,0.34),
+        flute(j+1,6.36,0.308),flute(j,6.36,0.308),trim,(j%2?0.79:0.94)+0.06*Math.cos(j*pi/20),0.01,0.63);
+      marble(centre,6.76,1.14,0.96,0.11,0.94);
+    }
+    marble(0,5.88,0.09,3.38,0.28,0.36);
+    marble(0,6.16,0.12,3.58,0.12,0.44);
+    // Coffered soffit, triglyphs and the recessed terracotta tympanum.
+    marble(0,6.87,0.79,5.24,0.18,1.92);
+    for(let j=-4;j<=4;j++) {
+      const x=j*0.45;
+      for(const f of [0.55,1.06,1.57]) {
+        B.quad("plain",at(martire,x-0.193,6.864,f-0.186),at(martire,x+0.193,6.864,f-0.186),
+          at(martire,x+0.193,6.864,f+0.186),at(martire,x-0.193,6.864,f+0.186),0x9b8c76);
+        marble(x,6.833,f,0.31,0.036,0.31,stone);
+      }
+    }
+    marble(0,7.05,0.78,5.12,0.42,1.79,stone);
+    for(let i=-5;i<=5;i++) for(let j=-1;j<=1;j++)
+      marble(i*0.48+j*0.064,7.05,1.697,0.048,0.42,0.081);
+    marble(0,7.47,0.82,5.56,0.19,2.04);
+    triangle(at(martire,-2.69,7.66,1.64),at(martire,2.69,7.66,1.64),at(martire,0,8.91,1.64),0xb76f51,"travertine");
+    for(const side of [-1,1]) {
+      const roof=(x,y,d)=>at(martire,side*x,8.91-1.25*x/2.69+y,d);
+      B.quad("travertine",roof(0,-0.15,1.84),roof(2.79,-0.15,1.84),
+        roof(2.79,0.09,1.84),roof(0,0.09,1.84),trim,0.95,0.5,0.04);
+      B.quad("travertine",roof(0,-0.15,1.84),roof(2.79,-0.15,1.84),
+        roof(2.79,-0.15,-0.06),roof(0,-0.15,-0.06),grey,0.7,0.5,0.31);
+      B.quad("coppi",roof(0,0.09,1.84),roof(2.79,0.09,1.84),
+        roof(2.79,0.09,-0.06),roof(0,0.09,-0.06),0xd6c6c1,0.89,0.77,0.48);
+    }
     belfry(adj(church,10,0,20),4.5,20.5);
     portal(turn(adj(church,0,0,-27.6),pi),3.6,6);
 
