@@ -34,7 +34,7 @@ function wander(rnd, sigma, tau) {
 
 // Predict the position at the end of the reaction delay using current
 // velocity and yaw rate. No future state of the simulation is available.
-function pursuit(run, line, human) {
+function pursuit(run, line, human, digital) {
   const p = run.player, q = run.sample, pit = p.pit >= 0;
   const path = pit ? tr.pit : tr;
   const v = p.v, delay = human.delay + human.lag;
@@ -48,6 +48,9 @@ function pursuit(run, line, human) {
   const angle = Math.atan2(tz, tx) - heading - p.yawRate*delay;
   const k = 2*Math.sin(angle)/Math.max(4,Math.hypot(tx,tz));
   if (!run.cfg.assist) return AP.vehicle ? clamp((lat-p.lane)*0.45,-1,1) : (lat-p.lat)*0.12;
+  // An analog input asks for a curvature, a key for a rack angle.
+  if (AP.vehicle?.analogRange && !digital)
+    return k/AP.vehicle.analogRange(v,run.grip(p)*(1-AP.vehicle.car.wetLoss*run.water));
   if (AP.vehicle) return Math.atan(AP.vehicle.wheelbase*k)/AP.vehicle.steeringRange(v);
   // Pre-overhaul rack commanded curvature directly.
   const peak = (17.5+Math.min(11,0.005*v*v))*run.grip(p)*(1-0.28*run.water);
@@ -70,7 +73,7 @@ function drive(device, assist, seed, human = HUMAN) {
   const dt = 1 / 90, limit = 230 * (LAPS + 1);
   while (run.lapTimes.length < LAPS && t < limit) {
     const q = run.sample;
-    const want = pursuit(run, line, human);
+    const want = pursuit(run, line, human, device===buttons);
     const pit = p.pit >= 0, path = pit ? tr.pit : tr;
     const profile = pit ? run.pitSpeed : run.speedLimit;
     const cap = profile[path.at(q.s + p.v*0.39).i]*Math.sqrt(run.grip(p))*human.margin;

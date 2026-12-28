@@ -58,7 +58,7 @@
       const gas = buttons[7].value, brake = buttons[6].value;
       if (!axis && gas<0.03 && brake<0.03) return keys;
       const input = { ...keys };
-      if (axis) input.tilt = axis;
+      input.tilt = axis || keys.tilt || 0;
       if (gas>=0.03) { input.go = true; input.throttle = gas; }
       if (brake>=0.03) { input.stop = true; input.pressure = brake; }
       return input;
