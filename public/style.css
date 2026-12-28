@@ -1606,7 +1606,7 @@ progress::-webkit-progress-value {
   .brand {
     font-size: 14px;
   }
-  .byline a {
+  .byline {
     font-size: 11px;
   }
   .identity {
