@@ -1,99 +1,194 @@
-// Service is timed by Session. All bays share instanced tools and a pool of animated suits.
+// Service is timed by Session. All bays share instanced tools and animated suits.
 // Local car axes: +X to the driver's right and -Z towards the nose.
 (function (T) {
   // Front and back patterns in millimetres on the unposed suit.
-  function uniform(team) {
-    const cloth=AP.geometry.tex(1024,1024,c=>{
-      const paint=team.color, trim=team.accent, black="#13161c", white="#f6f7f9";
-      const ink=paint==="#f7f5ea" || paint==="#ffcb16" ? black : white;
-      const panel=(col,x,y,w,h)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
-      const label=(words,y,size,col,width)=>{
-        c.font="italic 900 "+size+"px sans-serif";
-        c.textAlign="center"; c.fillStyle=col;
-        c.fillText(words,0,y,width);
-      };
-      for(let back=0;back<2;back++) {
+  function uniform(c,team,index) {
+    c.save();
+    c.translate(index%3*256,Math.floor(index/3)*256);
+    c.scale(0.25,0.25);
+    const paint=team.color, trim=team.accent, black="#13161c", white="#f6f7f9";
+    const panel=(col,x,y,w,h)=>{c.fillStyle=col;c.fillRect(x,y,w,h);};
+    for(let back=0;back<2;back++) {
+      c.save();
+      c.translate(256+512*back,0);
+      c.scale(0.26*1024/1000,0.53*1024/1000);
+      panel(black,-960,0,1920,1880);
+      // Fireproof panels, contrast yoke and piping at the belt and cuffs.
+      panel(paint,-215,330,430,1320);
+      panel(paint,-675,262,1350,266);
+      panel(trim,-675,270,1350,42);
+      panel(black,-675,485,1350,54);
+      for(const side of [-1,1]) {
         c.save();
-        c.translate(256+512*back,0);
-        c.scale(0.26*1024/1000,0.53*1024/1000);
-        panel(black,-960,0,1920,1880);
-        // Fireproof panels, contrast yoke and piping at the belt and cuffs.
-        panel(paint,-215,330,430,1320);
-        panel(paint,-675,262,1350,266);
-        panel(trim,-675,270,1350,42);
-        panel(black,-675,485,1350,54);
-        for(const side of [-1,1]) {
-          c.save();
-          c.scale(side,1);
-          panel(trim,174,496,50,1090);
-          panel(black,154,510,30,783);
-          panel(white,149,510,6,800);
-          panel(trim,434,280,228,228);
-          panel(black,558,303,125,208);
-          panel(white,611,315,10,170);
-          panel(trim,668,299,14,192);
-          panel(white,760,337,11,120);
-          panel(black,34,1265,125,167);
-          panel(trim,36,1426,156,26);
-          panel(white,40,1464,152,8);
-          panel(black,30,1560,207,54);
-          panel(trim,41,1694,181,14);
-          panel(white,50,1709,179,8);
-          c.restore();
-        }
-        panel(black,-242,830,484,76);
-        panel(trim,-242,835,484,10);
-        panel(white,-232,898,464,5);
-        panel(black,-240,464,480,134);
-        panel(trim,-238,462,476,13);
-        label("ASCOLI",555,74,white,324);
-        label("GP",590,36,white,110);
-        if(!back) {
-          panel(black,-6,602,12,230);
-          panel("#c6c6c3",-2,602,4,230);
-          panel(trim,-130,616,91,36);
-          panel(ink,38,626,94,12);
-          panel(ink,38,648,70,7);
-        } else {
-          label(team.name.toUpperCase(),658,46,ink,294);
-          for(let j=0;j<3;j++) panel(["#158454",white,"#d92430"][j],-60+40*j,693,40,16);
-        }
-        for(let i=0;i<1820;i+=9) panel("#00000013",-925,i,1850,1.8);
-        // Helmet shell, brow, reflective smoked visor and chin bar.
-        panel(black,-128,35,256,351);
-        panel(paint,-126,40,252,282);
-        panel(trim,-36,40,72,280);
-        panel(white,-23,42,8,246);
-        panel(black,-120,139,240,94);
-        if(!back) {
-          const glass=c.createLinearGradient(0,142,0,222);
-          glass.addColorStop(0,"#101724");glass.addColorStop(0.26,"#386688");
-          glass.addColorStop(0.34,"#92acbd");glass.addColorStop(0.4,"#1d3347");
-          glass.addColorStop(1,"#070b13");
-          panel(glass,-99,142,198,81);
-          panel(black,-46,260,92,16);
-        } else label("ASCOLI",198,35,white,168);
-        panel(trim,-120,300,240,12);
+        c.scale(side,1);
+        panel(trim,174,496,50,1090);
+        panel(black,154,510,30,783);
+        panel(white,149,510,6,800);
+        panel(trim,434,280,228,228);
+        panel(black,558,303,125,208);
+        panel(white,611,315,10,170);
+        panel(trim,668,299,14,192);
+        panel(white,760,337,11,120);
+        panel(black,34,1265,125,167);
+        panel(trim,36,1426,156,26);
+        panel(white,40,1464,152,8);
+        panel(black,30,1560,207,54);
+        panel(trim,41,1694,181,14);
+        panel(white,50,1709,179,8);
         c.restore();
       }
-    },false);
-    cloth.flipY=false;
-    return new T.MeshLambertMaterial({map:cloth,side:T.DoubleSide});
+      panel(black,-242,830,484,76);
+      panel(trim,-242,835,484,10);
+      panel(white,-232,898,464,5);
+      // A two-tone chevron across the chest and shoulder blades.
+      for(const side of [-1,1]) {
+        c.save();
+        c.scale(side,1);
+        c.translate(0,535);
+        c.rotate(-0.31);
+        panel(black,-12,-46,259,112);
+        panel(trim,-9,-30,244,56);
+        panel(white,-4,36,224,8);
+        c.restore();
+      }
+      if(!back) {
+        panel(black,-7,394,14,442);
+        panel("#c6c6c3",-3,394,6,442);
+      }
+      for(let i=0;i<1820;i+=9) panel("#00000013",-925,i,1850,1.8);
+      // Helmet shell, brow, reflective smoked visor and chin bar.
+      panel(black,-128,35,256,351);
+      panel(paint,-126,40,252,282);
+      panel(trim,-36,40,72,280);
+      panel(white,-23,42,8,246);
+      panel(black,-120,139,240,94);
+      if(!back) {
+        const glass=c.createLinearGradient(0,142,0,222);
+        glass.addColorStop(0,"#101724");glass.addColorStop(0.26,"#386688");
+        glass.addColorStop(0.34,"#92acbd");glass.addColorStop(0.4,"#1d3347");
+        glass.addColorStop(1,"#070b13");
+        panel(glass,-99,142,198,81);
+        panel(black,-46,260,92,16);
+      }
+      panel(trim,-120,300,240,12);
+      c.restore();
+    }
+    c.restore();
   }
-  function pitCrew(scene) {
+
+  // Pack each frame once. Three bands hold the high/low bytes of the
+  // millimetre coordinates and smooth normals. Nearest sampling preserves
+  // byte carries even on mobile GPUs with low precision texture filters.
+  function motionMap(vertices,frames,poses,triangles) {
+    const stride=vertices*frames*4, pixels=new Uint8Array(3*stride);
+    const g=new T.BufferGeometry();
+    g.setIndex(triangles);
+    const coords=new Float32Array(vertices*3);
+    g.setAttribute("position",new T.BufferAttribute(coords,3));
+    for(let f=0;f<frames;f++) {
+      coords.set(poses.subarray(f*coords.length,(f+1)*coords.length));
+      g.computeVertexNormals();
+      const normals=g.attributes.normal.array;
+      for(let v=0;v<vertices;v++) for(let k=0;k<3;k++) {
+        const i=(f*vertices+v)*4+k;
+        const mm=coords[v*3+k]+2048;
+        pixels[i]=mm>>8;
+        pixels[i+stride]=mm&255;
+        pixels[i+2*stride]=Math.round(127.5*(1+normals[v*3+k]));
+      }
+    }
+    const map=new T.DataTexture(pixels,vertices,frames*3);
+    map.needsUpdate=true;
+    return map;
+  }
+
+  function suitMaterial(motion,frames,renderer) {
+    const cloth=AP.geometry.tex(768,512,c=>AP.teams.forEach((team,i)=>uniform(c,team,i)),false);
+    cloth.flipY=false;
+    renderer?.initTexture?.(cloth);
+    renderer?.initTexture?.(motion);
+    const material=new T.MeshLambertMaterial({map:cloth,side:T.DoubleSide});
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.motion={value:motion};
+      shader.vertexShader=`
+        uniform highp sampler2D motion;
+        attribute float column;
+        attribute vec4 action;
+        attribute vec2 tile;
+        void samplePose(float f,out vec3 p,out vec3 n) {
+          vec2 tc=vec2(column,(f+0.5)/${3*frames}.0);
+          vec2 band=vec2(0.,1./3.);
+          vec3 hi=texture2D(motion,tc).xyz;
+          vec3 lo=texture2D(motion,tc+band).xyz;
+          p=(hi*65280.+lo*255.-2048.)*.001;
+          n=texture2D(motion,tc+2.*band).xyz*2.-1.;
+        }
+        void blendPose(float f,float weight,inout vec3 p,inout vec3 n) {
+          vec3 b,m;
+          samplePose(f,b,m);
+          p=mix(p,b,weight);
+          n=mix(n,m,weight);
+        }
+        void sequence(float f,out vec3 p,out vec3 n) {
+          samplePose(floor(f),p,n);
+          if(fract(f)>0.) blendPose(ceil(f),fract(f),p,n);
+        }
+      `+shader.vertexShader
+        .replace("#include <uv_vertex>","#include <uv_vertex>\n vMapUv=(vMapUv+tile)/vec2(3.,2.);")
+        .replace("#include <beginnormal_vertex>",`
+          vec3 suitPoint,objectNormal;
+          sequence(action.x,suitPoint,objectNormal);
+          if(action.w>0.) blendPose(45.,action.w,suitPoint,objectNormal);
+          if(action.z>0.) {
+            vec3 walkPoint,walkNormal;
+            sequence(action.y,walkPoint,walkNormal);
+            suitPoint=mix(suitPoint,walkPoint,action.z);
+            objectNormal=mix(objectNormal,walkNormal,action.z);
+          }
+        `)
+        .replace("#include <begin_vertex>","vec3 transformed=suitPoint;");
+    };
+    return material;
+  }
+
+  // Collapse nearby vertices for distant bays. Test both a walk and a
+  // kneeling pose to keep hands and legs free to move independently.
+  function coarseIndex(poses,vertices,triangles) {
+    const cells=new Map(),index=[];
+    const remap=new Uint16Array(vertices);
+    for(let i=0;i<vertices;i++) {
+      let key=0;
+      for(const frame of [0,19]) for(let k=0;k<3;k++)
+        key=key*32+Math.round(poses[(vertices*frame+i)*3+k]/155)+10;
+      if(!cells.has(key)) cells.set(key,i);
+      remap[i]=cells.get(key);
+    }
+    for(let i=0;i<triangles.length;i+=3) {
+      const a=remap[triangles[i]],b=remap[triangles[i+1]],c=remap[triangles[i+2]];
+      if(a!==b && a!==c && c!==b) index.push(a,b,c);
+    }
+    return index;
+  }
+
+  function pitCrew(scene,renderer,camera) {
     const material=new T.MeshLambertMaterial();
-    function pool(shape,capacity) {
+    function pool(shape,capacity,coloured=true) {
       const mesh=new T.InstancedMesh(shape,material,12*15*capacity);
       mesh.name="Pit crew";
       mesh.count=0;
+      mesh.visible=false;
       mesh.frustumCulled=false;
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      if(coloured) {
+        mesh.setColorAt(0,new T.Color());
+        mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+      }
       scene.add(mesh);
       return mesh;
     }
     const ball=pool(new T.SphereGeometry(1,10,7),3);
     const tube=pool(new T.CylinderGeometry(1,1,1,10),5);
-    const wheel=pool(new T.CylinderGeometry(1,1,1,28).rotateZ(Math.PI/2),5);
+    const wheel=pool(new T.CylinderGeometry(1,1,1,18).rotateZ(Math.PI/2),5);
     const shade=pool(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),2);
     shade.name="Pit contact shadows";
     shade.material=new T.MeshBasicMaterial({transparent:true,depthWrite:false,
@@ -134,27 +229,36 @@
     const triangles=new T.BufferAttribute(new Uint16Array(bytes.buffer,0,3*faces),1);
     const poses=new Int16Array(bytes.buffer,6*faces,frames*vertices*3);
     const uv=new T.BufferAttribute(new Uint16Array(bytes.buffer,bytes.length-4*vertices),2,true);
-    const uniforms=new Map();
-    const suits=[];
-    let active=0;
-    // 27..30 two-handed tyre grip, 31..43 walk with tyre, 44..46 gun clear.
-    function dress(p,x,z,yaw,pose,travel,outbound,distance,carry=false,withdraw=0) {
-      let suit=suits[active];
-      if(!uniforms.has(p.team)) uniforms.set(p.team,uniform(p.team));
-      if(!suit) {
-        const g=new T.BufferGeometry();
-        g.setIndex(triangles);
-        g.setAttribute("uv",uv);
-        g.setAttribute("position",new T.BufferAttribute(new Float32Array(vertices*3),3).setUsage(T.DynamicDrawUsage));
-        suit=new T.Mesh(g,uniforms.get(p.team));
-        suit.name="Pit suit";
-        suit.frustumCulled=suit.matrixAutoUpdate=false;
-        suits.push(suit);
-        scene.add(suit);
+    const fabric=suitMaterial(motionMap(vertices,frames,poses,triangles),frames,renderer);
+    const columns=new T.BufferAttribute(Float32Array.from({length:vertices},(_,i)=>(i+0.5)/vertices),1);
+    const rest=new T.BufferAttribute(Float32Array.from(poses.subarray(0,vertices*3),v=>v*0.001),3);
+    function batch(index) {
+      const g=new T.BufferGeometry();
+      g.setIndex(index);
+      g.setAttribute("position",rest);
+      g.setAttribute("uv",uv);
+      g.setAttribute("column",columns);
+      const m=pool(g,1,false);
+      m.name="Pit suit";
+      m.material=fabric;
+      for(const [name,size] of [["action",4],["tile",2]]) {
+        const values=new Float32Array(m.instanceMatrix.count*size);
+        g.setAttribute(name,new T.InstancedBufferAttribute(values,size).setUsage(T.DynamicDrawUsage));
       }
-      active++;
-      suit.material=uniforms.get(p.team);
-      const position=suit.geometry.attributes.position;
+      return m;
+    }
+    const near=batch(triangles),far=batch(coarseIndex(poses,vertices,triangles.array));
+    // Compile the three distinct programs during loading, before the first stop.
+    for(const m of [near,ball,shade]) renderer?.compile?.(m,camera,scene);
+    pools.push(near,far);
+    function upload(attr,count) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0,count*attr.itemSize);
+      attr.needsUpdate=true;
+    }
+    let suit,slot;
+    // 27..30 two-handed tyre grip, 31..43 walk with tyre, 44..46 gun clear.
+    function dress(x,z,yaw,pose,travel,outbound,distance,carry=false,withdraw=0) {
       const walk=(carry?31:0)+12*(((outbound?1-travel:travel)*distance/1.53)%1);
       const moving=AP.smooth(Math.min(travel,1-travel)*8);
       const step=outbound ? Math.PI/2 : -Math.PI/2;
@@ -163,30 +267,20 @@
       part.rotation.set(0,angle,0);
       part.scale.setScalar(1);
       part.updateMatrix();
-      suit.matrix.multiplyMatrices(frame.matrix,part.matrix);
-      suit.matrixWorldNeedsUpdate=true;
-      shape(shade,0xffffff,x,-0.026,z,1.08,1,0.93);
-      suit.visible=true;
-      if(!moving && suit.userData.pose===pose && suit.userData.withdraw===withdraw) return angle;
-      suit.userData.pose=moving ? null : pose;
-      suit.userData.withdraw=withdraw;
-      const n=vertices*3, a=Math.floor(pose)*n,b=Math.ceil(pose)*n,c=Math.floor(walk)*n;
-      const t=pose%1,u=walk%1;
-      for(let j=0;j<n;j++) {
-        let ready=AP.lerp(poses[a+j],poses[b+j],t);
-        if(withdraw) ready=AP.lerp(ready,poses[45*n+j],withdraw);
-        const stride=AP.lerp(poses[c+j],poses[c+n+j],u);
-        position.array[j]=0.001*AP.lerp(ready,stride,moving);
-      }
-      position.needsUpdate=true;
-      suit.geometry.computeVertexNormals();
+      const i=suit.count++,attr=suit.geometry.attributes;
+      suit.setMatrixAt(i,matrix.multiplyMatrices(frame.matrix,part.matrix));
+      attr.tile.setXY(i,slot%3,Math.floor(slot/3));
+      if(moving===1) attr.action.setXYZW(i,walk,0,0,0);
+      else attr.action.setXYZW(i,pose,walk,moving,withdraw);
+      if(suit===near) shape(shade,0xffffff,x,-0.026,z,1.08,1,0.93);
       return angle;
     }
     function looseTyre(x,y,z,rear,compound) {
       const w=rear ? 0.406 : 0.332;
-      shape(shade,0xffffff,x,-0.025,z,0.87,1,0.83);
+      if(suit===near) shape(shade,0xffffff,x,-0.025,z,0.87,1,0.83);
       const ring=(color,r,d)=>shape(wheel,color,x,y,z,w+d,r,r);
       ring(rubber,0.36,0);
+      if(suit===far) return ring(0x50555e,0.22,0.012);
       ring(AP.tyres[compound].color,0.312,0.008);
       ring(rubber,0.29,0.012);
       ring(0x50555e,0.227,0.017);
@@ -209,8 +303,8 @@
       const gz=z-lane+dir*0.17*(1-travel);
       const arm=13+6*crouch+lift;
       const action=Math.max(retract,clear*crouch);
-      dress(p,x,gz,-side*Math.PI/2,arm,travel,outbound,3.42-side*1.79,false,action);
-      if(travel>0.86) {
+      dress(x,gz,-side*Math.PI/2,arm,travel,outbound,3.42-side*1.79,false,action);
+      if(suit===near && travel>0.86) {
         const recoil=0.017*gun*Math.sin(t*89);
         const handle=x-side*(0.34+0.21*crouch-0.25*action+recoil);
         const height=AP.lerp(0.98,0.325+0.115*lift,crouch)+0.26*action;
@@ -238,7 +332,7 @@
         const px=AP.lerp(3.42,side*(r+0.39+retreat),walk);
         const pz=z+dz+sign*(0.56-0.49*shift)-lane;
         const yaw=Math.atan2(-side*0.39,-sign*(0.56-0.49*shift));
-        const turn=dress(p,px,pz,yaw,27+3*lean,walk,outbound,3.42-side*1.65,held);
+        const turn=dress(px,pz,yaw,27+3*lean,walk,outbound,3.42-side*1.65,held);
         if(!held) continue;
         const wx=AP.lerp(px+0.4*Math.sin(turn),side*r,lean);
         const wz=AP.lerp(pz+0.4*Math.cos(turn),z+dz,lean);
@@ -255,7 +349,7 @@
       const engage=approach*(1-AP.smooth((t-2.61)/0.37));
       const x=AP.lerp(3.48,(front?1.44:1.26)*(1-engage),travel);
       const z=dir*(4.04-0.22*engage);
-      dress(p,x,z,front?0:-Math.PI,22+2*lift,travel,outbound,3.48);
+      dress(x,z,front?0:-Math.PI,22+2*lift,travel,outbound,3.48);
       const handY=0.95-0.58*lift, handZ=z-dir*0.4;
       const pad=handZ-dir*(0.53+engage*(front?0.33:0.47));
       limb(rubber,0.092,x-0.26,0.08,pad,x+0.26,0.08,pad);
@@ -271,7 +365,7 @@
       const travel=AP.smooth(inbound)*(1-AP.smooth(outbound));
       const x=AP.lerp(3.32,1.9,travel), z=-4.92;
       const raise=go?AP.smooth(away/0.24):0;
-      dress(p,x,z,0,25+raise,travel,outbound,1.42);
+      dress(x,z,0,25+raise,travel,outbound,1.42);
       const handY=1.12+raise*0.22, handZ=z+0.28;
       const angle=0.32+raise*1.04;
       const end=x-1.86*Math.cos(angle), top=handY+1.86*Math.sin(angle);
@@ -280,16 +374,28 @@
       shape(ball,go?0x0ae67c:0xed2420,end,top,handZ,0.269,0.269,0.062);
       if(!go) limb(0xffffff,0.044,end-0.18,top,handZ+0.065,end+0.18,top,handZ+0.065);
     }
+    const visible=new T.Frustum(),bay=new T.Sphere(new T.Vector3(),7);
     return run=>{
-      active=0;
       for(const m of pools) m.count=0;
+      let eye;
       if (run) for (const p of run.cars) {
         const pose=AP.servicePose(p,run.t);
         if(!pose) continue;
         const q=run.tr.pit.at(AP.pitRules.stop(p.id));
-        const eye=run.sample;
-        if((q.x-eye.x)**2+(q.z-eye.z)**2>160**2) continue;
+        if(!eye) {
+          eye=camera?.position || run.sample;
+          if(camera) {
+            camera.updateMatrixWorld();
+            visible.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
+          }
+        }
         frame.position.set(...AP.geometry.at(q,AP.pitRules.offset));
+        const distanceSq=(frame.position.x-eye.x)**2+(frame.position.z-eye.z)**2;
+        if(distanceSq>80**2) continue;
+        bay.center.copy(frame.position).y+=1;
+        if(camera && !visible.intersectsSphere(bay)) continue;
+        suit=distanceSq<34**2 ? near : far;
+        slot=AP.teams.indexOf(p.team);
         frame.rotation.set(Math.atan(q.grade),Math.atan2(-q.dx,-q.dz),0,"YXZ");
         frame.updateMatrix();
         for(let i=0;i<4;i++) corner(p,i<2?-1:1,-AP.axles[i%2][0],i,pose);
@@ -297,11 +403,15 @@
         jack(p,pose,false);
         marshal(p,pose);
       }
-      for(let i=active;i<suits.length;i++) suits[i].visible=false;
       for(const m of pools) {
         m.visible=m.count>0;
         if(!m.visible) continue;
-        m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
+        upload(m.instanceMatrix,m.count);
+        if(m.instanceColor) upload(m.instanceColor,m.count);
+        else {
+          upload(m.geometry.attributes.action,m.count);
+          upload(m.geometry.attributes.tile,m.count);
+        }
       }
     };
   }

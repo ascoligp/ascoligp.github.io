@@ -163,7 +163,7 @@
       function person(r,d,kneel,role,tyre) {
         const [x,y,k,depth]=project(tr.pit.at(AP.pitRules.stop(driver.id)+d),
           AP.pitRules.offset+lerp(3.2,r,travel));
-        if(depth<1) return;
+        if(depth<1 || depth>80) return;
         c.save();
         c.translate(x,y);
         c.scale(k,k);

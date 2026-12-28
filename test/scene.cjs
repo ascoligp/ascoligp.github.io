@@ -231,19 +231,24 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const world = await makeWorld({}, tr, osm, land, {}, () => {}, city);
   world.render({ run, count: 2 }, { weather: 0, camera: 0 });
   const service = new AP.Session(tr, {mode:1});
-  const guest=service.rivals.find(p=>p.team!==service.player.team);
+  const guest=service.rivals.find(p=>p.id===2); // First neighbouring sestiere, 24 m ahead.
   for (const p of [service.player,guest])
     Object.assign(p,{pit:AP.pitRules.stop(p.id),lat:AP.pitRules.offset,pitTime:1.55,pendingTyre:1});
   world.render({run:service,count:0},{weather:0,camera:0});
   const crew=drawn.children.filter(o=>o.name==="Pit crew");
   assert.equal(crew.length,3);
   const suits=drawn.children.filter(o=>o.name==="Pit suit");
-  assert.equal(suits.filter(o=>o.visible).length,30);
+  const [near,far]=suits;
+  assert.equal(near.count,30);
+  assert.equal(far.count,0);
+  assert(near.isInstancedMesh && near.material===far.material);
+  assert(far.geometry.index.count<near.geometry.index.count/2);
   for(const suit of suits) assert(suit.geometry.attributes.position.array.every(Number.isFinite));
   assert(crew.every(o=>o.visible && o.count>=8 && o.instanceMatrix.array.every(Number.isFinite)));
   // Both the four used wheels and the four fresh ones are in hand.
   assert.equal(crew[2].count,2*8*7);
-  assert.notEqual(suits[0].material.map,suits[15].material.map);
+  const {tile}=near.geometry.attributes;
+  assert.notEqual(tile.getX(0),tile.getX(15));
   assert(suits.every(o=>o.geometry.attributes.uv.count===o.geometry.attributes.position.count));
   for(const mesh of crew) assert(mesh.count<=mesh.instanceMatrix.count);
   // Two simultaneous stops must conserve both sets of tyres across
@@ -276,6 +281,28 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   world.render({run,count:0},{weather:0,camera:0});
   assert(crew.every(o=>!o.visible && o.count===0));
   assert(suits.every(o=>!o.visible));
+  // Budget the entire service lane, including the case where every car
+  // stops at once. Only the bays around the viewer need detailed tools.
+  const pitScene=new THREE.Scene(),updateCrew=AP.pitCrew(pitScene);
+  const busy=new AP.Session(tr,{mode:1,car:4});
+  for(const p of busy.cars)
+    Object.assign(p,{pit:AP.pitRules.stop(p.id),lat:AP.pitRules.offset,pitTime:1.55,pendingTyre:1});
+  updateCrew(busy);
+  const batches=pitScene.children.filter(m=>m.visible);
+  assert(batches.length<=6);
+  const uniforms=batches.filter(m=>m.name==="Pit suit");
+  assert.equal(uniforms.length,2);
+  assert(uniforms.reduce((n,m)=>n+m.count,0)>=15*9);
+  for(const m of uniforms) {
+    const {action,tile}=m.geometry.attributes;
+    assert(m.count<=m.instanceMatrix.count && m.count%15===0);
+    for(let i=0;i<m.count;i++) {
+      assert(action.getX(i)>=0 && action.getX(i)<AP.pitSuit.frames);
+      assert(tile.getX(i)>=0 && tile.getX(i)<3 && tile.getY(i)>=0 && tile.getY(i)<2);
+    }
+  }
+  updateCrew(null);
+  assert(pitScene.children.every(m=>!m.visible));
   const chase = new AP.Session(tr, { mode: 0, weather: 0, assist: 1 });
   for (const [s,v,yaw,lat,heave] of [[0,0,0,0,0],[680,75,0,2,0.04],[3290,5,1.25,-1,-0.05]]) {
     Object.assign(chase.player,{s,v,yaw,lat,heave,pit:-1});
