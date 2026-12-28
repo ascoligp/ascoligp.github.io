@@ -29,9 +29,9 @@
           let a = aw * side,
             b = bw * side;
           let open = pit
-            ? s < (side<0 ? 27 : 10) || (side < 0 ? s >= AP.pitExit.line : s > path.L - 9)
+            ? s < (side<0 ? AP.pitRules.divider : 10) || (side < 0 ? s >= AP.pitExit.line : s > path.L - 9)
             : side === 1 &&
-              ((s > tr.entry - 4 && s < tr.entry + 23) || (s >= tr.exit - 44 && s < tr.exit - 9));
+              ((s > tr.entry - 4 && s < tr.entry + AP.pitRules.fork) || (s >= tr.exit - 44 && s < tr.exit - 9));
           if (pit && side < 0 && s >= AP.pitExit.line) {
             // Continue over the main asphalt until the driver is free to merge.
             stripe(p,q,a,a+0.22,b,b+0.22,0.066,0xffffff);
@@ -221,8 +221,8 @@
     stripe(tr.at(-0.58), tr.at(0.58), -6.5, 6.5, -6.5, 6.5, 0.034, 0xffffff, "check", 11, 1);
     // The white lead-in splits into two walls at the point where the
     // sampled driveable widths no longer overlap.
-    const fork=tr.point(tr.at(tr.entry+23).i+1);
-    const branch=tr.pit.point(tr.pit.at(27).i+1);
+    const fork=tr.point(tr.at(tr.entry+AP.pitRules.fork).i+1);
+    const branch=tr.pit.point(tr.pit.at(AP.pitRules.divider).i+1);
     const nose=adj(fork,fork.w+0.18);
     const end=adj(branch,-branch.w-0.18);
     for(let i=0;i<5;i++) {
@@ -230,10 +230,10 @@
       const edge=(t,h)=>[lerp(nose.x,end.x,t),lerp(nose.y,end.y,t)+h,lerp(nose.z,end.z,t)];
       quad("plain",edge(a,-0.12),edge(b,-0.12),edge(b,1.08),edge(a,1.08),i%2 ? 0x181b1e : 0xffca24);
     }
-    for(let i=3;i<27;i++) {
-      const p=tr.pit.at(i), q=tr.pit.at(i+1);
-      const line=t=>lerp(2.42,-branch.w,AP.smooth((t-3)/24));
-      stripe(p,q,line(i),line(i)+0.15,line(i+1),line(i+1)+0.15,0.063,0xf5f2e8);
+    const line=AP.pitRules.guide;
+    for(let i=AP.pitRules.paintFrom;i<branch.s;i++) {
+      const p=tr.pit.at(i), q=tr.pit.at(Math.min(branch.s,i+1));
+      stripe(p,q,line(i),line(i)+0.15,line(q.s),line(q.s)+0.15,0.063,0xf5f2e8);
     }
     const { start, release, offset } = AP.pitRules;
     const mark = (s, t, l, r, color, h = 0.01) =>

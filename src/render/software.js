@@ -148,31 +148,54 @@
       c.restore();
       for (let i of [-1, 1]) box(i * 0.81 - 0.031, -0.918, 0.065, 0.388, accent);
       box(-0.085, -0.36, 0.17, 0.13, brake ? "#ff4a38" : "#a50b0b");
-      // In rear projection the rear pair hides the front mechanics.
-      if (driver.pitTime>0 && driver.pitTime<=3) {
-        const t=3-driver.pitTime;
-        const crouch=AP.smooth(t/0.55)*AP.smooth((3-t)/0.55);
-        const pull=AP.smooth((t-0.8)/0.43)*AP.smooth((2.26-t)/0.48);
-        for (const side of [-1,1]) {
-          c.save();
-          c.scale(side,1);
-          const x=1.86-0.31*crouch, y=-1.52+0.52*crouch;
-          box(x-0.14,y+0.21,0.35,-y-0.3,color);
-          box(x-0.19,-0.13,0.48,0.14,"#161a20");
-          box(x-0.22,y+0.2,0.42,0.14,accent);
-          c.fillStyle=color;
-          c.beginPath();
-          c.arc(x,y,0.194,0,2*pi);
-          c.fill();
-          box(x-0.19,y-0.045,0.25,0.09,"#142333");
-          const hub=0.82+0.46*pull;
-          box(hub-0.18,-0.69,0.36,0.68,"#17171b");
-          box(hub+0.18,-0.48,0.16,0.18,"#7f8792");
-          box(hub+0.34,-0.46,x-hub-0.32,0.14,accent);
-          c.restore();
-        }
-      }
       c.restore();
+    }
+    // Draw the same bay-fixed crew on devices without WebGL.
+    function crew(driver,pose,project,front) {
+      const {color,accent}=driver.team;
+      const travel=AP.smooth(pose.inbound)*(1-AP.smooth(pose.outbound));
+      const bend=AP.smooth(pose.t/0.55)*(1-AP.smooth(pose.away/0.46));
+      const sway=0.1*Math.sin(travel*24)*Math.sin(Math.PI*travel);
+      function person(r,d,kneel,role) {
+        const [x,y,k,depth]=project(tr.pit.at(AP.pitRules.stop(driver.id)+d),
+          AP.pitRules.offset+lerp(3.2,r,travel));
+        if(depth<1) return;
+        c.save();
+        c.translate(x,y);
+        c.scale(k,k);
+        const h=-1.52+0.52*kneel+sway;
+        box(-0.15,h+0.2,0.3,-h-0.25,color);
+        box(-0.19,-0.13,0.41,0.14,"#161a20");
+        box(-0.22,h+0.2,0.44,0.14,accent);
+        const disc=(a,b,r,tint)=>{
+          c.fillStyle=tint;
+          c.beginPath();
+          c.arc(a,b,r,0,2*pi);
+          c.fill();
+        };
+        disc(0,h,0.194,color);
+        box(-0.16,h-0.045,0.32,0.09,"#142333");
+        if(role==="flag") {
+          const raise=AP.smooth(pose.away/0.25);
+          c.strokeStyle="#acb3bc";
+          c.lineWidth=0.045;
+          c.beginPath();
+          c.moveTo(0,h+0.37);
+          c.lineTo(-1.27+raise,-1.69-raise);
+          c.stroke();
+          disc(-1.27+raise,-1.69-raise,0.26,pose.go?"#0ac26a":"#ea2823");
+        } else if(role==="jack") {
+          box(-0.25,-0.11,0.5,0.11,accent);
+          box(-0.06,h+0.4,0.12,-h-0.4,"#9ea2a8");
+        } else if(kneel>0) {
+          const pull=AP.smooth((pose.t-0.8)/0.43)*AP.smooth((2.26-pose.t)/0.48);
+          box(r>0?-0.68:0,-0.46,0.68,0.14,accent);
+          if(pull) box(Math.sign(r)*(pull*0.52-0.8)-0.18,-0.72,0.36,0.68,"#17171b");
+        }
+        c.restore();
+      }
+      person(front?1.69:1.13*(1-bend),front?3.4:-3.6,front?0:bend,front?"flag":"jack");
+      for(const side of [-1,1]) person(side*(1.9-bend*0.26),front?1.66:-1.68,bend);
     }
     const cityIndex = tr.nodes.map((p, i) => {
       if (i % 5) return [];
@@ -310,8 +333,8 @@
           }
           const returning = path === tr.pit && p.s >= AP.pitExit.line;
           if (returning && side < 0) polygon([u,v,project(q,b+0.22),project(p,w+0.22)],"#fff");
-          if (path === tr ? AP.hasBarrier(roadS,side) && !(side>0 && roadS>tr.entry-4 && roadS<tr.entry+23) && !(side>0 && roadS>=tr.exit-44 && roadS<tr.exit-9)
-            : side < 0 ? p.s>=27 && !returning : p.s>=10 && p.s < 132 || (p.s > 257 && p.s < path.L-9))
+          if (path === tr ? AP.hasBarrier(roadS,side) && !(side>0 && roadS>tr.entry-4 && roadS<tr.entry+AP.pitRules.fork) && !(side>0 && roadS>=tr.exit-44 && roadS<tr.exit-9)
+            : side < 0 ? p.s>=AP.pitRules.divider && !returning : p.s>=10 && p.s < 132 || (p.s > 257 && p.s < path.L-9))
             polygon([project(p,outer),project(q,end),project(q,end,1.1),project(p,outer,1.1)],turn ? "#dd3425" : "#e9ebea");
           polygon(
             [project(p, w - side * (r0 ? 0.16 : 0.34)), project(p, w - side * (r0 ? 0 : 0.18)),
@@ -366,6 +389,8 @@
           c.fillText("ASCOLI GP", W / 2, u[1] - k[2] * 0.49);
         }
       }
+      const crews=path===tr.pit ? r.cars.map(p=>[p,AP.servicePose(p,r.t)]).filter(([,pose])=>pose) : [];
+      for(const [p,pose] of crews) crew(p,pose,project,true);
       const replay = r.ghost;
       for (let b of (replay ? [replay] : r.rivals)
         .filter((b) => !b.finish)
@@ -396,6 +421,7 @@
           box(W / 2 + W * 0.28 * s - W * 0.06, H * 0.74, W * 0.12, H * 0.22, "#17171d");
         }
       }
+      for(const [p,pose] of crews) crew(p,pose,project,false);
     }
     return { render, scale() {} };
   };

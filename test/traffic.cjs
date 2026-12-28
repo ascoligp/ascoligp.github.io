@@ -230,3 +230,42 @@ assert.equal(penaltyRace.time, 3 + 1 / 90);
 penaltyRace.classify();
 assert(penaltyRace.order().every(d => d.finish > 0));
 assert.equal(penaltyRace.position, 2);
+
+// Sweep both sides of the body past the left-hand entry guide from the
+// two extreme approaches as well as a centred request.
+for (const lat of [-3.4,0,3.4]) {
+  const pit=race(0), p=pit.player, {paintFrom,divider,guide}=AP.pitRules;
+  Object.assign(p,{s:tr.entry,v:35,lat});
+  pit.enterPit(p,tr.entry-0.01);
+  let samples=0;
+  for (let n=0;n<400 && p.pit<32;n++) {
+    pit.drivePit(p,1/90);
+    const q=pit.sample, c=Math.cos(p.yaw), s=Math.sin(p.yaw);
+    for(const x of [-2.4,0,2.4]) for(const y of [-0.99,0.99]) {
+      const along=x*c-y*s, across=p.lat+x*s+y*c;
+      const X=q.x-q.dz*across+q.dx*along, Z=q.z+q.dx*across+q.dz*along;
+      for(let d=paintFrom;d<=divider+1;d+=0.1) {
+        const a=tr.pit.at(d), dx=X-a.x, dz=Z-a.z;
+        if(Math.abs(dx*a.dx+dz*a.dz)>0.08) continue;
+        const offset=dz*a.dx-dx*a.dz;
+        assert(offset>guide(d)+0.15 && offset<a.w);
+        samples++;
+      }
+    }
+  }
+  assert(samples>100);
+}
+
+// The post-flag animation consumes real time without restarting timing.
+for(const assist of [0,1,2]) {
+  const session=new AP.Session(tr,{mode:1,laps:1,assist,gearbox:+(assist===2)});
+  const p=session.player;
+  Object.assign(p,{s:tr.L-0.1,v:58,lat:0});
+  session.step(1/90,{go:true});
+  assert(session.finished);
+  const flag=session.time, line=p.s;
+  for(let i=1;i<=192;i++) assert.equal(session.coolDown(1/60),i===192);
+  assert(p.s>line+90 && p.v>0 && p.v<58 && p.completed===1);
+  assert.equal(session.time,flag);
+  assert.equal(session.lapTimes.length,1);
+}
