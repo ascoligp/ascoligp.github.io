@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-require("../src/simulation/track.js");
+for (const name of ["track", "field", "vehicle", "engine"]) require("../src/simulation/" + name + ".js");
 require("../src/ui/steer.js");
 const orientation = require("../tools/phone/pose.cjs");
 
@@ -46,3 +46,31 @@ input();
 assert.deepEqual(shifts,[1]);
 assert.deepEqual(readPad(null,{},()=>{}),{});
 console.log("Gamepad stick, trigger, paddle edge and disconnect OK");
+// A trigger with the stick at rest is still an analog input. A held phone keeps steering.
+device.axes[0]=0;
+assert.equal(readPad(device,{},()=>{}).tilt,0);
+assert.equal(readPad(device,{tilt:0.4},()=>{}).tilt,0.4);
+
+// Half a turn of the phone with the throttle button, which is all or nothing: the driver of a
+// screen reacts late, so the car itself must catch the rear. Keys keep the plain rack.
+const tr = AP.trackFrom(require("../public/geo/track.json"));
+const { steeringRange, analogRange } = AP.vehicle;
+for (const [v, tilt] of [[17, 0.5], [22, 0.75], [28, 1]]) {
+  const run = new AP.Session(tr, { mode:0, assist:2 }), p = run.player;
+  Object.assign(p, { s:2600, pit:-1, outLap:0, v, lat:-2 });
+  let slide = 0, turn = 0;
+  for (let i = 0; i < 150 && run.lastImpact < 0; i++) {
+    run.step(1/90, { go:true, tilt:i < 45 ? tilt : 0 });
+    slide = Math.max(slide, Math.abs(p.slide));
+    turn = Math.max(turn, p.yaw);
+  }
+  // 0.51, 0.77 and 0.74 rad before the car countersteered.
+  assert(turn > 0.2 && slide < 0.3, "at " + v + " m/s it slides " + slide.toFixed(2) + " rad");
+}
+const keyed = new AP.Session(tr, { mode:0, assist:2 });
+Object.assign(keyed.player, { s:2600, pit:-1, outLap:0, v:40 });
+keyed.step(1/90, { right:true });
+assert(!keyed.player.analog && keyed.player.steer > 0);
+assert(Math.abs(keyed.player.delta - steeringRange(40)*keyed.player.steer) < 1e-9);
+assert(analogRange(60,1) < analogRange(20,1) && analogRange(20,0.7) < analogRange(20,1));
+console.log("Analog steering holds the rear at full throttle OK");

@@ -1006,7 +1006,8 @@
     if (thumbs.delete(id)) syncPedals();
     if (id !== stripPointer) return;
     stripPointer = null;
-    delete key.tilt;
+    // Still an analog input: the car keeps its countersteer.
+    key.tilt = 0;
     strip.classList.remove("held");
     place(0);
   }
