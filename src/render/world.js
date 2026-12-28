@@ -158,7 +158,8 @@
     }
     const offset = (p, d, h, f) => new V(...at(p, d, h, f));
     function align(car, p, r, lean = 0, steer = 0) {
-      car.position.set(...at(p, r.lat, 0.075+(r.heave||0)));
+      const lift=r.pitTime>0 ? AP.servicePose(r,0)?.lift || 0 : 0;
+      car.position.set(...at(p, r.lat, 0.075+(r.heave||0)+0.115*lift));
       car.rotation.set(Math.atan(p.grade)+(r.pitch||0), Math.atan2(-p.dx, -p.dz) - lean, r.roll||0, "YXZ");
       car.userData.setNumber?.(r.number);
       car.userData.deform(r.body);

@@ -28,7 +28,7 @@
       } catch {}
     };
   const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0 }, get("game", {})),
-    records = get("times-ct27-v2", []);
+    records = get("times-ct27-v3", []);
   // Preserve the saved transmission on the existing profile. Defaults apply
   // only on first selection of another profile.
   cfg.gearsByMode ??= {};
@@ -41,7 +41,7 @@
     sensor = AP.tilt(), padInput = AP.gamepad(),
     diagnostics = new URLSearchParams(window.location?.search).has("physics"),
     fps = new URLSearchParams(window.location?.search).has("fps") && { n: 0, ms: 0 };
-  const ghostKey = () => "ghost-ct27-v2-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
+  const ghostKey = () => "ghost-ct27-v3-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
   let language = get("language", "it") === "en" ? "en" : "it";
   const txt = (it, en) => language === "en" ? en : it;
   const km = (metres) => (metres / 1000).toFixed(2).replace(".", txt(",", "."));
@@ -84,10 +84,10 @@
         [
           "assist",
           txt("Assistita", "Assisted"),
-          txt("Frenata progressiva e sterzo assistito. Sterza per scegliere la traiettoria.", "Progressive braking and steering assistance. Steer to choose your line."),
+          txt("Arcade · Tieni premuto il gas e scegli la traiettoria. La vettura aiuta a curvare e frenare.", "Arcade · Hold the throttle and pick your line. Steering and braking assistance."),
         ],
-        ["steer", "Sport", txt("Sterzo e frenata manuali. ABS, trazione e stabilità moderata.", "Manual steering and braking. ABS, traction and moderate stability control.")],
-        ["expert", txt("Esperta", "Expert"), txt("Nessun aiuto elettronico. Dosa gas e freno.", "No electronic aids. Modulate throttle and brakes.")],
+        ["steer", "Sport", txt("Simcade · Sterzo e frenata manuali, gas progressivo, ABS e controllo di trazione.", "Simcade · Manual steering and braking, progressive throttle, ABS and traction control.")],
+        ["expert", txt("Esperta", "Expert"), txt("Simulazione · Gas diretto, nessun aiuto. Dosa i pedali per evitare pattinamenti e bloccaggi.", "Simulation · Direct throttle, no aids. Modulate both pedals to avoid wheelspin and lock-ups.")],
       ],
     ],
   ];
@@ -362,7 +362,7 @@
       laps: cfg.laps, wear: cfg.wear, qualifying: cfg.qualifying };
     if (idx < 0) records.push(rec);
     else records[idx] = rec;
-    save("times-ct27-v2", records);
+    save("times-ct27-v3", records);
     return true;
   }
   function recordList() {
@@ -524,6 +524,7 @@
       await loading(96, txt("Griglia di partenza", "Starting grid"));
       $("menu").hidden = true;
       $("game").hidden = false;
+      $("touch").hidden=false;
       $("race").hidden = isTour;
       $("explore").hidden = !isTour;
       if (isTour) {
@@ -577,6 +578,7 @@
     const pb = record(run.time);
     show(
       txt("Arrivo · " + run.position + "° posto", "Finish · P" + run.position),
+      '<div class="finish-ribbon">'+livery(run.player)+run.player.team.name+' · '+run.player.number+'</div>'+
       '<div class="over">' +
         (pb ? txt("Nuovo record personale", "New personal best") : txt("Tempo finale", "Final time")) +
         '</div><div class="record">' +
@@ -1213,7 +1215,7 @@
     c.stroke();
   }
   function frame(now) {
-    if (state !== "drive" && state !== "tour") return;
+    if (state !== "drive" && state !== "tour" && state !== "flag") return;
     const dt = clamp((now - tick) / 1000, 0.0001, 0.15);
     if (fps) {
       fps.n++;
@@ -1245,6 +1247,18 @@
         updateTour();
       }
       world.render(tour, cfg);
+    } else if (state==="flag") {
+      const done=run.coolDown(dt);
+      world.render({run,count},cfg);
+      wetFx(now);
+      hud();
+      $("hint").textContent="";
+      $("notice").textContent=txt("Bandiera a scacchi","Chequered flag");
+      $("notice").classList.remove("danger");
+      if (done) {
+        endRace();
+        return;
+      }
     } else {
       const prev = count;
       count -= dt;
@@ -1288,7 +1302,12 @@
       }
       wetFx(now);
       hud();
-      if (run.finished) {
+      if (run.finished && run.race) {
+        release();
+        state="flag";
+        $("touch").hidden=true;
+        tone(970);
+      } else if (run.finished) {
         endRace();
         return;
       }

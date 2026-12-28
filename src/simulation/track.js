@@ -63,7 +63,12 @@
     }
     return true;
   }
-  const pitRules = { start: 52, stop: (id) => 139 + id * 10, offset: 2.25, release: 310, limit: 60 / 3.6 };
+  // End the separator at the first disjoint road edges. Paint only the
+  // left edge of the pit approach, clear of the full entry envelope.
+  const pitRules = {
+    fork: 21, divider: 24, paintFrom: 18,
+    guide: s => lerp(-2.28,-3.65,smooth((s-18)/6)),
+    start: 52, stop: (id) => 139 + id * 10, offset: 2.25, release: 310, limit: 60 / 3.6 };
   const drsLines = [2500, 3368];
   // Pit distances are measured from the cathedral. At the end of the
   // solid line the car is still on the right of Corso Vittorio Emanuele.
@@ -137,8 +142,8 @@
           const t = entry ? s / 45 : bend ? (s - 72) / 48 : (s - pitExit.start) / (pitExit.parallel - pitExit.start), u = 1 - t;
           const bezier = (a, b, c, d) => u ** 3 * a + 3 * t * u * u * b + 3 * t * t * u * c + t ** 3 * d;
           if (entry) {
-            x = bezier(points[0][0], -183.7, -170.4, -171.866);
-            z = bezier(points[0][1], 10.55, 17.15, 31.069);
+            x = bezier(points[0][0], -185.6, -170.75, -171.866);
+            z = bezier(points[0][1], 10.41, 21.65, 31.069);
           } else if (bend) {
             x = bezier(-175.28, -178.65, -174.4, -153.059);
             z = bezier(57.85, 83, 83.18, 87.119);
@@ -295,7 +300,9 @@
       N = tr.n;
     const cap = tr.nodes.map((p, i) => {
       const k = Math.max(...[-2, -1, 0, 1, 2].map((j) => Math.abs(tr.point(i + j).k)));
-      return Math.min(87, Math.sqrt((18.8 * g) / Math.max(k, 0.0001)) + 0.6);
+      // Leave a braking margin where the inside tyres can climb a kerb.
+      const tight = (wet ? 0.2 : 1)*smooth((k-0.032)/0.035);
+      return Math.min(87, Math.sqrt(((18.8-1.6*tight) * g) / Math.max(k, 0.0001)) + 0.6);
     });
     if (exitSpeed != null) cap[N - 1] = Math.min(cap[N - 1], exitSpeed);
     for (let i = exitSpeed == null ? 2 * N - 1 : N - 2; i >= 0; i--)

@@ -1419,7 +1419,7 @@ progress::-webkit-progress-value {
   color: #bac1ca;
   font-size: 13px;
 }
-.byline a {
+.byline strong, .byline a {
   font-size: inherit;
   letter-spacing: 0.015em;
   font-weight: 700;
@@ -1669,3 +1669,18 @@ progress::-webkit-progress-value {
 .squads .livery { flex:none; }
 #raceNumber { width:82px; text-align:center; font:italic 800 24px Race; }
 @media(max-width:500px) { .squads { grid-template-columns:1fr; } }
+.finish-ribbon {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  margin:6px 0 16px;
+  font:700 16px Race,sans-serif;
+  text-transform:uppercase;
+}
+.finish-ribbon::after {
+  content:"";
+  height:24px;
+  flex:1;
+  background:repeating-conic-gradient(#fff 0 25%,#15171a 0 50%) 0/16px 16px;
+  mask-image:linear-gradient(to right,transparent,#000);
+}
