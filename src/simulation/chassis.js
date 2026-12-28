@@ -111,7 +111,9 @@
       w.delta=delta;
       w.side=Math.tanh((w.front?car.frontSlope:car.rearSlope)*slip);
       const fraction=w.normal/(mass*9.81/4);
-      w.peak=w.touching ? w.normal/mass*mu*clamp(1-0.038*(fraction-1),0.84,1.04) : 0;
+      // On the unswept asphalt each wheel loses grip independently.
+      const surface=1-(0.19+0.12*run.water)*ground.hits[w.index].debris;
+      w.peak=w.touching ? w.normal/mass*mu*surface*clamp(1-0.038*(fraction-1),0.84,1.04) : 0;
       const y2=w.side*w.side;
       const reserve=profile.abs ? (w.front?0.76:0.95) : 0;
       w.stop=w.peak*Math.sqrt(1-reserve*y2)*(1-0.16*(p.wake-p.dirty));

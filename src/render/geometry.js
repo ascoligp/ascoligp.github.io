@@ -257,6 +257,67 @@
       }),
       { alphaTest: 0.4 },
     );
+    // Shared texture for the first line of protection. The three rows repeat
+    // longitudinally, independently of the shape of the road section.
+    const scenerySeed=seed;
+    seed=705;
+    mk("barriers",tex(512,768,(c,w,h)=>{
+      const rect=(color,x,y,a,b)=>{c.fillStyle=color;c.fillRect(x,y,a,b);};
+      const bolt=(x,y,r)=>{
+        for(const [dy,col] of [[2,"#242b32"],[0,"#677079"],[-1,"#e7e8e4"]]) {
+          c.fillStyle=col;
+          c.beginPath();
+          c.arc(x,y+dy,r,0,2*pi);
+          c.fill();
+        }
+      };
+      // Cast segments with shutter joints, lifting holes and scuffed toes.
+      rect("#cbc9c3",0,0,w,256);
+      for(let j=0;j<800;j++)
+        rect("#4d4a410b",rand()*w,rand()*256,rand()*22,rand()*9);
+      rect("#ece9e1",0,0,w,10);
+      rect("#939390",0,195,w,4);
+      rect("#787978",0,199,w,57);
+      rect("#434444",0,232,w,24);
+      rect("#5d5955",0,0,4,256);
+      rect("#f3f0e5",4,0,2,236);
+      for(const x of [51,461]) for(const y of [42,163]) bolt(x,y,5);
+      // Three corrugated galvanised rails with overlapping plates.
+      rect("#303339",0,256,w,256);
+      for(let y=260;y<490;y+=79) {
+        const g=c.createLinearGradient(0,y,0,y+76);
+        for(const [v,col] of [[0,"#fafafa"],[0.15,"#c0c6c9"],[0.42,"#707980"],
+          [0.51,"#535960"],[0.73,"#c5cacc"],[0.85,"#e4e6e5"],[1,"#62696d"]]) g.addColorStop(v,col);
+        rect(g,0,y,w,76);
+        rect("#42494c",15,y,3,76);
+        for(const x of [8,31,264]) for(const k of [14,61]) bolt(x,y+k,3.8);
+      }
+      // Strapped deformable blocks. Tint the pale shell per module.
+      rect("#f8f7f1",0,512,w,256);
+      for(const x of [0,256]) {
+        rect("#686b70",x,512,6,256);
+        rect("#ceccc4",x+6,512,7,256);
+        for(const y of [550,684]) {
+          rect("#35373b",x,y,256,14);
+          rect("#73777b",x,y,256,2);
+          rect("#11141b",x,y+12,256,3);
+        }
+        for(const i of [35,195]) rect("#b5b4b1",x+i,572,20,7);
+      }
+      rect("#2c2d30",0,737,w,31);
+      for(let i=0;i<510;i++) rect("#070a0e10",rand()*w,Math.floor(rand()*3)*256+110+rand()*105,rand()*88,1+rand()*4);
+      grit(c,w,h,16);
+    }));
+    seed=scenerySeed;
+    mk("braking",tex(256,384,(c,w)=>{
+      c.font="900 112px Arial";
+      c.textAlign="center";
+      for(let j=0;j<3;j++) {
+        c.fillStyle="#101416";c.fillRect(0,128*j,w,128);
+        c.fillStyle="#fffcf1";c.fillRect(6,128*j+6,w-12,116);
+        c.fillStyle="#101416";c.fillText(String(150-50*j),w/2,128*j+103,w-28);
+      }
+    },false));
     mk("wallAd", banner("CENTO TORRI", "#131c2a", "#fbfbf7", 3.3));
     mk("redAd", banner("ASCOLI GP", "#e82622", "#ffffff", 3.7));
     mk("gantry", banner("ASCOLI GP", "#111722", "#ffffff", 4.5));
@@ -308,6 +369,8 @@
     mk(
       "mesh",
       tex(256, 256, (c) => {
+        c.fillStyle="#343a40";
+        for(const y of [0,12,239,252]) c.fillRect(0,y,256,4);
         c.strokeStyle = "#363e48ab";
         c.lineWidth = 2;
         for (let i = -256; i < 512; i += 32) {

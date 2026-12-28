@@ -108,7 +108,7 @@ if (typeof require==="function") require("./chassis.js");
   function wall(run, path, p, q, pit) {
     if (Math.abs(p.lat) < q.w-2.95) return;
     const side = Math.sign(p.lat);
-    const width = s => path.at(s).w + (pit ? 0 : AP.runoff(mod(s,path.L),side));
+    const width = s => path.wallDistance(s,side);
     // Local wall tangent includes tapers and paved openings.
     const slope = side*(width(q.s+0.5)-width(q.s-0.5))/Math.max(0.4,1-p.lat*q.k);
     const angle = p.yaw - Math.atan(slope);
@@ -123,7 +123,10 @@ if (typeof require==="function") require("./chassis.js");
     const arm = x*ny-y*nx;
     const closing = -((p.v-p.reverse)*nx + p.vy*ny + p.yawRate*arm);
     if (closing<=0) return;
-    const impulse = closing*(1+car.restitution)/(1+arm*arm/car.inertia);
+    // A deformable stack absorbs more energy and rebounds less than
+    // concrete. Keep the hit location on the front face in all cases.
+    const soft=!pit && AP.protection(mod(q.s,path.L),side)==="impact";
+    const impulse = closing*(1+(soft?0.02:car.restitution))/(1+arm*arm/car.inertia);
     // Include contact rotation and the angular response to the normal impulse.
     const tangent = -(p.v-p.reverse)*ny+p.vy*nx - extent*(p.yawRate+arm*impulse/car.inertia);
     const friction = line ? 0 : clamp(-tangent/(1+extent*extent/car.inertia), -car.friction*impulse, car.friction*impulse);
@@ -131,8 +134,9 @@ if (typeof require==="function") require("./chassis.js");
     p.vy += impulse*ny+friction*nx;
     p.yawRate += (arm*impulse-extent*friction)/car.inertia;
     if (line || closing<0.7) return;
-    run.contact(p,[y,0.3,-x],[ny,0,-nx],closing);
-    p.damage = clamp(p.damage + run.damage*Math.max(0,impulse-1)/30,0,1);
+    const transmitted=soft ? 0.78 : 1;
+    run.contact(p,[y,0.3,-x],[ny,0,-nx],closing*transmitted);
+    p.damage = clamp(p.damage + run.damage*transmitted*Math.max(0,impulse-1)/30,0,1);
     if (run.t-run.lastImpact>0.47) {
       run.lastImpact = run.t;
       run.hit = clamp(closing/8,0.15,1);
