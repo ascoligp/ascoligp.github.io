@@ -87,7 +87,7 @@
           txt("Arcade · Tieni premuto il gas e scegli la traiettoria. La vettura aiuta a curvare e frenare.", "Arcade · Hold the throttle and pick your line. Steering and braking assistance."),
         ],
         ["steer", "Sport", txt("Simcade · Sterzo e frenata manuali, gas progressivo, ABS e controllo di trazione.", "Simcade · Manual steering and braking, progressive throttle, ABS and traction control.")],
-        ["expert", txt("Esperta", "Expert"), txt("Simulazione · Gas diretto, nessun aiuto. Dosa i pedali per evitare pattinamenti e bloccaggi.", "Simulation · Direct throttle, no aids. Modulate both pedals to avoid wheelspin and lock-ups.")],
+        ["expert", txt("Esperta", "Expert"), txt("Simulazione · Niente ABS né controllo di trazione. Solo un controsterzo automatico contro i testacoda.", "Simulation · No ABS or traction control. Only automatic countersteer against spins.")],
       ],
     ],
   ];
@@ -1281,7 +1281,7 @@
     $("notice").classList.toggle("danger", danger);
     const bp = document.querySelector("[data-act=pit]");
     if (bp) bp.setAttribute("aria-pressed", run.pitRequest || p.pit >= 0);
-    motor(rpm, p.throttle, Math.min(1, p.v/10) *
+    motor(p, !run.cfg.gearbox || run.pitPilot, Math.min(1, p.v/10) *
       clamp((Math.max(Math.abs(p.slipF),Math.abs(p.slipR))-0.07)*5 + p.wheelspin+p.lockup,0,1));
     drawMap(true);
     if (online) rooms.hud();

@@ -137,7 +137,7 @@ assert(peakError<1);
 console.log("Matteotti", (ticks*dt).toFixed(2),"s",peakError.toFixed(2),"m peak error");
 
 // Full power after a turn: in Sport TC and stability braking arrest
-// the slide. Expert requires the driver to lift or countersteer.
+// the slide. Expert has neither: the car countersteers and eases the throttle instead.
 const slide = assist => {
   const r=road(assist,30);
   r.player.s=30;
@@ -146,7 +146,7 @@ const slide = assist => {
   return Math.abs(r.player.slide);
 };
 const sport=slide(1), expert=slide(2);
-assert(sport<0.08 && expert>0.25);
+assert(sport<0.08 && expert<0.25);
 console.log("Power slide (rad)",sport.toFixed(3),expert.toFixed(3));
 
 // A stationary car can back away from the wall without a reset.

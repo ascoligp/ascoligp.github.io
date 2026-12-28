@@ -13,6 +13,7 @@ if (typeof require==="function") require("./chassis.js");
     halfLength: 2.3, halfWidth: 0.99,
   };
   const wheelbase = car.front + car.rear;
+  const peakSlip = 0.1; // rad, front slip angle where the grip stops growing
   // Steering rates in normalized travel/s. TC reserve controls how much
   // lateral capacity is protected when the driver asks for full power.
   const profiles = [
@@ -35,8 +36,9 @@ if (typeof require==="function") require("./chassis.js");
     p.pressure = key.stop ? clamp(key.pressure ?? 1, 0, 1) : 0;
     // A phone or a stick asks for a bend, not for a rack angle. Nobody feels the rear
     // step out through a screen: countersteer on the yaw error and ease the throttle.
+    // Expert has no traction or stability control, so its keyboard needs the same help.
     p.analog = !digital && key.tilt != null;
-    const ease = p.analog && !p.reverse;
+    const ease = !p.reverse && (p.analog || !profile.stability);
     // Soften the first few ticks of a digital pedal, but never delay
     // lift-off or a brake input. Expert receives the raw trigger position.
     const gas = (key.go && !key.stop ? clamp(key.throttle ?? 1, 0, 1) : 0) *
@@ -44,7 +46,10 @@ if (typeof require==="function") require("./chassis.js");
     p.throttle = Math.min(gas,p.throttle+profile.pedal*dt);
     if (ease) {
       const k = p.steer * analogRange(p.v, traction);
-      p.delta = clamp(Math.atan(wheelbase*k) + 0.4*(k*p.v - p.yawRate), -car.lock, car.lock);
+      const request = Math.atan(wheelbase*k) + 0.4*(k*p.v - p.yawRate);
+      // Beyond their peak the front tyres only skid: with locked wheels the car would turn the other way.
+      const travel = Math.atan2(p.vy + car.front*p.yawRate, Math.max(p.v,4));
+      p.delta = clamp(clamp(request, travel-peakSlip, travel+peakSlip), -car.lock, car.lock);
     } else p.delta = steeringRange(p.v) * p.steer;
   }
 

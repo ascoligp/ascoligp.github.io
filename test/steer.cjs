@@ -67,7 +67,14 @@ for (const [v, tilt] of [[17, 0.5], [22, 0.75], [28, 1]]) {
   // 0.51, 0.77 and 0.74 rad before the car countersteered.
   assert(turn > 0.2 && slide < 0.3, "at " + v + " m/s it slides " + slide.toFixed(2) + " rad");
 }
-const keyed = new AP.Session(tr, { mode:0, assist:2 });
+// Keys in Expert: no spin at full throttle, and with locked front wheels the car still turns the right way.
+for (const input of [{ right:true }, { tilt:1 }]) {
+  const run = new AP.Session(tr, { mode:0, assist:2 }), p = run.player;
+  Object.assign(p, { s:2600, pit:-1, outLap:0, v:35, lat:-2 });
+  for (let i = 0; i < 70; i++) run.step(1/90, { stop:true, ...input });
+  assert(p.lockup > 0.3 && p.yaw > 0.03, "steering right under braking turns the car by " + p.yaw.toFixed(2) + " rad");
+}
+const keyed = new AP.Session(tr, { mode:0, assist:1 });
 Object.assign(keyed.player, { s:2600, pit:-1, outLap:0, v:40 });
 keyed.step(1/90, { right:true });
 assert(!keyed.player.analog && keyed.player.steer > 0);

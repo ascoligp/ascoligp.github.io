@@ -32,21 +32,29 @@ Use `45cfe45` as the comparison revision with the lab commands above. Each row g
 | Sport | 115.7 | 115.6 | 140.0 | 138.6 |
 | Esperta | 117.1 | 118.1 | 142.4 | 142.6 |
 
-All 144 timed laps in the four-input test completed without penalties. There was one contact in dry Esperta using simulated 55° tilt at the cathedral approach. The full-power corner exit reached 0.023 rad of sideslip in Sport and 0.260 rad in Esperta. The chassis test also checks the static load, loss of all four contacts, landing, load transfer and front wheel angles. Physical phone testing is still needed.
+All 144 timed laps in the four-input test completed without penalties. There was one contact in dry Esperta using simulated 55° tilt at the cathedral approach. The full-power corner exit reached 0.023 rad of sideslip in Sport and 0.260 rad in Esperta, 0.011 rad since keys in Esperta countersteer too. The chassis test also checks the static load, loss of all four contacts, landing, load transfer and front wheel angles. Physical phone testing is still needed.
 
-## Phone and stick steering
+## Phone and stick steering, and keys in Esperta
 
-With an analog input (touch strip, tilt, gamepad stick) the steering value is a requested path curvature, not a rack angle. `analogRange` limits it to 0.145 1/m and to 26 m/s² times the available grip. The front wheels follow it with 0.4 rad of correction for each rad/s of yaw error, which is also an automatic countersteer. The throttle target fades between 0.08 and 0.22 rad of rear slip. In Assistita an analog input moves the lane at 35% of the speed of a key. Keys keep the plain rack, with identical results. Lifting the thumb from the strip leaves the input analog at zero.
+With an analog input (touch strip, tilt, gamepad stick), and with keys in Esperta, the steering value is a requested path curvature, not a rack angle. `analogRange` limits it to 0.145 1/m and to 26 m/s² times the available grip. The front wheels follow it with 0.4 rad of correction for each rad/s of yaw error, which is also an automatic countersteer. The throttle target fades between 0.08 and 0.22 rad of rear slip. In Assistita an analog input moves the lane at 35% of the speed of a key. The front wheels never point more than 0.1 rad away from the direction in which the front axle travels: before this limit, steering with locked front wheels in Esperta wound the correction up to full lock and turned the car the other way. Keys in Assistita and Sport keep the plain rack, with identical results. Lifting the thumb from the strip leaves the input analog at zero.
 
 Peak sideslip in Esperta on the straight at 2600 m, GAS at 100%, steering held for 0.5 s and then released, before → after (rad):
 
 | Entry speed | Half steering | Full steering |
 | --- | ---: | ---: |
-| 17 m/s | 0.51 → 0.09 | 1.14 → 0.20 |
-| 22 m/s | 0.41 → 0.09 | 0.99 → 0.22 |
-| 28 m/s | 0.21 → 0.06 | 0.74 → 0.16 |
+| 17 m/s | 0.51 → 0.09 | 1.14 → 0.12 |
+| 22 m/s | 0.41 → 0.08 | 0.99 → 0.15 |
+| 28 m/s | 0.21 → 0.06 | 0.74 → 0.14 |
 
-The lab driver, who knows the steering response, keeps the same lap times within 0.7 s. With the strip in dry Esperta it brushes the barriers once a lap, where it had no contact before. The correction is for a driver who steers by eye. It has not been measured on a physical phone. Full steering with full throttle between 60 and 100 km/h still slides the car in Esperta, and abrupt movements still make it weave in Sport and Esperta.
+The lab driver, who knows the steering response, keeps the same lap times within 0.7 s. With the strip in dry Esperta it brushes the barriers once a lap, where it had no contact before. The correction is for a driver who steers by eye. It has not been measured on a physical phone. Abrupt movements still make it weave in Sport and Esperta.
+
+A simulated driver who steers by eye, with 220 ms of reaction and three gains, drove 200 s in Esperta on dry asphalt, nine runs per row:
+
+| Input | Session | Spins before | Spins after |
+| --- | --- | ---: | ---: |
+| Keys | time trial | 176 | 0 |
+| Keys | race with AI | 175 | 0 |
+| Keys | multiplayer room | 162 | 0 |
 
 ## Historical baseline and results before cannon-es
 
