@@ -69,6 +69,7 @@ for (const m of [
   "simulation/breakage", "simulation/vehicle", "simulation/engine",
   "simulation/body",
   "render/car",
+  "render/debris",
   "render/geometry",
   "render/landmarks",
   "render/trees",
@@ -403,8 +404,40 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   times.sort((a, b) => a - b);
   console.log("Deformation update", { vertices: place.length / 3, updates: times.length,
     median: times[times.length >> 1].toFixed(3) + " ms", worst: times.at(-1).toFixed(3) + " ms" });
+  // The parts that broke left the car and lie on the road between the barriers. They touch nothing that drives.
+  const { bit } = AP.breakage, faces0 = (part) => meshes.reduce((n, mesh) => n + (mesh.userData.tags || [])
+    .filter((t) => t.part === part).reduce((k, { from, to }) => {
+      const index = mesh.geometry.index.array;
+      for (let i = from; i < to; i += 3) k += index[i] !== index[i + 1];
+      return k;
+    }, 0), 0);
+  assert(p.broken & bit.wingR && !(p.broken & bit.wingL) && p.broken & bit.wheelRF);
+  assert(faces0("wingR") === 0 && faces0("armRF") === 0 && faces0("wingL") > 50 && !wheel.visible);
+  const loose = drawn.children.filter((o) => o.isGroup && o.parent === drawn && o.children.length && !o.name &&
+    o.position.distanceTo(car.position) < 80 && o.children.every((m) => m.isMesh && !m.geometry.boundingBox?.isEmpty()));
+  const cloud = drawn.getObjectByName("Carbon shards");
+  assert(loose.length >= 5 && cloud.count > 40);
+  const state = [p.s, p.lat, p.v];
+  for (let i = 0; i < 900; i++) {
+    crash.t += 1 / 90;
+    if (i % 3 === 0) show();
+  }
+  assert.deepEqual([p.s, p.lat, p.v], state);
+  const lying = {};
+  for (const o of loose) {
+    const near = tr.at(p.s + (o.position.x - tr.at(p.s).x) * tr.at(p.s).dx + (o.position.z - tr.at(p.s).z) * tr.at(p.s).dz);
+    const high = o.position.y - tr.ground(near.i, o.position.x, o.position.z, lying).height;
+    const lat = (o.position.z - near.z) * near.dx - (o.position.x - near.x) * near.dz;
+    assert(high > -0.02 && high < 0.8 && Math.abs(lat) < near.w + 1, "Loose piece at " + high.toFixed(2) + " m, lat " + lat.toFixed(1));
+  }
+  console.log("Loose pieces", loose.length, "shards", cloud.count);
+  // They go after a while, and a repair gives every part back.
+  for (let i = 0; i < 500; i++) crash.t += 0.1, show();
+  assert(cloud.count === 0 && loose.every((o) => o.parent === null));
   p.body = null;
+  p.broken = 0;
   show();
+  assert(faces0("wingR") === faces0("wingL") && wheel.visible);
   assert.deepEqual(place, first);
   // The repair restores the hub relative to the live suspension travel.
   assert(wheel.position.distanceTo(hub.clone().add(new THREE.Vector3(0,wheel.userData.travel,0)))<1e-8);

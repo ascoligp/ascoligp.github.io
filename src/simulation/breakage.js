@@ -4,16 +4,19 @@
 (function ({ clamp }) {
   // Pairs are left then right. The arms follow the wheels of chassis.js: left front, left rear, right front, right rear.
   const names = ["endplateL", "endplateR", "wingL", "wingR", "nose", "rearWing", "armLF", "armLR", "armRF", "armRR",
-    "shaftL", "shaftR", "floorL", "floorR"];
+    "shaftL", "shaftR", "floorL", "floorR", "wheelLF", "wheelLR", "wheelRF", "wheelRR"];
   const bit = Object.fromEntries(names.map((name, i) => [name, 1 << i]));
-  const arms = bit.armLF | bit.armLR | bit.armRF | bit.armRR, shafts = bit.shaftL | bit.shaftR;
+  const arms = bit.armLF | bit.armLR | bit.armRF | bit.armRR, shafts = bit.shaftL | bit.shaftR,
+    wheels = bit.wheelLF | bit.wheelLR | bit.wheelRF | bit.wheelRR;
   // Closing speed against a wall that breaks each part. `any` counts the whole speed, `side` and `end` its
   // component across and along the car.
   const limit = {
     endplate: { any: 6 }, wing: { any: 11 }, nose: { end: 14 }, rearWing: { end: 10 }, floor: { side: 10 },
     frontArm: { side: 15, any: 22 }, rearArm: { side: 14, any: 22 }, shaft: { side: 16, any: 25 },
+    // Tethers hold a wheel up to about 15 kJ, the FIA minimum: some 35 m/s for 25 kg.
+    wheel: { side: 30, any: 35 },
   };
-  const partial = 1.35, // stronger parts with partial damage, and drive shafts that never break
+  const partial = 1.35, // stronger parts with partial damage, and drive shafts and tethers that never break
     shared = 0.6; // two cars share the energy that a wall gives back to one
   // Share of the downforce lost with a part and where it acts, metres ahead of the centre of mass. `drag` is
   // the change in aerodynamic drag, `repair` the seconds that a pit stop takes to replace it.
@@ -24,6 +27,7 @@
     floorL: { aero: 0.07, x: 0, drag: 0.04, repair: 1 }, floorR: { aero: 0.07, x: 0, drag: 0.04, repair: 1 },
     armLF: { repair: 3 }, armLR: { repair: 3 }, armRF: { repair: 3 }, armRR: { repair: 3 },
     shaftL: { repair: 3 }, shaftR: { repair: 3 },
+    wheelLF: { repair: 1 }, wheelLR: { repair: 1 }, wheelRF: { repair: 1 }, wheelRR: { repair: 1 },
   };
   const front = 1.658, base = 3.34; // front axle to the centre of mass and wheelbase, as in vehicle.js
 
@@ -50,6 +54,8 @@
       if (reaches(-1.66) && over(limit.frontArm)) mask |= bit["arm" + name + "F"];
       if (reaches(1.68) && over(limit.rearArm)) mask |= bit["arm" + name + "R"];
       if (level === 1 && reaches(1.68) && over(limit.shaft)) mask |= bit["shaft" + name];
+      for (const [end, z] of [["F", -1.66], ["R", 1.68]])
+        if (level === 1 && reaches(z) && over(limit.wheel)) mask |= bit["wheel" + name + end];
     }
     // The front wing hangs from the nose: they go together.
     if (ahead && over(limit.nose)) mask |= bit.nose | bit.wingL | bit.wingR;
@@ -96,5 +102,5 @@
     return (1 - aero * e.axle) * (e.arm.includes(true) ? 0.55 : 1);
   }
   const terminal = (broken) => !!(broken & (arms | shafts));
-  AP.breakage = { names, bit, arms, shafts, parts, strike, effects, margin, terminal };
+  AP.breakage = { names, bit, arms, shafts, wheels, parts, strike, effects, margin, terminal };
 })(AP);

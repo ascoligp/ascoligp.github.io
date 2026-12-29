@@ -114,6 +114,8 @@
       tmp = new T.Color(),
       skins = [],
       axles = [];
+    // Part of simulation/breakage.js that the next shapes belong to. Only the car of the player can break.
+    let piece = "";
     const hd = !lite,
       steps = lite ? 10 : 20;
     function put(geo, col, group = body, mat = bodyMat) {
@@ -121,7 +123,7 @@
       let key = group.id + "/" + mat.id,
         b = batches.get(key);
       if (!b) {
-        b = { pos: [], norm: [], rgb: [], idx: [], group, mat };
+        b = { pos: [], norm: [], rgb: [], idx: [], tags: [], group, mat };
         batches.set(key, b);
       }
       const base = b.pos.length / 3,
@@ -136,6 +138,8 @@
       }
       if (geo.index) for (const e of geo.index.array) b.idx.push(base + e);
       else for (let j = 0; j < a.count; j++) b.idx.push(base + j);
+      if (piece) b.tags.push({ part: piece, from: b.shape || 0, to: b.idx.length });
+      b.shape = b.idx.length;
       geo.dispose();
     }
     function finish() {
@@ -150,6 +154,7 @@
         m.castShadow = !lite;
         m.receiveShadow = true;
         b.group.add(m);
+        if (!lite) m.userData.tags = b.tags;
         if (b.group === body) skins.push(m);
       }
     }
@@ -210,6 +215,7 @@
       );
       parent.add(m);
       if (parent === body) skins.push(m);
+      if (piece && !lite) m.userData.tags = [{ part: piece, from: 0, to: m.geometry.index.count }];
       return m;
     }
     const light = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, color: 0x740400 });
@@ -271,6 +277,7 @@
       [
         [-2.65, 0.094, 0.133, 0.16],
         [-2.48, 0.138, 0.136, 0.196],
+        [-1.95, 0.1417, 0.207, 0.2644],
         [-1.48, 0.145, 0.27, 0.325],
         [-1.23, 0.193, 0.139, 0.321],
         [-0.54, 0.259, 0.095, 0.266],
@@ -278,6 +285,8 @@
       carbon,
       8,
     );
+    // Front bulkhead of the survival cell, in sight only without the nose.
+    if (hd) put(new T.CircleGeometry(1, 14).scale(0.15, 0.1, 1).translate(0, 0.34, -1.935), ebony);
     // Engine cover, airbox and fin.
     shell(
       [
@@ -557,8 +566,10 @@
         box(s * 0.662, 0.75, -0.514, 0.173, 0.051, 0.003, silver, 0, -s * 0.1);
         rod([s * 0.286, 0.883, 0.201], [s * 0.246, 0.662, 0.272], 0.035, carbon);
         rod([s * 0.282, 0.919, 0.204], [s * 0.239, 0.693, -0.064], 0.021, carbon);
+        piece = s < 0 ? "floorL" : "floorR";
         box(s * 0.843, 0.118, -0.079, 0.023, 0.077, 1.51, carbon, 0, -s * 0.026);
         box(s * 0.844, 0.162, -0.081, 0.018, 0.012, 1.49, C, 0, -s * 0.026);
+        piece = "";
         for (let i = 0; i < 9; i++)
           box(
             s * (0.55 - i * 0.016),
@@ -593,6 +604,7 @@
       for (const rear of [false, true]) {
         const z = rear ? 1.682 : -1.658,
           dx = rear ? 0.596 : 0.676;
+        piece = "arm" + (s < 0 ? "L" : "R") + (rear ? "R" : "F");
         for (const y of [0.22, 0.439]) {
           const x = rear ? 0.127 : 0.161,
             off = y < 0.3 ? -0.034 : 0.003;
@@ -601,9 +613,12 @@
         }
         rod([s * 0.16, 0.531, z + 0.22], [s * dx, 0.218, z], 0.018, 0x303133);
         if (hd) rod([s * 0.153, 0.344, z - 0.127], [s * dx, 0.368, z - 0.14], 0.016, 0x3b3d42);
+        piece = s < 0 ? "shaftL" : "shaftR";
         if (rear) rod([0.04 * s, 0.356, 1.682], [s * 0.61, 0.358, 1.682], 0.034, ebony);
       }
       // Stacked wing elements, end plates, and tyre deflectors.
+      const hand = s < 0 ? "L" : "R";
+      piece = "wing" + hand;
       for (let k = 0; k < (hd ? 4 : 2); k++) {
         const y = 0.068 + k * 0.056,
           z = -2.676 + k * 0.113;
@@ -627,13 +642,17 @@
         });
         skin(rows, k === (hd ? 3 : 1) ? accent : carbon, true, body, bodyMat, s < 0);
       }
+      piece = "endplate" + hand;
       box(s * 0.98, 0.176, -2.36, 0.027, 0.207, 0.506, carbon, -0.14, 0, 0.017 * s);
       box(s * 0.989, 0.29, -2.362, 0.03, 0.021, 0.5, C, -0.14);
       if (hd) {
+        piece = "wing" + hand;
         box(s * 0.506, 0.058, -2.583, 0.959, 0.019, 0.053, C, 0, -0.086 * s);
         box(s * 0.449, 0.16, -2.402, 0.014, 0.206, 0.366, carbon, -0.334, -s * 0.19);
+        piece = "arm" + hand + "F";
         box(s * 0.672, 0.372, -1.68, 0.016, 0.125, 0.51, carbon, -0.008);
       }
+      piece = "rearWing";
       box(s * 0.094, 0.663, 2.053, 0.034, 0.657, 0.121, carbon, 0.41);
       // Curved edges supporting the top plane.
       const end = [
@@ -661,8 +680,10 @@
         box(s * 0.61, 1.051, 2.216, 0.028, 0.018, 0.418, C, 0.007);
         box(s * 0.591, 0.773, 2.351, 0.042, 0.044, 0.155, carbon, -0.23);
       }
+      piece = "";
     }
     // Upper plane, curved mainplane and beam assembly.
+    piece = "rearWing";
     skin(
       [
         [-0.589, 0.812],
@@ -689,6 +710,7 @@
     box(0, -0.12, 0, 1.17, 0.239, 0.04, carbon, 0, 0, 0, flap);
     box(0, 0, 0, 1.175, 0.027, 0.047, C, 0, 0, 0, flap);
     decal(1.151, 0.225, 0, -0.125, 0.021, 0, wingArt(name, paint, second), false, flap);
+    piece = "";
     box(0, 0.454, 2.235, 1.034, 0.046, 0.386, carbon, -0.277);
     box(0, 0.33, 2.226, 1.08, 0.034, 0.278, carbon, -0.164);
     box(0, 0.243, 2.117, 0.23, 0.227, 0.294, ebony);
@@ -778,6 +800,130 @@
       }
       shown = null;
     }
+    // A wheel without its arms hangs on the tethers: it folds under the car, up to `fold` radians.
+    function lean(axle, sign) {
+      const fold = axle.userData.fold || 0, side = Math.sign(axle.position.x);
+      axle.rotation.z += sign * side * fold;
+      axle.position.x -= sign * side * 0.3 * fold;
+      axle.position.z += sign * 0.25 * fold;
+    }
+    // Triangles of the part `name`, by mesh. The nose is the front of the main shells, ahead of the bulkhead.
+    let pieces;
+    function sort() {
+      const found = new Map();
+      const add = (name, mesh, shape, i) => {
+        if (!found.has(name)) found.set(name, []);
+        const list = found.get(name);
+        let last = list.at(-1);
+        if (last?.mesh !== mesh || last.shape !== shape) list.push((last = { mesh, shape, faces: [] }));
+        last.faces.push(i);
+      };
+      body.traverse((mesh) => {
+        const tags = mesh.userData.tags;
+        if (!tags || (mesh.parent !== body && mesh.parent !== flap)) return;
+        const index = mesh.geometry.index.array, home = bound?.find((b) => b.geometry === mesh.geometry)?.home ||
+          mesh.geometry.attributes.position.array;
+        mesh.userData.index = index.slice();
+        const part = new Array(index.length / 3).fill("");
+        tags.forEach(({ part: name, from, to }, shape) => {
+          for (let i = from; i < to; i += 3) (part[i / 3] = name), add(name, mesh, shape, i);
+        });
+        for (let i = 0; i < index.length; i += 3)
+          if (!part[i / 3] && [0, 1, 2].every((k) => home[3 * index[i + k] + 2] < -1.949)) add("nose", mesh, -1, i);
+      });
+      return found;
+    }
+    // Copies faces into a geometry of their own, in the frame of the car.
+    function cut({ mesh, faces }, geometries) {
+      const { attributes } = mesh.geometry, index = mesh.userData.index || mesh.geometry.index.array, place = new Map(), idx = [], from = [];
+      for (const i of faces) for (let k = i; k < i + 3; k++) {
+        if (!place.has(index[k])) place.set(index[k], from.push(index[k]) - 1);
+        idx.push(place.get(index[k]));
+      }
+      const g = new T.BufferGeometry();
+      for (const [name, { array, itemSize }] of Object.entries(attributes))
+        g.setAttribute(name, new T.Float32BufferAttribute(from.flatMap((v) => [...array.slice(v * itemSize, (v + 1) * itemSize)]), itemSize));
+      g.setIndex(idx);
+      for (let o = mesh; o !== body; o = o.parent) o.updateMatrix(), g.applyMatrix4(o.matrix);
+      geometries.push([g, mesh.material]);
+    }
+    // One loose piece about its own centre, with its half size.
+    function loose(geometries, count, wheel = null) {
+      const box = new T.Box3(), group = new T.Group();
+      for (const [g] of geometries) g.computeBoundingBox(), box.union(g.boundingBox);
+      const centre = wheel ? wheel.position.clone() : box.getCenter(new V()), half = box.getSize(new V()).multiplyScalar(0.5);
+      for (const [g, material] of geometries) {
+        g.translate(-centre.x, -centre.y, -centre.z);
+        g.computeBoundingSphere();
+        const m = new T.Mesh(g, material);
+        m.castShadow = m.receiveShadow = true;
+        group.add(m);
+      }
+      return { group, centre, half: wheel ? [0.18, 0.36, 0.36] : half.toArray().map((x) => Math.max(0.012, x)), wheel: !!wheel, shards: count };
+    }
+    const litter = { endplate: 10, wing: 24, nose: 36, rearWing: 26, arm: 2, shaft: 3, floor: 16, wheel: 5 };
+    // Takes the broken parts off the car and gives each loose piece to `drop`. A repair puts them back.
+    let gone = 0;
+    const sag = { y: 0, pitch: 0, roll: 0 };
+    body.userData.crack = lite ? null : (broken = 0, drop) => {
+      const { names, bit } = AP.breakage;
+      if (broken !== gone) {
+        pieces ||= sort();
+        const back = gone & ~broken, fresh = broken & ~gone;
+        if (back) {
+          for (const list of pieces.values()) for (const { mesh } of list) mesh.geometry.index.array.set(mesh.userData.index);
+          for (const list of pieces.values()) for (const { mesh } of list) mesh.geometry.index.needsUpdate = true;
+          for (const axle of axles) axle.visible = true;
+        }
+        flap.visible = !(broken & bit.rearWing);
+        for (const name of names) {
+          if (!(broken & bit[name])) continue;
+          const isNew = !!(fresh & bit[name]) && !!drop, count = litter[name.replace(/(L|R|LF|LR|RF|RR)$/, "")];
+          if (name.startsWith("wheel")) {
+            const axle = axles[names.indexOf(name) - names.indexOf("wheelLF")];
+            if (isNew && axle.visible) {
+              const parts = [];
+              axle.traverse((mesh) => {
+                if (!mesh.isMesh) return;
+                const faces = Array.from({ length: mesh.geometry.index.count / 3 }, (_, i) => 3 * i);
+                cut({ mesh, faces }, parts);
+              });
+              drop(loose(parts, count, axle));
+            }
+            axle.visible = false;
+            continue;
+          }
+          const list = pieces.get(name) || [];
+          if (isNew) {
+            // The arms fall as separate rods, the other parts in one piece.
+            const rods = name.startsWith("arm") ? list.map((x) => [x]) : [list];
+            for (const some of rods) {
+              const parts = [];
+              for (const x of some) cut(x, parts);
+              if (parts.length) drop(loose(parts, count));
+            }
+          }
+          // Faces with no area: the index keeps its length, and the update of the normals does not change.
+          for (const { mesh, faces } of list) {
+            const { index } = mesh.geometry;
+            for (const i of faces) index.array[i + 1] = index.array[i + 2] = index.array[i];
+            index.needsUpdate = true;
+          }
+        }
+        gone = broken;
+      }
+      // Corners without an arm or a wheel sink.
+      sag.y = sag.pitch = sag.roll = 0;
+      axles.forEach((axle, i) => {
+        const wheel = broken & (bit.wheelLF << i), arm = broken & (bit.armLF << i), depth = wheel ? 0.13 : arm ? 0.05 : 0;
+        axle.userData.fold = arm ? 0.42 : 0;
+        lean(axle, 1);
+        sag.y -= depth / 4;
+        sag.pitch += ((i % 2 ? 1 : -1) * depth) / 6.68;
+        sag.roll += ((i < 2 ? 1 : -1) * depth) / 3.24;
+      });
+      return sag;
+    };
     // `shell` is the body of the car in the simulation, or nothing for an intact car. Work is done only
     // when the shell moved: a sleeping shell keeps its last shape and a repair restores the first one.
     body.userData.deform = (shell) => {
@@ -785,6 +931,8 @@
       for (const axle of axles) {
         axle.position.y-=axle.userData.travel || 0;
         axle.userData.travel=0;
+        lean(axle,-1);
+        axle.userData.fold=0;
       }
       if (!shell) {
         if (shown) restore();
@@ -886,7 +1034,9 @@
       for(let i=0;i<4;i++) {
         const axle=axles[i], gap=rig?.wheels[i].gap || 0;
         point.copy(axle.position);
-        point.y-=0.36;
+        // A folded wheel stands on the edge of its tread.
+        const fold=axle.userData.fold || 0;
+        point.y-=0.36*Math.cos(fold)+0.18*Math.sin(fold);
         point.applyMatrix4(m);
         const y=path.ground(index,point.x,point.z,patch).height;
         const travel=(y+gap+lift-point.y)/vertical;

@@ -517,8 +517,9 @@
   }
   // The worst part in a set of broken parts of simulation/breakage.js.
   function brokenPart(parts) {
-    const { bit, arms, shafts } = AP.breakage;
-    return parts & shafts ? txt("Semiasse rotto", "Broken drive shaft")
+    const { bit, arms, shafts, wheels } = AP.breakage;
+    return parts & wheels ? txt("Ruota persa", "Wheel lost")
+      : parts & shafts ? txt("Semiasse rotto", "Broken drive shaft")
       : parts & arms ? txt("Sospensione rotta", "Broken suspension")
       : parts & bit.rearWing ? txt("Ala posteriore persa", "Rear wing lost")
       : parts & bit.nose ? txt("Muso e ala anteriore persi", "Nose and front wing lost")
