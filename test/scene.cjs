@@ -100,11 +100,21 @@ for (const [x,z] of [[-197,-390],[344,0],[180,-318]])
 assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shops.length);
 const sector = new THREE.Scene(), batches = AP.geometry.batches({});
 const risers = [], merli = [], spires = new Set();
+const schoolRows = new Map(), brickFronts = [];
 AP.sector.build({
   ...batches,
   push(mat, points, ...args) {
     if (mat === "leopardi") risers.push(points);
+    if (mat === "umbertoWindows") {
+      const sill = points[0][1];
+      schoolRows.set(sill, (schoolRows.get(sill) || 0) + 1);
+    }
     batches.push(mat, points, ...args);
+  },
+  quad(mat, a, b, c, d, ...args) {
+    if (mat==="brick" && Math.hypot(a[0]+646,a[2]+289)<50 && Math.hypot(a[0]-b[0],a[2]-b[2])>30)
+      brickFronts.push([a,b,c,d]);
+    batches.quad(mat,a,b,c,d,...args);
   },
   box(p, w, h, d, ...args) {
     if (p.x > -682 && p.x < -674 && p.z > -192 && p.z < -174 && p.y+h > 182.8)
@@ -114,6 +124,14 @@ AP.sector.build({
     batches.box(p,w,h,d,...args);
   },
 }, land, file("geo/osm.json"), tr);
+// Both street elevations meet at the corner and share sill heights.
+assert.equal(brickFronts.length,2);
+for (const [a,b] of [[0,1],[3,2]]) {
+  const corner = brickFronts[0][a], joint = brickFronts[1][b];
+  assert(corner.every((value,i)=>Math.abs(value-joint[i])<1e-6));
+}
+const rows = [...schoolRows.keys()].sort((a,b)=>a-b);
+assert.deepEqual(rows.map(y=>schoolRows.get(y)),[30,30,30,2,2,2]);
 assert.equal(risers.length,52);
 for (const [i,[low,,high]] of risers.entries()) {
   assert(Math.abs(high[1]-low[1]-0.15)<1e-6);

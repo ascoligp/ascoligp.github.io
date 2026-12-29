@@ -41,6 +41,155 @@
     });
   }
 
+  // One strip for the entire school. The recesses and projecting stone
+  // surrounds are geometry, the roller shutters and glazing share a quad.
+  function materials(mk) {
+    mk("umbertoWindows",AP.geometry.tex(512,256,c=>{
+      for(let i=0;i<4;i++) {
+        const x=i*128;
+        c.fillStyle="#372e29";
+        c.fillRect(x,0,128,256);
+        const glass=c.createLinearGradient(0,0,0,256);
+        glass.addColorStop(0,"#202424");
+        glass.addColorStop(0.55,["#3b3d3a","#586260","#968873","#454b4d"][i]);
+        glass.addColorStop(1,"#303333");
+        c.fillStyle=glass;
+        for(const dx of [8,68]) {
+          c.fillRect(x+dx,8,52,55);
+          c.fillRect(x+dx,71,52,177);
+          c.fillStyle="#dfd5ba43";
+          c.fillRect(x+dx,71,3,177);
+          c.fillRect(x+dx,71,52,2);
+          c.fillStyle=glass;
+        }
+        const drop=[253,16,32,89][i];
+        c.fillStyle="#483732";
+        c.fillRect(x+3,0,122,drop);
+        c.fillStyle="#261e1d";
+        for(let y=3;y<drop;y+=5) c.fillRect(x+3,y,122,1);
+        c.fillStyle="#18161485";
+        c.fillRect(x,0,128,drop>100?22:drop+5);
+        c.fillRect(x,0,12,256);
+      }
+    },false));
+  }
+
+  function umberto(B,osm,{point,turn,block,facade,hip,portal}) {
+    const level=156.35, brick=0xc27358, stone=0xfff6e5, shade=0xbcb09a;
+    const west=[-689.6,-289.3], corner=[-645.9,-289.4], north=[-627.3,-334.3];
+    const bearing=([x,z],[u,v])=>Math.atan2(v-z,u-x);
+    const width=6.21, depth=4.52;
+    const mitre=Math.tan((bearing(west,corner)-bearing(corner,north))/2);
+
+    function windowBay(p,x,y,w,h,variant,frame,depth) {
+      const q=adj(p,x,y,0.055), r=w/2;
+      const a=(x,y)=>at(q,x,y), b=(x,y)=>at(q,x,y,depth);
+      const u=(variant+0.02)/4,v=(variant+0.98)/4;
+      B.push("umbertoWindows",[a(-r,0),a(r,0),a(r,h),a(-r,h)],0xffffff,1,
+        [u,0,v,0,v,1,u,1],[0,1,2,0,2,3]);
+      for(const s of [-1,1]) {
+        const inner=s*r, outer=s*(r+frame);
+        B.quad("plain",a(inner,0),a(inner,h),b(inner,h),b(inner,0),s>0?0x998870:0x736350);
+        B.quad("travertine",b(inner,0),b(inner,h),b(outer,h),b(outer,0),stone,0.95,h/6,frame/6);
+        B.quad("plain",b(outer,0),b(outer,h),a(outer,h),a(outer,0),shade);
+      }
+      B.quad("plain",a(-r,h),a(r,h),b(r,h),b(-r,h),0x554b41);
+      B.quad("plain",a(-r,0),a(r,0),b(r,0),b(-r,0),0xe2d6c1);
+    }
+
+    // Both wings meet on the same datum despite the climb on Via Marucci.
+    // The string courses turn at a shared mitre instead of overlapping.
+    function wing(start,end,depth,count,south) {
+      const [x,z]=start,[u,v]=end, length=Math.hypot(u-x,v-z);
+      const p=point((x+u)/2,level,(z+v)/2,bearing(start,end)+pi/2);
+      const body=adj(p,0,0,-depth/2);
+      block(body,0,-5,0,length,17.92,depth,stone,"travertine");
+      hip(body,length,depth,12.92);
+      facade(turn(adj(p,0,1,-depth-0.06),pi),length,3,Math.floor(length/3.3),4.09,0x444642);
+      const half=length/2;
+      const joint=south?-1:1, span=length-(south?width:0);
+      const edge=(s,h,d)=>{
+        const extent=s===joint ? half+d*mitre : span-half;
+        return at(p,s*extent,h,d);
+      };
+      const course=(base,top,offset,tint=stone,mat="travertine",repeat=6)=>{
+        const a=edge(-1,base,offset), b=edge(1,base,offset);
+        const c=edge(1,top,offset), d=edge(-1,top,offset);
+        B.quad(mat,a,b,c,d,tint,south?0.94:0.82,span/repeat,(top-base)/repeat);
+        B.quad("plain",a,b,edge(1,base,0),edge(-1,base,0),0x857663);
+        B.quad("plain",d,c,edge(1,top,0),edge(-1,top,0),tint);
+        const s=-joint;
+        B.quad("plain",edge(s,base,0),edge(s,top,0),edge(s,top,offset),edge(s,base,offset),shade);
+      };
+      course(-3,0.62,0.13,0xcdbfae);
+      course(4.09,12.66,0.04,brick,"brick",1.82);
+      for(const y of [4.08,8.48]) {
+        course(y-0.16,y,0.17,0xe5d6be);
+        course(y,y+0.4,0.26);
+        course(y+0.4,y+0.52,0.39);
+      }
+      course(11.76,12.13,0.21);
+      course(12.13,13.66,0.24);
+      course(13.66,13.83,0.34,0xe7d5b9);
+      course(13.83,13.92,0.37,0x796c5e,"plain");
+
+      const pitch=span/count;
+      for(let j=0;j<count;j++) {
+        const x=south ? -half+(j+0.5)*pitch : half-(j+0.5)*pitch;
+        windowBay(p,x,1.04,1.47,2.52,0,0.13,0.135);
+        block(p,x,0.91,0.11,1.9,0.13,0.41,stone,"travertine");
+        block(p,x,3.56,0.09,1.73,0.14,0.24,stone,"travertine");
+        const variant=j%7===1 ? 3 : j%3===0 ? 2 : 1;
+        windowBay(p,x,5.04,1.39,2.64,variant,0.19,0.2);
+        block(p,x,4.87,0.19,2.09,0.17,0.48,stone,"travertine");
+        block(p,x,7.68,0.15,1.82,0.24,0.33,stone,"travertine");
+        block(p,x,7.92,0.22,2.14,0.15,0.49,stone,"travertine");
+        windowBay(p,x,9,1.34,2.76,j%5===3?3:1,0.32,0.155);
+      }
+    }
+    wing(west,corner,11,13,true);
+    wing(corner,north,14,17,false);
+
+    // Tower 290 rises from the west end of the school. Its shaft carries
+    // three rectangular lights, with the arches confined to the lantern.
+    const t=point(-686.44,level,-291.46,pi/2+0.02);
+    const height=osm.buildings[290][0], ledge=height-4.64;
+    // Give the shaft consistent brick courses even on the narrow faces.
+    block(t,0,-3,0,width,3.62,depth,shade,"travertine");
+    portal(adj(t,0,0.31,depth/2+0.15),2.52,4.14,false);
+    for(let i=0;i<4;i++) {
+      const side=turn(t,i*pi/2), w=i%2?depth:width;
+      const wall=adj(side,0,0,(i%2?width:depth)/2);
+      const bottom=0.62;
+      B.quad("brick",at(wall,-w/2,bottom),at(wall,w/2,bottom),at(wall,w/2,ledge),at(wall,-w/2,ledge),
+        brick,i===0?0.97:i===1?0.77:0.86,w/1.82,(ledge-bottom)/1.82);
+      if(i===0 || i===3) for(const y of [14.96,18.64,22.32]) {
+        const r=i?0.39:0.48;
+        windowBay(wall,0,y,2*r,1.89,3,0.065,0.055);
+        for(const dy of [-0.11,1.89]) block(wall,0,y+dy,0.09,2*r+0.35,0.11,0.25,stone);
+      }
+    }
+    block(t,0,ledge,0,width+0.26,0.23,depth+0.26,stone,"travertine");
+    block(t,0,ledge+0.23,0,width+0.5,0.16,depth+0.5,stone);
+    const lantern=adj(t,0,ledge+0.39), high=height-ledge-0.72;
+    for(let i=0;i<4;i++) {
+      const broad=i%2===0, r=broad?1.06:0.55, w=broad?5.16:2.86;
+      const face=adj(turn(lantern,i*pi/2),0,0,broad?1.66:2.35);
+      const jamb=w/2-r;
+      for(const s of [-1,1]) block(face,s*(r+jamb/2),0,0,jamb,high,0.46,stone,"travertine");
+      AP.landmarks.arch(B,face,0,high-r-0.65,r,high,0.46,0.15,"travertine");
+    }
+    // The inset stays in shade even looking up from the car.
+    block(lantern,0,0,0,4.26,high,2.78,0x231e1a,"plain");
+    B.quad("plain",at(lantern,-2.58,high,-1.89),at(lantern,2.58,high,-1.89),
+      at(lantern,2.58,high,1.89),at(lantern,-2.58,high,1.89),0x6a5849);
+    block(t,0,height-0.33,0,5.54,0.29,4.13,stone);
+    block(t,0,height-0.04,0,5.68,0.12,4.25,0x786456,"plain");
+    for(const s of [-1,1]) for(const f of [-1,1])
+      block(t,s*2.39,height+0.08,f*1.72,0.23,0.29,0.23,stone);
+    block(t,1.87,height+0.08,-1.02,0.058,3.68,0.058,0x423e37,"plain");
+  }
+
   function merli(B,{point,block,panel,turn,hip,windowArch,facade}) {
     // The survey groups the palace and its neighbours into one block (199).
     // Keep that roof and the northern houses, dressing only the corner.
@@ -448,8 +597,7 @@
       }
       hip(body,w,depth,h+0.19,0xe9d5c4);
     }
-    wing(-645.9,-289.4,-627.3,-334.3,14,155.48,13.4,3,0xe1caba);
-    wing(-689.6,-289.3,-645.9,-289.4,11,155.74,13.14,3,0xb57d6a);
+    umberto(B,osm,{...kit,portal});
     wing(-627.3,-334.3,-653.2,-345.7,15,155.24,13.58,3,0xf4ddce);
     wing(-654,-344,-686,-344,15,154.84,12.9,3,0xf4ddce);
     wing(-690.7,-369.4,-691.5,-306,13,154.64,13,3,0xdac6b9);
@@ -457,14 +605,11 @@
     cloister(point(-678,155,-317,0),5,4.14);
     cloister(point(-669,154.8,-347,pi),5,3.8);
 
-    // The survey maps the towers separately inside the old school plot.
-    // Red brick on Via delle Torri, pale stone on the San Pietro side.
-    for(const [id,x,z,w,d,y,col,mat] of [
-      [290,-686.44,-291.46,6.21,4.52,155.7,0xba7965,"brick"],
-      [312,-652.55,-344.4,5.17,4.32,154.84,stone,"stone"]
-    ]) {
-      const t=point(x,y,z,pi/2+0.02), h=osm.buildings[id][0];
-      block(t,0,7,0,w,h-7,d,col,mat);
+    // The separate stone tower beside San Pietro Martire (outline 312).
+    {
+      const t=point(-652.55,154.84,-344.4,pi/2+0.02), h=osm.buildings[312][0];
+      const w=5.17,d=4.32;
+      block(t,0,7,0,w,h-7,d,stone,"stone");
       for(const s of [-1,1]) {
         const face=turn(adj(t,0,0,s*(d/2+0.04)),s<0?pi:0);
         const flank=turn(adj(t,s*(w/2+0.04)),s*pi/2);
@@ -706,5 +851,5 @@
       for(const f of [-2.46,2.46]) block(p,0,-2,f,0.27,2.94,0.27,0x645e55,"plain");
     }
   }
-  AP.centro={buildings,shops,replaced,build};
+  AP.centro={buildings,shops,replaced,build,materials};
 })();

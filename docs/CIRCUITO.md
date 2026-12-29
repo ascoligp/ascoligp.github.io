@@ -83,6 +83,13 @@ Per la [scalinata Giacomo Leopardi](https://www.openstreetmap.org/way/54990921) 
 
 ![Scalinata Giacomo Leopardi vista dal rettilineo](circuito/leopardi.jpg)
 
+### Umberto I e la torre
+
+Tra via Pietro Marucci e via Emidio Clementi, le due facciate della scuola condividono il basamento in travertino e le fasce di pietra che seguono lo spigolo. La foto di riferimento ha guidato la scelta del mattone, le cornici delle finestre e la sommità chiara ad archi. Il portone alla base della torre e la distanza fra le finestre sono ricostruzioni indicative.
+
+![Le due facciate dell’Umberto I e la torre verso via delle Torri](circuito/umberto-i.jpg)
+![Uscita dalla curva lungo la scuola, verso il Teatro dei Filarmonici](circuito/umberto-i-pista.jpg)
+
 ### Via delle Torri e Piazza del Popolo
 
 Il [Palazzo Merli](https://it.wikipedia.org/wiki/Palazzo_Merli) occupa la parte meridionale dell’isolato 199 della mappa del gioco. Le due torri in travertino raggiungono 25 metri. La [facciata sulla piazza](https://commons.wikimedia.org/wiki/File:522AscoliPPalazzoMerli.JPG) ha bifore e merli, quella lungo la pista ha il portone ad arco e le finestre architravate.
