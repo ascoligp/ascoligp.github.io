@@ -307,6 +307,27 @@ const inside = () => els.inside.innerHTML;
   assert(!f && els.mpNote.innerHTML.includes("Gara in corso"));
   calls.onRoom(racing("race", 3, { go: server, players: players(12, { racing: false }) }));
   assert(inside().includes("mpPlayers"));
+
+  // A broken drive shaft ends the race of the own car. The standings stay up while the others race.
+  calls.onRoom(room("lobby", { round: 3 }));
+  calls.onRoom(racing("loading", 4));
+  await until(() => last()?.t === "loaded", "round 4 never loaded");
+  calls.onRoom(racing("race", 4, { go: server }));
+  frames(3);
+  sent.length = 0;
+  Object.assign(attached.run.player, { broken: AP.breakage.bit.shaftL, retired: 0, out: true });
+  frames(2);
+  assert.deepEqual(sent, [{ t: "retire" }]);
+  assert(!f && els.modal.open && inside().includes("mpResults"));
+  assert.equal(els.mpTitle.innerHTML, "Ritiro");
+  assert(els.mpTime.innerHTML.includes("Semiasse rotto") && els.mpResults.innerHTML.includes("in pista"));
+  const mine = players(12);
+  mine[0].racing = false;
+  calls.onRoom(racing("race", 4, { go: server, players: mine }));
+  assert(inside().includes("mpResults") && els.mpResults.innerHTML.includes("ritirato"));
+  mine[1].finish = 140;
+  calls.onRoom(racing("results", 4, { go: server, players: mine }));
+  assert(els.mpTitle.innerHTML === "Ritiro" && sent.length === 1);
   await act("mpLeave");
   assert.equal(log.at(-1), "leave");
   assert(!els.modal.open);

@@ -89,6 +89,7 @@
       if (!e.damage && car.damage) car.body = null;
       Object.assign(car, { completed: e.completed, damage: e.damage, served: e.served, brakes: e.brakes,
         drs: e.drs, merging: e.merging, compound: e.compound, stale: false,
+        broken: e.broken, retired: e.retired ? car.retired ?? T : null,
         pendingTyre: e.pendingTyre ?? (e.pitTime ? e.compound : null) });
       n.e = e;
       n.heard = T;

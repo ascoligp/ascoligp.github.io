@@ -97,7 +97,7 @@
     [
       ["safe", txt("Assenti", "Off"), txt("I contatti rallentano l’auto ma non la danneggiano.", "Contacts slow the car but do not damage it.")],
       ["partial", txt("Parziali", "Partial"), txt("Gli urti causano metà dei danni e rompono ali e sospensioni. I box riparano l’auto.", "Half damage from impacts, which can break wings and suspension. Pit stops repair the car.")],
-      ["impact", txt("Reali", "Realistic"), txt("Un urto forte distrugge l’auto. Sospensione o semiasse rotti: ritiro.", "A hard hit wrecks the car. Broken suspension or drive shaft: you retire.")],
+      ["impact", txt("Reali", "Realistic"), txt("Un urto forte distrugge l’auto. Sospensione o semiasse rotti: ritiro, anche per i rivali.", "A hard hit wrecks the car. Broken suspension or drive shaft: retirement, for rivals too.")],
     ],
   ];
   const sensitivitySetting = () => [
@@ -467,7 +467,7 @@
         c.stroke();
     }
     if (live && run) {
-      for (let b of run.rivals) if (!b.finish) dot(run.sampleFor(b), 8, b.team.color, b.team.color === "#101116" ? "#ced3df" : "#101520");
+      for (let b of run.rivals) if (!b.finish && !b.out) dot(run.sampleFor(b), 8, b.team.color, b.team.color === "#101116" ? "#ced3df" : "#101520");
       const replay = run.ghost;
       if (replay) dot(tr.at(replay.s), 9, "#79eeff", "#142531");
       dot(run.sample, 13, run.player.team.color, "#ffffff");
@@ -1329,7 +1329,7 @@
   }
   const rooms = AP.lobby({ $, txt, show, modal, cfg, get, save, action, fmt, livery, toMenu,
     prepare, waiting, begin, halt, sound: prepareAudio,
-    driving: () => state === "drive" || state === "flag", cooling: () => state === "flag", idle: () => state === "menu" });
+    driving: () => state === "drive" || state === "flag", cooling: () => state === "flag", brokenPart, idle: () => state === "menu" });
   function frame(now) {
     if (state !== "drive" && state !== "tour" && state !== "flag") return;
     const dt = clamp((now - tick) / 1000, 0.0001, 0.15);
@@ -1410,6 +1410,10 @@
           run.tyreAge(run.player) >= AP.tyres[run.player.compound].life-1 && run.warnedSet !== run.pitVisits) {
           run.warnedSet = run.pitVisits;
           message(txt("Gomme usurate · Prenota i box", "Worn tyres · Request a stop"), 3500);
+        }
+        for (const r of run.rivals) if (r.retired != null && !r.farewell) {
+          r.farewell = true;
+          message((r.name || r.team.name + " " + r.number) + txt(" · ritiro", " · retired"), 2600);
         }
         if (run.broke && run.broke !== run.brokeShown) {
           run.brokeShown = run.broke;

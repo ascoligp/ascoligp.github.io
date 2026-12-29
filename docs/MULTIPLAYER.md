@@ -12,7 +12,7 @@ One room holds 2 to 12 players, one car each. A room has a four-character code. 
 
 ## Endpoint
 
-`GET /rooms` returns `{"v":2}`: the page uses it to find out whether multiplayer is available. On static hosting it fails and the button stays hidden. `ws(s)://host/rooms` opens the socket. Resolve both against `document.baseURI`.
+`GET /rooms` returns `{"v":3}`: the page uses it to find out whether multiplayer is available. On static hosting it fails and the button stays hidden. `ws(s)://host/rooms` opens the socket. Resolve both against `document.baseURI`.
 
 Binary frames (clock, own state, snapshot) are defined in `src/net/protocol.js` as `AP.wire`. Both sides use that file. All other messages are JSON text frames with a type `t`.
 
@@ -26,9 +26,9 @@ Binary frames (clock, own state, snapshot) are defined in `src/net/protocol.js` 
 | `{t:"settings", laps?, weather?, wear?, damage?}` | Host, lobby and results only. laps 1–12, weather 0–3, wear boolean, damage 0–2. |
 | `{t:"start"}` | Host, lobby and results only, with at least two connected players. |
 | `{t:"loaded"}` | The world is built and the car is on the grid. |
-| `{t:"hit", p:[x,y,z], n:[x,y,z], v, h}` | A contact of the own car for the body shell. `h` is null for a wall. |
+| `{t:"hit", p:[x,y,z], n:[x,y,z], v, h}` | A contact of the own car, for the body shell and the direction of the loose parts. `h` is null for a wall. |
 | `{t:"finish", time, best}` | Race time with penalties, and best lap or null, in seconds. |
-| `{t:"retire"}` | Leave the race and stay in the room. |
+| `{t:"retire"}` | Leave the race and stay in the room. Also sent when a car with a broken arm or drive shaft has stopped. |
 | `{t:"lobby"}` | Host, results only: back to the lobby. |
 | `{t:"leave"}` | Leave the room now. |
 
@@ -69,7 +69,7 @@ A racer sends its state 30 times a second with the number of the last snapshot i
 
 An entry carries the forward speed (negative in reverse) and the sideways speed, so a slide is extrapolated along the path of the car and not along its nose. It also carries the compound, the compound being fitted and the service time left: the pit crew of another player works from those. A car preferred by two players goes to the first one, and the second gets the other car of the same team if it is free. Cars race with the numbers of the grid, not with the personal number of the menu.
 
-The constants are at the top of `src/net/remote.js`. A state is carried forward at full speed for at most 0.5 s, then the car slows down. After 1 s of silence the car is a ghost: it has no contacts and no slipstream. Each browser moves only its own car in a contact, by half of a side overlap or by the whole push when it is the car behind, so the two views together separate the pair. Dents are sent as `hit` messages by the owner of the car.
+The constants are at the top of `src/net/remote.js`. A state is carried forward at full speed for at most 0.5 s, then the car slows down. After 1 s of silence the car is a ghost: it has no contacts and no slipstream. Each browser moves only its own car in a contact, by half of a side overlap or by the whole push when it is the car behind, so the two views together separate the pair. Dents are sent as `hit` messages by the owner of the car. The broken parts are bits in its state, so a lost message or a reconnection cannot leave the views different. A car that retires with realistic damage is marked in its state while it rolls to a stop. Then its owner sends `retire`, the others take it off the track, and its driver sees the standings while the race goes on.
 
 `test/net.cjs` measures the difference between the shown and the true position on a simulated network with 60 ± 30 ms one way. `test/rooms.mjs` runs the server on real sockets.
 

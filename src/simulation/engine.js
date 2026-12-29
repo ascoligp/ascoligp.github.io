@@ -90,7 +90,7 @@
           drs: 0, flap: 0, drsAt: -1, tow: 0, wake: 0, dirty: 0,
           lapStart: 0, completed: 0, best: Infinity, finish: null,
           crossings: [], splits: [], nextSector: 0,
-          damage: 0, body: null, broken: 0, retired: null, out: false, outLap: 0, choosing: false, compound: 0,
+          damage: 0, body: null, broken: 0, broke: null, retired: null, stopped: null, park: 0, out: false, outLap: 0, choosing: false, compound: 0,
           attack: 0.32 + (car.id * 5 % 12) / 17, defending: false,
           suspension: new Float64Array(4), damper: new Float64Array(4),
           pitch: 0, roll: 0, heave: 0, load: 1, yawRate: 0, slide: 0,
@@ -137,13 +137,15 @@
       return this.cars.slice().sort((a, b) => {
         if (this.qualifying) return a.best - b.best || b.s - a.s;
         if (a.finish || b.finish) return (a.finish || Infinity) - (b.finish || Infinity);
-        return b.s - a.s;
+        return (a.retired != null) - (b.retired != null) || b.s - a.s;
       });
     }
-    solid(p) { return !p.finish && !p.out && !p.stale && (p.pit>=0 || (this.race && !p.merging)); }
+    // A car that the others no longer meet: past the flag, off the track after a retirement or silent in a room.
+    gone(p) { return !!(p.finish || p.out || p.stale); }
+    solid(p) { return !this.gone(p) && (p.pit>=0 || (this.race && !p.merging)); }
     checkMerge(p) {
       if (p.merging && p.s > p.clearAt && !this.cars.some((b) =>
-        b !== p && !b.finish && !b.stale && b.pit < 0 && Math.abs(AP.gap(p, b, this.tr.L)) < 8 &&
+        b !== p && !this.gone(b) && b.pit < 0 && Math.abs(AP.gap(p, b, this.tr.L)) < 8 &&
         Math.abs(p.lat - b.lat) < 2.5)) p.merging = false;
     }
     strategy(p) {
@@ -159,7 +161,9 @@
       if (p.s < 0 || p.completed+1>=this.laps) return false;
       const rainChange = (p.compound===2) !== (this.strategy(p)===2);
       const worn = this.tyreAge(p) > tyres[p.compound].life - (p.attack>0.75 ? 1.18 : 0.28);
-      return rainChange || worn || p.damage>0.32;
+      // A lost endplate or a scraped floor does not pay for a stop.
+      const { axle, arm } = AP.breakage.effects(p.broken);
+      return rainChange || worn || p.damage>0.32 || axle>0.15 || arm.includes(true);
     }
     chooseTyre(id) {
       const p=this.player;
@@ -183,7 +187,7 @@
     gapAhead(p) {
       let d = Infinity;
       for (const b of this.cars) {
-        const g = b === p || b.finish || b.stale || b.pit >= 0 ? 0 : AP.gap(p, b, this.tr.L);
+        const g = b === p || this.gone(b) || b.pit >= 0 ? 0 : AP.gap(p, b, this.tr.L);
         if (g > 0 && g < d) d = g;
       }
       return d / Math.max(p.v, 1);
@@ -195,7 +199,7 @@
     updateAero(p) {
       let tow = 0, wake = 0;
       for (const b of this.cars) {
-        const d = b === p || b.finish || b.stale || b.pit >= 0 ? 0 : AP.gap(p, b, this.tr.L);
+        const d = b === p || this.gone(b) || b.pit >= 0 ? 0 : AP.gap(p, b, this.tr.L);
         if (d <= 0 || d >= 120) continue;
         const f = (1 - smooth((Math.abs(b.lat - p.lat) - 0.5) / (1.7 + 0.015 * d))) * (1 - smooth((d - 80) / 40));
         tow = Math.max(tow, f * Math.exp(-d / 35));
@@ -329,33 +333,38 @@
     // In a multiplayer race only the own car takes contacts here: the others send theirs.
     contact(p, point, normal, speed, half) {
       if (!this.damage) return;
+      if (this.net && p !== this.player) return;
+      const parts = this.snap(p, point, normal, speed, half);
       if (this.net) {
-        if (p !== this.player) return;
-        // At most five a second, and at once for a much harder one.
-        if (speed > 2 && (this.t - this.hitSent >= 0.2 || speed > this.hitSpeed + 6)) {
+        // At most five a second, and at once for a much harder one or one that broke something.
+        if (speed > 2 && (parts || this.t - this.hitSent >= 0.2 || speed > this.hitSpeed + 6)) {
           this.hitSent = this.t;
           this.hitSpeed = speed;
           this.net.onHit?.(point, normal, speed, Number.isFinite(half) ? half : null);
         }
       }
       if (AP.body) AP.body.hit(p, point, normal, speed, half);
-      if (p === this.player) this.snap(p, point, normal, speed, half);
     }
-    // Parts that break on the car of the player. With realistic damage a broken suspension arm or drive shaft
-    // ends the race. In a room the server does not know it yet: the car limps to the pits as with partial damage.
+    // Parts that break in a contact. With realistic damage a broken suspension arm or drive shaft ends the race
+    // of the car. `broke` keeps the direction and the closing speed of the hit: they throw the pieces on the screen.
     snap(p, point, normal, speed, half) {
       const parts = AP.breakage.strike(p, point, normal, speed, half, this.damage);
-      if (!parts) return;
-      // Direction and closing speed of the hit too: they throw the pieces on the screen. Two cars share theirs.
-      this.broke = { t: this.t, parts, normal: [...normal], speed: speed * (Number.isFinite(half) ? AP.breakage.shared : 1) };
-      if (p.retired == null && !this.net && this.damage === 1 && AP.breakage.terminal(parts)) {
+      if (!parts) return 0;
+      p.broke = { t: this.t, parts, normal: [...normal], speed: AP.breakage.shock(speed, half) };
+      if (p.retired == null && this.damage === 1 && AP.breakage.terminal(parts)) {
         p.retired = this.t;
-        this.pitRequest = false;
+        if (p === this.player) this.pitRequest = false;
       }
+      return parts;
     }
+    // Last break of the own car, for the messages on the display.
+    get broke() { return this.player.broke; }
     hitFrom({ id, p, n, v, h }) {
       const car = this.rivals.find((r) => r.playerId === id);
-      if (car && this.damage && AP.body && Array.isArray(p) && Array.isArray(n)) AP.body.hit(car, p, n, v, h ?? Infinity);
+      if (!car || !this.damage || !Array.isArray(p) || !Array.isArray(n)) return;
+      // What broke arrives with the state of the car. The hit only says which way the pieces fly.
+      car.broke = { t: this.t, parts: 0, normal: n, speed: AP.breakage.shock(v, h ?? Infinity) };
+      if (AP.body) AP.body.hit(car, p, n, v, h ?? Infinity);
     }
     receive(cars) { AP.remoteField.receive(this, cars); }
     // Race time on the server clock, set once a frame before frame() or coolDown().
@@ -409,7 +418,7 @@
     // Reserve room for the whole pull-out, including a closing car behind.
     safeRelease(p) {
       return !this.cars.some(b => {
-        if (b===p || b.finish || b.stale || b.pit<0 || b.lat>1.45) return false;
+        if (b===p || this.gone(b) || b.pit<0 || b.lat>1.45) return false;
         const gap=b.pit-p.pit;
         return gap<8 && gap > -6 - 1.15*b.v;
       });
@@ -449,7 +458,7 @@
         p.served ? limit : Math.min(limit, Math.sqrt(23 * Math.max(0, stop - p.pit)));
       let room = Infinity;
       for (const b of this.cars) {
-        if (b===p || b.finish || b.stale || b.pit<0 || b.pit<p.pit || (b.pit===p.pit && b.id>p.id)) continue;
+        if (b===p || this.gone(b) || b.pit<0 || b.pit<p.pit || (b.pit===p.pit && b.id>p.id)) continue;
         // A parked car occupies its own marks, outside the through lane.
         // Adjacent boxes are twelve metres apart. The diagonal clears the
         // next stationary car before their longitudinal envelopes meet.
@@ -513,7 +522,7 @@
       if (pit) {
         // Keep the manual exit on the same physical lane as the AI.
         let end=next;
-        for (const b of this.rivals) if (!b.finish && !b.stale && b.pit>=p.pit && b.pit>=0 &&
+        for (const b of this.rivals) if (!this.gone(b) && b.pit>=p.pit && b.pit>=0 &&
           Math.abs(b.lat-p.lat)<2.1 && b.pit-end<5.4) {
           end=Math.max(p.pit,b.pit-5.4);
           p.v=Math.min(p.v,b.v);
@@ -682,7 +691,7 @@
       // The race of a retired car ends once it has stopped.
       if (p.retired != null && !p.finish && this.t - p.retired > 2.5 && (p.v < 0.5 || this.t - p.retired > 15)) p.out = true;
       // A trailing rival can still beat the player's corrected finish time.
-      while (!this.net && p.finish > this.t && this.rivals.some((r) => !r.finish)) {
+      while (!this.net && p.finish > this.t && this.rivals.some((r) => !r.finish && r.retired == null)) {
         const step = Math.min(1 / 90, p.finish - this.t);
         this.t += step;
         if (this.variable) this.weatherStep(step);
@@ -718,7 +727,7 @@
     classify() {
       if (!this.finished) return;
       const deadline = this.t + 240 * this.laps;
-      while (this.rivals.some(r => !r.finish) && this.t < deadline) {
+      while (this.rivals.some(r => !r.finish && r.retired == null) && this.t < deadline) {
         this.t += 1 / 90;
         if (this.variable) this.weatherStep(1/90);
         AP.advance(this, 1 / 90);

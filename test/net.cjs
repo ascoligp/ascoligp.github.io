@@ -445,6 +445,23 @@ function pair(a, b) {
   assert(a.run.finished && Math.abs(a.run.time - a.run.t) < 0.05 && a.run.position === 1);
 }
 
+{
+  // A car breaks its suspension against the wall. The other view shows the same parts gone, with the direction of the
+  // hit, and the car out of the race.
+  const { clients, go } = pair({ s: 100, lat: -1.3, v: 30 }, { s: 160, lat: 0, v: 30 });
+  const [a, b] = clients;
+  runTo(go + 500);
+  a.run.contact(a.run.player, [0.99, 0.3, 2.3], [-1, 0, 0.1], 28);
+  assert(a.run.player.broken && a.run.player.retired !== null);
+  runTo(go + 1200);
+  const seen = b.run.rivals[0];
+  assert.equal(seen.broken, a.run.player.broken);
+  assert(seen.retired !== null && seen.broke.speed === 28 && seen.broke.normal[0] === -1);
+  assert(b.run.player.broken === 0 && b.run.player.retired === null && b.run.position === 1);
+  runTo(go + 12000);
+  assert(a.run.finished && a.run.player.out && !a.run.player.finish);
+}
+
 // ---- wire: what the CT27 adds ----
 {
   const run = race(1).clients[0].run;
@@ -453,6 +470,12 @@ function pair(a, b) {
   assert.deepEqual([back.v, back.vy, back.yaw, back.compound, back.pendingTyre], [-2.5, -7.25, -3, 2, 0]);
   assert(back.pitTime > 0 && Math.abs(back.steer + 0.5) < 0.01);
   assert.equal(W.decode(W.encodeState({ ...W.stateOf({ ...run.player, pendingTyre: null }), t: 5, a: 0 }, 9)).car.pendingTyre, null);
+  // Every part has its bit in the frame, and an old car has none.
+  assert(back.broken === 0 && back.retired === false);
+  for (const broken of [...Object.values(AP.breakage.bit), 2 ** AP.breakage.names.length - 1]) {
+    const car = W.decode(W.encodeState({ ...W.stateOf({ ...run.player, broken, retired: 3 }), t: 5, a: 0 }, 9)).car;
+    assert(car.broken === broken && car.retired && car.served === back.served);
+  }
   // A slide carries the car sideways, not where the nose points. Reverse goes back.
   const e = { ...back, t: 0, s: 100, lat: 0, yaw: 0.2, v: 30, vy: -30 * Math.tan(0.2), pit: -1, a: 0 };
   assert(Math.abs(AP.remoteField.predict(tr, e, 0.1, 0).lat) < 0.01);
@@ -482,7 +505,8 @@ function pair(a, b) {
   const [a, b] = clients;
   runTo(go + 1000);
   kill(a.timer);
-  Object.assign(a.run.player, { s: tr.L - 0.5, v: 40 });
+  // Within one tick of the line, whatever the phase of the clock.
+  Object.assign(a.run.player, { s: tr.L - 0.3, v: 40 });
   const later = (fn) => { at(now + 16, fn); runTo(now + 16); };
   const clock = () => a.run.sync((a.link.now() - (go + EPOCH)) / 1000);
   later(() => { clock(); a.run.frame(0.016, (dt) => a.run.step(dt, { go: true })); });

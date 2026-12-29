@@ -442,4 +442,29 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   // The repair restores the hub relative to the live suspension travel.
   assert(wheel.position.distanceTo(hub.clone().add(new THREE.Vector3(0,wheel.userData.travel,0)))<1e-8);
   assert(Math.abs(wheel.userData.travel)<0.06);
+  // A rival is a simpler model with the same parts. They leave it in the same way, and a stop puts them back.
+  const rival = crash.rivals[0], other = drawn.children.find((o) => o.name === "CT27 • " + rival.team.name + " " + rival.number && o !== car);
+  Object.assign(rival, { s: p.s + 12, lat: 0 });
+  show();
+  const whole = other.children.filter((o) => o.isMesh).map((o) => o.geometry.index?.array.slice());
+  const known = new Set(), { names } = AP.breakage;
+  // Its floor has no edges of its own to lose.
+  for (const name of names.filter((x) => !x.startsWith("floor"))) {
+    known.clear();
+    for (const o of drawn.children) known.add(o);
+    rival.broken = bit[name];
+    rival.broke = { normal: [-1, 0, 0], speed: 20 };
+    show();
+    const fresh = drawn.children.filter((o) => !known.has(o));
+    assert(other.visible && fresh.length >= 1 && fresh.every((o) => o.children.length), name + " did not leave the rival");
+    for (let i = 0; i < 6; i++) crash.t += 1 / 60, show();
+    assert(fresh.every((o) => o.position.toArray().every(Number.isFinite) && o.position.distanceTo(other.position) < 12));
+    rival.broken = 0;
+    show();
+  }
+  other.children.filter((o) => o.isMesh).forEach((o, i) => assert.deepEqual(o.geometry.index?.array, whole[i]));
+  assert(other.children.every((o) => o.isMesh || o.visible));
+  rival.out = true;
+  show();
+  assert(!other.visible);
 })();

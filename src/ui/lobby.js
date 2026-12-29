@@ -416,10 +416,11 @@ AP.lobby = function (ui) {
     const over = room.phase === "results", field = classification(),
       own = field.findIndex((r) => r.id === link.you), finished = field[own]?.finish != null || !!run?.player.finish;
     put("mpTitle", finished ? txt("Arrivo · " + (own + 1) + "° posto", "Finish · P" + (own + 1))
-      : txt("Classifica", "Standings"));
+      : run?.player.out ? txt("Ritiro", "Retired") : txt("Classifica", "Standings"));
     put("mpTime", run?.player.finish ? '<div class="over">' + txt("Il tuo tempo", "Your time") + '</div><div class="record">' +
       fmt(run.time) + "</div>" + (run.penalty ? "<p>" + txt("Inclusi " + run.penalty + " s di penalità.",
-      "Includes a " + run.penalty + " s penalty.") + "</p>" : "") : "");
+      "Includes a " + run.penalty + " s penalty.") + "</p>" : "")
+      : run?.player.out ? '<div class="over">' + ui.brokenPart(run.player.broken) + "</div>" : "");
     put("mpResults", field.map((r, i) => {
       const car = AP.grid[r.car] || AP.grid[0];
       // The own time shows before the server has echoed it.
@@ -445,6 +446,8 @@ AP.lobby = function (ui) {
   }
   function finished(race) {
     if (!link || race !== run) return;
+    // Out of the race with a broken car: the others go on, and the standings stay on screen as after the flag.
+    if (race.player.out) withdraw();
     view = null;
     results();
   }
@@ -474,10 +477,13 @@ AP.lobby = function (ui) {
     if ($("netWarn").textContent !== warning) $("netWarn").textContent = warning;
   }
 
-  function retire() {
+  function withdraw() {
     link.send({ t: "retire" });
     const own = roster.find((r) => r.id === link.you);
     if (own) own.out = true;
+  }
+  function retire() {
+    withdraw();
     rest();
     lobby();
   }

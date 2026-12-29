@@ -114,7 +114,7 @@
       tmp = new T.Color(),
       skins = [],
       axles = [];
-    // Part of simulation/breakage.js that the next shapes belong to. Only the car of the player can break.
+    // Part of simulation/breakage.js that the next shapes belong to.
     let piece = "";
     const hd = !lite,
       steps = lite ? 10 : 20;
@@ -154,7 +154,7 @@
         m.castShadow = !lite;
         m.receiveShadow = true;
         b.group.add(m);
-        if (!lite) m.userData.tags = b.tags;
+        m.userData.tags = b.tags;
         if (b.group === body) skins.push(m);
       }
     }
@@ -215,7 +215,7 @@
       );
       parent.add(m);
       if (parent === body) skins.push(m);
-      if (piece && !lite) m.userData.tags = [{ part: piece, from: 0, to: m.geometry.index.count }];
+      if (piece) m.userData.tags = [{ part: piece, from: 0, to: m.geometry.index.count }];
       return m;
     }
     const light = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, color: 0x740400 });
@@ -865,7 +865,7 @@
     // Takes the broken parts off the car and gives each loose piece to `drop`. A repair puts them back.
     let gone = 0;
     const sag = { y: 0, pitch: 0, roll: 0 };
-    body.userData.crack = lite ? null : (broken = 0, drop) => {
+    body.userData.crack = (broken = 0, drop) => {
       const { names, bit } = AP.breakage;
       if (broken !== gone) {
         pieces ||= sort();

@@ -111,8 +111,9 @@
     const common = (car, pos, path) => ({ path, s: path === tr.pit ? car.pit : car.s, pos, born: clock, still: 0, asleep: false });
     // Speed of the car over the ground, in world axes.
     function speed(car, q) {
-      const h = Math.atan2(q.dz, q.dx) + car.yaw, v = car.v - (car.reverse || 0);
-      return new T.Vector3(v * Math.cos(h) - car.vy * Math.sin(h), 0, v * Math.sin(h) + car.vy * Math.cos(h));
+      // The rivals of a single-player race do not slide or reverse.
+      const h = Math.atan2(q.dz, q.dx) + car.yaw, v = car.v - (car.reverse || 0), slip = car.vy || 0;
+      return new T.Vector3(v * Math.cos(h) - slip * Math.sin(h), 0, v * Math.sin(h) + slip * Math.cos(h));
     }
     // `piece` comes from userData.crack of car.js: a group about its own centre, in the frame of the car mesh.
     // `hit` is `broke` of the session. The car lost speed in the impact and the piece did not, and the carbon gives

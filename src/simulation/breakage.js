@@ -36,7 +36,7 @@
     const size = Math.hypot(nx, nz);
     if (!(size > 1e-6) || !(speed > 0) || !(level > 0)) return 0;
     const wall = !Number.isFinite(half);
-    const any = speed * (wall ? 1 : shared) / (level < 1 ? partial : 1);
+    const any = shock(speed, half) / (level < 1 ? partial : 1);
     const side = any * Math.abs(nx) / size, end = any * Math.abs(nz) / size;
     const over = (rule) => any > rule.any || side > rule.side || end > rule.end;
     // A flat contact with a wall takes the whole width of the car. The face of another car takes what it covers.
@@ -101,6 +101,8 @@
     const e = effects(broken);
     return (1 - aero * e.axle) * (e.arm.includes(true) ? 0.55 : 1);
   }
+  // Closing speed against a wall with the same energy. `half` is finite for another car, as in Session.contact.
+  const shock = (speed, half) => speed * (Number.isFinite(half) ? shared : 1);
   const terminal = (broken) => !!(broken & (arms | shafts));
-  AP.breakage = { shared, names, bit, arms, shafts, wheels, parts, strike, effects, margin, terminal };
+  AP.breakage = { shock, names, bit, arms, shafts, wheels, parts, strike, effects, margin, terminal };
 })(AP);

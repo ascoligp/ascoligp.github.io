@@ -89,11 +89,75 @@ assert(all.finished && p.out && !p.finish && !all.solid(p) && p.reverse === 0);
 all.classify();
 assert(all.rivals.every((r) => r.finish) && all.position === 12);
 
-// A room race keeps the car running: the server does not know retirements by damage.
-const room = new AP.Session(tr, { mode: 1, damage: 2, laps: 3, weather: 0 });
-room.net = {};
+// In a room the own car retires too, and a hit that breaks something goes out at once. The others report their own.
+const room = new AP.Session(tr, { mode: 1, damage: 2, laps: 3, weather: 0 }), sent = [];
+room.net = { onHit: (...hit) => sent.push(hit) };
+room.contact(room.player, corner, slant, 5);
+room.contact(room.player, corner, slant, 8);
+room.contact(room.player, corner, slant, 8.5);
+assert.equal(sent.length, 2);
 room.contact(room.player, tailCorner, [-1, 0, 0], 30);
-assert(room.player.broken & shafts && room.player.retired === null);
+assert(room.player.broken & shafts && room.player.retired === room.t && sent.length === 3);
+room.contact(room.rivals[0], tailCorner, [-1, 0, 0], 30);
+assert(!room.rivals[0].broken && sent.length === 3);
+
+// The player runs into a rival. Both lose parts, each on its own side of the contact.
+const shunt = (damage, closing) => {
+  const session = new AP.Session(tr, { mode: 1, damage, assist: 0, laps: 3, weather: 0 });
+  const [rival] = session.rivals, car = session.player;
+  for (const r of session.rivals) r.s = -3000;
+  Object.assign(rival, { s: 2560, lat: 0, v: 20, reaction: 0 });
+  Object.assign(car, { s: 2553, lat: 0, v: 20 + closing });
+  for (let i = 0; i < 45; i++) session.step(dt, {});
+  return { session, rival, car };
+};
+assert.equal(shunt(0, 30).rival.broken, 0);
+{
+  const { session, rival, car } = shunt(1, 30);
+  assert(rival.broken === bit.rearWing && car.broken & bit.wingL && car.broken & bit.wingR && !(car.broken & bit.rearWing));
+  assert(rival.broke.speed > 10 && rival.broke.normal[2] === -1 && session.broke === car.broke && rival.retired === null);
+  // It goes on without the rear wing, slower, and has it replaced at the next stop.
+  let slow = 0;
+  for (let i = 0; i < 120 * 90 && !rival.pitVisits; i++) {
+    session.step(dt, {});
+    if (rival.pit < 0) slow = Math.max(slow, rival.v);
+  }
+  assert(rival.pitVisits === 1 && rival.broken === 0 && slow > 40);
+}
+// A rival without an arm is slower than a whole one, and one without the front wing is in between.
+const lap = (broken) => {
+  const session = new AP.Session(tr, { mode: 1, damage: 1, assist: 0, laps: 3, weather: 0 });
+  const [rival] = session.rivals;
+  for (const r of [...session.rivals, session.player]) r.s = -3000;
+  Object.assign(rival, { s: 300, lat: 0, v: 20, broken, reaction: 0 });
+  for (let i = 0; i < 45 * 90; i++) AP.advance(session, dt), session.t += dt;
+  return rival.s;
+};
+const [sound, wingless, folded] = [0, bit.wingL | bit.wingR, bit.armLF].map(lap);
+assert(sound > wingless + 20 && wingless > folded + 100);
+// With realistic damage two rivals side by side break their suspension. They stop at the edge one after the other,
+// are taken away, and the rest of the field gets home. Also in the narrow approach to the pits.
+for (const place of [1700, 3250]) {
+  const session = new AP.Session(tr, { mode: 1, damage: 2, assist: 0, laps: 2, weather: 0 });
+  const pair = session.rivals.slice(0, 2);
+  pair.forEach((r, i) => {
+    Object.assign(r, { s: place + i, lat: i ? -1.1 : 1.1, v: 30, reaction: 0 });
+    session.contact(r, [i ? 1 : -1, 0.3, 1.5], [i ? -1 : 1, 0, 0], 40, 2);
+    assert(r.retired !== null && r.broken & arms);
+  });
+  for (let i = 0; i < 300 * 90 && !session.finished; i++) {
+    session.step(dt, { go: true });
+    if (i % 45) continue;
+    for (const r of pair) if (r.stopped) {
+      const edge = tr.at(r.s).w;
+      assert(Math.abs(r.lat) > edge - 1.7 && edge > 3.4, "stopped at " + r.s.toFixed(0) + ", " + r.lat.toFixed(1) + " of " + edge.toFixed(1));
+    }
+  }
+  assert(session.finished && !session.player.out && pair.every((r) => r.out && !r.finish && !session.solid(r)));
+  session.classify();
+  assert(session.order().slice(-2).every((r) => pair.includes(r)) && session.cars.filter((r) => r.finish).length === 10);
+  console.log("Two rivals out at", pair.map((r) => r.s.toFixed(0)).join(" and "), "m · player", session.position, "of 12");
+}
 
 // With partial damage the assisted driver brings a car with a broken arm or no wing to the pits, where it is repaired.
 for (const broken of [bit.wingL | bit.wingR | bit.nose, bit.rearWing, bit.armRF, bit.armLR]) {
