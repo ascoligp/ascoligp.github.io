@@ -346,7 +346,8 @@
     snap(p, point, normal, speed, half) {
       const parts = AP.breakage.strike(p, point, normal, speed, half, this.damage);
       if (!parts) return;
-      this.broke = { t: this.t, parts };
+      // Direction and closing speed of the hit too: they throw the pieces on the screen. Two cars share theirs.
+      this.broke = { t: this.t, parts, normal: [...normal], speed: speed * (Number.isFinite(half) ? AP.breakage.shared : 1) };
       if (p.retired == null && !this.net && this.damage === 1 && AP.breakage.terminal(parts)) {
         p.retired = this.t;
         this.pitRequest = false;

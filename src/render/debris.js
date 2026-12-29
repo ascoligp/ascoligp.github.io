@@ -37,7 +37,7 @@
         const nx = -q.dz * side, nz = q.dx * side, v = o.vel.x * nx + o.vel.z * nz;
         o.pos.x -= out * nx;
         o.pos.z -= out * nz;
-        if (v > 0) o.vel.x -= 1.35 * v * nx, o.vel.z -= 1.35 * v * nz;
+        if (v > 0) o.vel.x -= 1.45 * v * nx, o.vel.z -= 1.45 * v * nz;
       }
       return q;
     }
@@ -61,13 +61,16 @@
     function move(o) {
       if (o.asleep) return;
       o.vel.y -= 9.81 * tick;
+      // Air drag, for panels of a few kilos and for a wheel.
+      o.vel.multiplyScalar(1 - (o.wheel ? 0.001 : 0.006) * o.vel.length() * tick);
       o.pos.addScaledVector(o.vel, tick);
       const w = o.spin.length();
       if (w > 1e-6) o.quat.premultiply(dq.setFromAxisAngle(a.copy(o.spin).divideScalar(w), w * tick)).normalize();
       const q = fence(o, o.reach);
-      let deep = 0;
+      let deep = 0, flat = 0;
       if (o.wheel) {
         const axis = u.set(1, 0, 0).applyQuaternion(o.quat).clone();
+        flat = Math.abs(axis.y) ** 4;
         const down = new T.Vector3(0, -1, 0).addScaledVector(axis, axis.y);
         if (down.lengthSq() < 1e-6) down.set(1, 0, 0);
         down.normalize().multiplyScalar(o.half[1]);
@@ -77,21 +80,28 @@
         deep = Math.max(deep, touch(o, q));
       }
       o.pos.y += 0.6 * deep;
-      if (deep) o.spin.multiplyScalar(o.wheel ? 0.9985 : 0.985), o.vel.multiplyScalar(o.wheel ? 0.9985 : 0.998);
+      if (deep) {
+        o.vel.multiplyScalar(0.9985);
+        // Rolling resistance of a wheel with a torn tyre and bits of suspension, and the scrub of one that lies on its face.
+        const turn = o.spin.length();
+        o.spin.multiplyScalar(o.wheel ? Math.max(0, 1 - ((18 + 25 * flat) * tick) / Math.max(turn, 1e-6)) : 0.993);
+      }
       o.still = deep && o.vel.lengthSq() < 0.05 && o.spin.lengthSq() < 0.15 ? o.still + tick : 0;
       if (o.still > 0.4) o.asleep = true;
     }
     function fly(o) {
       if (o.asleep) return;
       o.vel.y -= 9.81 * tick;
-      o.vel.multiplyScalar(1 - 0.35 * tick); // light parts lose speed to the air
+      o.vel.multiplyScalar(1 - 0.01 * o.vel.length() * tick); // splinters lose more speed to the air
       o.pos.addScaledVector(o.vel, tick);
       o.angle += o.rate * tick;
       const q = fence(o, 0.05), y = floor(o, q, o.pos.x, o.pos.z) + 0.012;
       if (o.pos.y > y) return;
       o.pos.y = y;
-      o.vel.set(o.vel.x * 0.86, Math.abs(o.vel.y) > 0.6 ? -0.3 * o.vel.y : 0, o.vel.z * 0.86);
-      o.rate *= 0.7;
+      // A bounce takes a share of the speed, sliding takes it at a steady rate.
+      const bounce = o.vel.y < -0.6, flat = Math.hypot(o.vel.x, o.vel.z), keep = bounce ? 0.88 : Math.max(0, 1 - 4.5 * tick / Math.max(flat, 1e-6));
+      o.vel.set(o.vel.x * keep, bounce ? -0.38 * o.vel.y : 0, o.vel.z * keep);
+      o.rate *= bounce ? 0.8 : 0.97;
       if (o.vel.lengthSq() < 0.02) o.asleep = true, o.axis.lerp(up, 0.9).normalize();
     }
     function remove(o) {
@@ -105,19 +115,31 @@
       return new T.Vector3(v * Math.cos(h) - car.vy * Math.sin(h), 0, v * Math.sin(h) + car.vy * Math.cos(h));
     }
     // `piece` comes from userData.crack of car.js: a group about its own centre, in the frame of the car mesh.
-    function drop(piece, car, mesh) {
+    // `hit` is `broke` of the session. The car lost speed in the impact and the piece did not, and the carbon gives
+    // back part of the energy that it took to break: both grow with the closing speed.
+    function drop(piece, car, mesh, hit) {
       const path = car.pit >= 0 ? tr.pit : tr, q = path.at(path === tr.pit ? car.pit : car.s), base = speed(car, q);
       mesh.updateMatrixWorld();
       const centre = piece.centre.clone(), out = centre.clone().applyQuaternion(mesh.quaternion).setY(0).normalize();
-      const pos = centre.clone().applyMatrix4(mesh.matrixWorld), pace = Math.min(1, base.length() / 25);
+      const pos = centre.clone().applyMatrix4(mesh.matrixWorld), punch = clamp(hit?.speed ?? 8, 6, 40);
+      const away = new T.Vector3(...(hit?.normal ?? [0, 0, 1])).applyQuaternion(mesh.quaternion).setY(0).normalize();
+      const track = base.clone().addScaledVector(away, -base.dot(away)), square = track.length() < 6;
+      // A square hit has no direction along the obstacle: the parts squeeze out to their own side.
+      if (square) track.set(-away.z, 0, away.x).multiplyScalar(Math.sign(out.z * away.x - out.x * away.z) || 1);
+      track.normalize();
+      // Off the obstacle, on along the road, outwards and up. `wild` spreads the light parts more than the heavy ones.
+      const thrown = (scale, wild) => base.clone().multiplyScalar(scale)
+        .addScaledVector(away, punch * (0.12 + 0.4 * Math.random()))
+        .addScaledVector(track, punch * (square ? 0.25 + 0.4 * Math.random() : 0.1 + 0.35 * Math.random()))
+        .addScaledVector(out, 1 + 0.1 * punch * Math.random())
+        .add(new T.Vector3(spread(1), 0, spread(1)).multiplyScalar(punch * wild));
       if (piece.group) {
         const [x, y, z] = piece.half, o = { ...common(car, pos, path), ...piece, quat: mesh.quaternion.clone(),
           reach: Math.min(0.6, Math.hypot(x, z)), inertia: Math.max(0.012, (x * x + y * y + z * z) * 0.5),
           bounce: piece.wheel ? 0.45 : 0.22, friction: piece.wheel ? 0.7 : 0.42 };
-        o.vel = base.clone().multiplyScalar(piece.wheel ? 1.05 : 0.72 + 0.3 * Math.random())
-          .addScaledVector(out, 1.5 + 2 * Math.random()).setY((piece.wheel ? 2.5 : 1.2) + 2.2 * pace * Math.random());
-        o.spin = new T.Vector3(spread(5), spread(4), spread(5)).multiplyScalar(0.3 + pace);
-        if (piece.wheel) o.spin.multiplyScalar(0.3).add(up.clone().cross(base).divideScalar(y));
+        o.vel = thrown(1, piece.wheel ? 0.08 : 0.16).setY(1 + punch * (0.1 + 0.16 * Math.random()));
+        o.spin = new T.Vector3(spread(1), spread(0.8), spread(1)).multiplyScalar(4 + 0.9 * punch);
+        if (piece.wheel) o.spin.multiplyScalar(0.2).add(up.clone().cross(base).divideScalar(y));
         scene.add(o.group);
         big.push(o);
         if (big.length > pieces) remove(big.shift());
@@ -125,8 +147,7 @@
       for (let i = 0; i < piece.shards; i++) {
         const o = { ...common(car, pos.clone(), path), angle: spread(3), rate: spread(26) };
         o.pos.x += spread(0.3), o.pos.z += spread(0.3), o.pos.y += spread(0.12);
-        o.vel = base.clone().multiplyScalar(0.35 + 0.75 * Math.random()).addScaledVector(out, 1 + 4 * Math.random());
-        o.vel.x += spread(2.5), o.vel.z += spread(2.5), o.vel.y = 0.8 + 4.2 * Math.random();
+        o.vel = thrown(0.55 + 0.5 * Math.random(), 0.32).setY(0.8 + punch * (0.05 + 0.3 * Math.random()));
         o.axis = new T.Vector3(spread(1), spread(1), spread(1)).normalize();
         const long = 0.04 + 0.16 * Math.random() ** 2;
         o.size = [long * 1.6, long, long];

@@ -102,5 +102,5 @@
     return (1 - aero * e.axle) * (e.arm.includes(true) ? 0.55 : 1);
   }
   const terminal = (broken) => !!(broken & (arms | shafts));
-  AP.breakage = { names, bit, arms, shafts, wheels, parts, strike, effects, margin, terminal };
+  AP.breakage = { shared, names, bit, arms, shafts, wheels, parts, strike, effects, margin, terminal };
 })(AP);

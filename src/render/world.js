@@ -158,7 +158,7 @@
     }
     const offset = (p, d, h, f) => new V(...at(p, d, h, f));
     const footprint=AP.chassis.footprint();
-    function align(car, p, r, lean = 0, steer = 0, rig = null) {
+    function align(car, p, r, lean = 0, steer = 0, rig = null, broke = null) {
       const path=r.pit>=0 ? tr.pit : tr;
       const road=AP.chassis.sample(path,p,r,footprint);
       const lift=r.pitTime>0 ? AP.servicePose(r,0)?.lift || 0 : 0;
@@ -166,7 +166,7 @@
       car.rotation.set(road.pitch+(r.pitch||0), Math.atan2(-p.dx, -p.dz) - lean, road.roll+(r.roll||0), "YXZ");
       car.userData.setNumber?.(r.number);
       car.userData.deform(r.body);
-      const sag=car.userData.crack?.(r.broken,piece => debris.drop(piece,r,car));
+      const sag=car.userData.crack?.(r.broken,piece => debris.drop(piece,r,car,broke));
       if (sag) {
         car.position.y+=sag.y;
         car.rotation.x+=sag.pitch;
@@ -241,7 +241,7 @@
         }
         const user = users.get(r.id);
         user.visible = true;
-        align(user, p, r, r.yaw, r.steer, s.chassis);
+        align(user, p, r, r.yaw, r.steer, s.chassis, s.broke);
         for (const bot of s.rivals) {
           if (bot.finish) continue;
           const b = bots[bot.id], sample = s.sampleFor(bot);
