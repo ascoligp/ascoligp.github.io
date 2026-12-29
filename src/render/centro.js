@@ -4,7 +4,7 @@
   "use strict";
   const { at, adj } = AP.geometry;
   const pi = Math.PI;
-  const buildings = [227,269,273,287,290,312,321,338,352,370,530,573,833,875];
+  const buildings = [52,227,269,273,287,290,312,321,338,352,370,530,573,833,875];
   const shops = [
     [4552133933,"MARKET",-448.1,-322.9,-447.84,-317.44,-0.08,4.5],
     [13272828383,"OFFICINA",-585.8,-393.3,-586.18,-393.32,4.54,4.8],
@@ -39,6 +39,159 @@
         return (a+f*dx-x)**2+(b+f*dz-z)**2 < 0.95**2;
       });
     });
+  }
+
+  function merli(B,{point,block,panel,turn,hip,windowArch,facade}) {
+    // The survey groups the palace and its neighbours into one block (199).
+    // Keep that roof and the northern houses, dressing only the corner.
+    const ivory=0xfff9ea, stone=0xefe1cd, shutters=0x583f37;
+    const square=point(-673.52,157.98,-173.42,pi/2+0.006);
+    block(square,0,-3,-9.41,15.85,17.1,18.82,stone,"travertine");
+    hip(adj(square,0,0,-9.41),15.43,18.4,14.1);
+    // Piazza Sant'Agostino. Paired lights under a common archivolt.
+    for(const y of [0.61,4.36,8.52,12.31,13.85])
+      block(square,0,y,0,16.01,0.17,0.32,ivory);
+    for(let i=-2;i<=2;i++) {
+      const x=2.86*i;
+      for(const h of [1.01,4.93,9.08]) {
+        const pair=i!==-2 && i!==2 && h<9;
+        const w=adj(square,x,h,0.045);
+        windowArch(w,pair?0.98:0.54,1.52,pair?ivory:shutters);
+        if(pair) for(const s of [-1,1]) {
+          const q=adj(w,s*0.49,0,0.064);
+          windowArch(q,0.402,1.44,shutters);
+          if(s>0) block(q,-0.49,0,0.09,0.115,1.5,0.15,ivory,"travertine");
+        }
+      }
+    }
+    // Apron beneath the gate, falling away to meet the piazza.
+    block(square,0,-2,3.54,16.3,1.98,7.12,stone,"travertine");
+    B.quad("lastricato",at(square,-8.15,-0.01),at(square,8.15,-0.01),
+      at(square,8.15,-0.01,7.1),at(square,-8.15,-0.01,7.1),ivory,1,4,2);
+    B.quad("lastricato",at(square,-8.15,-0.01,7.1),at(square,8.15,-0.01,7.1),
+      at(square,8.15,-1.7,14),at(square,-8.15,-1.7,14),ivory,1,4,2);
+    // Low courtyard enclosure and gate below the paired windows.
+    for(const s of [-1,1]) {
+      block(square,s*4.54,-2,2.38,6.42,3.63,0.46,ivory,"travertine");
+      block(square,s*4.54,1.63,2.38,6.54,0.14,0.56,stone);
+      block(square,s*7.54,-2,1.12,0.43,3.77,2.25,stone);
+      block(square,s*1.41,-2,2.38,0.44,4.31,0.54,stone);
+    }
+    block(square,0,-0.36,2.38,2.42,1.47,0.1,0x37423e,"plain");
+    for(let i=-6;i<=6;i++) block(square,i*0.18,1.11,2.38,0.045,1.15,0.05,0x263932,"plain");
+    block(square,0,2.1,2.38,2.5,0.06,0.08,0x263932,"plain");
+    for(let j=-5;j<=5;j++) {
+      const x=j*1.41;
+      block(square,x,14.1,-0.23,0.79,0.99,0.59,ivory,"travertine");
+      block(square,x,15.09,-0.23,0.86,0.1,0.66,stone);
+      for(const dx of [-0.35,0.35]) block(square,x+dx,13.34,0.085,0.28,0.51,0.31,ivory);
+    }
+
+    // Via delle Torri. Recessed main door flanked by pilasters and lintels.
+    const street=point(-680.93,157.64,-202.55,pi+0.033);
+    block(street,0,-3,-3.69,21.5,16.18,7.38,0xeddfcf,"travertine");
+    hip(adj(street,0,0,-3.69),21.5,7.38,13.18);
+    for(const h of [0.49,4.69,9.05,12.89])
+      block(street,0,h,0,21.62,0.23,0.44,ivory);
+    facade(adj(street,0,5.57,0.04),20.65,2,7,4.23,0x353639);
+    for(let i=-3;i<=3;i++) {
+      const x=2.95*i;
+      if(i) windowArch(adj(street,x,0.57,0.05),0.72,1.91,shutters);
+      block(street,x,7.94,0.12,2.4,0.19,0.43,ivory);
+      for(const s of [-1,1]) block(street,x+s*0.89,7.63,0.12,0.21,0.31,0.29,stone);
+    }
+    windowArch(adj(street,0,0,0.14),1.27,2.91,0x402c23);
+    for(const s of [-1,1]) block(street,s*1.56,0,0.17,0.34,4.65,0.34,ivory);
+
+    // Flat-topped 25 m towers with sparse slit windows and putlog holes.
+    for(const [x,z] of [[-678.91,-176.73],[-678.54,-189.14]]) {
+      const tower=point(x,157.91,z,pi+0.032);
+      block(tower,0,-3,0,5.52,27.83,5.52,ivory,"travertine");
+      block(tower,0,24.83,0,5.68,0.17,5.68,0xd3c4ae);
+      for(let j=0;j<4;j++) {
+        const side=adj(turn(tower,j*pi/2),0,0,2.77);
+        for(let i=j===0?0:5;i<8;i++) {
+          const y=2.1+i*2.83;
+          for(const d of [-1.6,1.6]) panel(side,d,y,0,0.15,0.17,0x594e43);
+          if(i%3===1) {
+            panel(side,0,y-1.11,0,0.6,1.6,0x383430);
+            block(side,0,y+0.49,0.06,0.94,0.17,0.28,stone);
+            block(side,0,y-1.26,0.06,0.87,0.15,0.26,ivory);
+          }
+        }
+      }
+    }
+    const house=point(-681.46,157.91,-182.67,pi+0.032);
+    block(house,0,-2,-0.25,7.56,14.23,0.58,0xd0bda6,"travertine");
+    for(const x of [-1.75,1.75]) {
+      windowArch(adj(house,x,0,0.1),1.05,2.15,shutters);
+      for(const h of [5,9]) windowArch(adj(house,x,h,0.1),0.58,1.38);
+    }
+    block(house,0,12.23,0,7.58,0.2,0.63,ivory);
+  }
+
+  function sanFrancesco(B,{point,block,turn,gable,ring,windowArch,cross,oculus,pediment}) {
+    // Outline 52. Reserve detail for the silhouette visible above Piazza
+    // del Popolo: seven apses, ribbed copper dome, lantern and twin spires.
+    const p=point(-503.85,160.16,-151.21), stone=0xfff6e8;
+    block(p,0,-4,0,25.9,23.1,42.1,stone,"travertine");
+    gable(p,25.9,42.1,19.1,4.36);
+    const front=turn(adj(p,0,0,-21.12),pi);
+    oculus(adj(front,0,13.1),1.77);
+    for(const x of [-7,0,7]) windowArch(adj(front,x),x?1.31:1.9,x?3.5:5);
+    const square=turn(adj(p,12.99),pi/2);
+    for(let i=-3;i<=3;i++) {
+      if(i!==1) windowArch(adj(square,i*5.58,5.65),0.92,7.9);
+      block(square,i*5.58-2.79,-1,0,0.47,19.27,0.55,stone);
+    }
+    block(square,0,17.89,0,42.24,0.38,0.78,stone);
+    windowArch(adj(square,5.58,0,0.22),2.16,4.7);
+    pediment(adj(square,5.58,12.87,0.44),6.8,2.11);
+    block(square,5.58,7.28,0.17,6.51,5.37,0.52,stone);
+    windowArch(adj(square,5.58,8,0.5),1.34,2.35);
+    const dome=adj(p,0,0,24.45);
+    block(dome,0,-4,0,24.8,23,17,stone,"travertine");
+    for(const [x,z,r] of [[-475.8,-140,7],[-468.6,-143,4.62],[-468.8,-151,6.95],
+      [-467.7,-160,4.4],[-469,-163,3.98],[-475,-164.4,4],[-480,-164.1,4.22]]) {
+      const a=point(x,p.y,z);
+      ring(a,-4,r,22.53,r,stone,"travertine",8);
+      ring(a,18.53,r+0.16,0.47,r+0.16,stone,"stone",8);
+      ring(a,19,r,1.8,0,0xe6b7a2,"coppi",8);
+      for(let j=0;j<8;j++) {
+        const face=turn(a,j*pi/4);
+        block(face,0,-2,r-0.09,0.4,20.5,0.45,stone);
+        const bay=turn(face,pi/8);
+        if(bay.dx*(x-dome.x)+bay.dz*(z-dome.z)>0)
+          windowArch(adj(bay,0,10.18,r*0.924+0.04),0.56,3.55);
+      }
+    }
+    ring(dome,18.98,9.61,3.62,9.61,stone,"travertine",8);
+    ring(dome,22.6,9.86,0.32,9.86,stone,"stone",8);
+    const copper=0x618e88;
+    const edge=(q,a,dx)=>at(q,dx,22.92+7*Math.sin(a),8.52*Math.cos(a)+0.05);
+    for(let i=0;i<6;i++) {
+      const t=i*pi/14,u=t+pi/14;
+      ring(dome,22.92+7*Math.sin(t),8.52*Math.cos(t),7*(Math.sin(u)-Math.sin(t)),8.52*Math.cos(u),copper,"plain",24);
+      for(let j=0;j<12;j++) {
+        const q=turn(dome,j*pi/6);
+        B.quad("plain",edge(q,t,-0.072),edge(q,t,0.072),edge(q,u,0.072),edge(q,u,-0.072),0x466966);
+      }
+    }
+    ring(dome,29.74,1.96,2.15,1.56,stone,"stone",8);
+    ring(dome,31.89,1.79,1.62,0.19,copper,"plain",8);
+    cross(adj(dome,0,33.51));
+    for(const s of [-1,1]) {
+      const t=point(-469.58,p.y,-151.05+s*13.39);
+      ring(t,-4,3.04,39.22,3.04,stone,"travertine",6);
+      for(const h of [16,21.9,27.8,34.87]) ring(t,h,3.22,0.28,3.22,stone,"stone",6);
+      for(let j=0;j<6;j++) {
+        const face=turn(t,pi/6+j*pi/3);
+        block(face,0,-2,2.96,0.24,37.18,0.29,stone);
+        windowArch(adj(turn(face,pi/6),0,29.12,2.68),0.77,3.42,0x292d2d);
+      }
+      ring(t,35.22,2.68,5.56,0.12,0xbf8467,"coppi",6);
+      cross(adj(t,0,40.78));
+    }
   }
 
   function build(B,land,osm,tr,kit) {
@@ -336,6 +489,9 @@
     for(const x of [-6,-2,2,6]) block(theatre,x,0,0.54,0.32,12.24,0.31);
     block(theatre,0,11.94,0.43,13,0.31,0.76,trim);
     sign(adj(theatre,0,4.87,0.69),"TEATRO",6.4,1.04);
+
+    merli(B,kit);
+    sanFrancesco(B,{...kit,oculus,pediment});
 
     // Sant'Agostino and the courtyards behind the long southern flank.
     const ago=point(-724.4,158.4,-136.02,-0.099);

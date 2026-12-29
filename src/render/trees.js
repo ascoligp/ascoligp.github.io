@@ -327,6 +327,8 @@
     }
     // Reuse the placement grid for the touring camera. Fade the required
     // clearance at the edge of a crown to avoid a jump when orbiting.
+    tree(5.18,15.2,1,0.63);
+    for (const x of [-104,-96,-85,-76]) tree(x,-18,0,1.06);
     for (const cell of cells.values()) cell.buildings = null;
     return (x,z) => {
       const ground = land.high(x,z);
