@@ -90,7 +90,7 @@
           drs: 0, flap: 0, drsAt: -1, tow: 0, wake: 0, dirty: 0,
           lapStart: 0, completed: 0, best: Infinity, finish: null,
           crossings: [], splits: [], nextSector: 0,
-          damage: 0, body: null, outLap: 0, choosing: false, compound: 0,
+          damage: 0, body: null, broken: 0, retired: null, out: false, outLap: 0, choosing: false, compound: 0,
           attack: 0.32 + (car.id * 5 % 12) / 17, defending: false,
           suspension: new Float64Array(4), damper: new Float64Array(4),
           pitch: 0, roll: 0, heave: 0, load: 1, yawRate: 0, slide: 0,
@@ -124,7 +124,7 @@
       this.recordFrame(0);
     }
     get finished() {
-      return this.qualifying ? this.t >= 600 : !!this.player.finish;
+      return this.qualifying ? this.t >= 600 : !!this.player.finish || this.player.out;
     }
     get lap() { return Math.min(this.laps, this.player.completed + 1); }
     get lapStart() { return this.player.lapStart; }
@@ -140,7 +140,7 @@
         return b.s - a.s;
       });
     }
-    solid(p) { return !p.finish && !p.stale && (p.pit>=0 || (this.race && !p.merging)); }
+    solid(p) { return !p.finish && !p.out && !p.stale && (p.pit>=0 || (this.race && !p.merging)); }
     checkMerge(p) {
       if (p.merging && p.s > p.clearAt && !this.cars.some((b) =>
         b !== p && !b.finish && !b.stale && b.pit < 0 && Math.abs(AP.gap(p, b, this.tr.L)) < 8 &&
@@ -220,7 +220,7 @@
       // Braking normally shuts the wing before Arringo. A coasting car
       // or a wall contact must not carry DRS past the Musa steps.
       const station = mod(p.s,this.tr.L);
-      if (p.brakes || this.wet || p.pit >= 0 || (station>=3290 && station<drsLines[1])) p.drs = 0;
+      if (p.brakes || this.wet || p.pit >= 0 || !AP.breakage.effects(p.broken).drs || (station>=3290 && station<drsLines[1])) p.drs = 0;
       else if (p.drs && p !== this.player) p.drs = 2;
     }
     toggleDrs() {
@@ -339,6 +339,18 @@
         }
       }
       if (AP.body) AP.body.hit(p, point, normal, speed, half);
+      if (p === this.player) this.snap(p, point, normal, speed, half);
+    }
+    // Parts that break on the car of the player. With realistic damage a broken suspension arm or drive shaft
+    // ends the race. In a room the server does not know it yet: the car limps to the pits as with partial damage.
+    snap(p, point, normal, speed, half) {
+      const parts = AP.breakage.strike(p, point, normal, speed, half, this.damage);
+      if (!parts) return;
+      this.broke = { t: this.t, parts };
+      if (p.retired == null && !this.net && this.damage === 1 && AP.breakage.terminal(parts)) {
+        p.retired = this.t;
+        this.pitRequest = false;
+      }
     }
     hitFrom({ id, p, n, v, h }) {
       const car = this.rivals.find((r) => r.playerId === id);
@@ -368,7 +380,7 @@
       this.position = this.order().indexOf(this.player) + 1;
     }
     resetRoad() {
-      if (this.pitPilot) return;
+      if (this.pitPilot || this.player.retired != null) return;
       Object.assign(this.player, { ...motion(), lat: 0, yaw: 0, v: 0, steer: 0, brakes: false, gear: 1, yawRate:0, slide:0 });
       this.chassis=null;
       this.penalty += 2;
@@ -377,7 +389,7 @@
     enterPit(p, prev) {
       const { L, entry } = this.tr;
       const origin = Math.floor(prev / L) * L + entry;
-      if (prev < 0 || p.completed + 1 >= this.laps || prev >= origin || p.s < origin) return;
+      if (prev < 0 || p.retired != null || p.completed + 1 >= this.laps || prev >= origin || p.s < origin) return;
       Object.assign(p, { ...motion(), pit: 0, origin, entryLat: p.lat, pendingTyre:null, crewReleased:null, waiting:false, served: false, pitTime: 0,
         yaw: 0, steer: 0, yawRate:0, slide:0, lockup:0, wheelspin:0, tc:false, abs:false, drs: 0, drsAt: -1, tow: 0, dirty: 0, wake: 0 });
       if (!this.race) {
@@ -389,7 +401,7 @@
       if (p === this.player) { this.pitRequest = false; this.chassis=null; }
     }
     beginService(p) {
-      p.pitTime = 3 + 5*p.damage;
+      p.pitTime = 3 + Math.min(5, 5*p.damage + AP.breakage.effects(p.broken).repair);
       p.brakes = true;
     }
     // A car in the fast lane has priority over a car leaving its marks.
@@ -415,6 +427,7 @@
           p.scrub=0;
           p.pendingTyre = null;
           p.damage = 0;
+          p.broken = 0;
           p.body = null;
         }
         return;
@@ -665,6 +678,8 @@
         car.flap = clamp(car.flap + dt * (car.drs === 2 ? 4 : -7), 0, 1);
       for (const car of this.cars) if (car.body && car.body.awake) AP.body.step(car.body, dt);
       this.timing(p);
+      // The race of a retired car ends once it has stopped.
+      if (p.retired != null && !p.finish && this.t - p.retired > 2.5 && (p.v < 0.5 || this.t - p.retired > 15)) p.out = true;
       // A trailing rival can still beat the player's corrected finish time.
       while (!this.net && p.finish > this.t && this.rivals.some((r) => !r.finish)) {
         const step = Math.min(1 / 90, p.finish - this.t);
@@ -700,7 +715,7 @@
     // Run the remaining field to the flag for actual gaps. Keep a stalled
     // car from blocking classification indefinitely.
     classify() {
-      if (!this.player.finish) return;
+      if (!this.finished) return;
       const deadline = this.t + 240 * this.laps;
       while (this.rivals.some(r => !r.finish) && this.t < deadline) {
         this.t += 1 / 90;

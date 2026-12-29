@@ -81,7 +81,12 @@
     const {body,world,wheels}=rig;
     const ground=sample(p.pit>=0?run.tr.pit:run.tr,q,p,rig.ground);
     const v=p.v, u=p.vy, r=p.yawRate, speed2=v*v;
-    const normal=9.81+car.downforce*speed2*(1-0.12*p.flap)*9.81/car.grip;
+    // Broken parts: lost downforce, folded wheels and drive shafts.
+    const broken=AP.breakage.effects(p.broken);
+    const aero=car.downforce*speed2*(1-0.12*p.flap)*9.81/car.grip;
+    let lift=0;
+    for(const part of broken.lost) lift+=aero*part.aero;
+    const normal=9.81+aero-lift;
     const mu=car.grip/9.81*grip*(1-car.wetLoss*run.water);
     body.position.x=body.position.y=0;
     body.velocity.set(v-p.reverse,u,body.velocity.z);
@@ -111,7 +116,7 @@
       w.delta=delta;
       w.side=Math.tanh((w.front?car.frontSlope:car.rearSlope)*slip);
       const fraction=w.normal/(mass*9.81/4);
-      w.peak=w.touching ? w.normal/mass*mu*clamp(1-0.038*(fraction-1),0.84,1.04) : 0;
+      w.peak=w.touching ? w.normal/mass*mu*clamp(1-0.038*(fraction-1),0.84,1.04)*(broken.arm[w.index]?0.35:1) : 0;
       const y2=w.side*w.side;
       const reserve=profile.abs ? (w.front?0.76:0.95) : 0;
       w.stop=w.peak*Math.sqrt(1-reserve*y2)*(1-0.16*(p.wake-p.dirty));
@@ -122,7 +127,8 @@
       if(!w.front) {
         w.traction=w.peak*Math.sqrt(1-(0.32+0.68*profile.reserve)*y2)*
           (1-(0.035+profile.wetReserve*run.water)*profile.reserve*smooth(Math.abs(w.side)*4));
-        const free=clamp((drive/2-w.traction)/Math.max(0.1,w.peak),0,1);
+        w.drive=drive/2*broken.drive[w.y<0?0:1];
+        const free=clamp((w.drive-w.traction)/Math.max(0.1,w.peak),0,1);
         spin=Math.max(spin,free);
         w.spin=AP.lerp(w.spin,profile.reserve?0:free,1-Math.exp(-12*dt));
       }
@@ -135,7 +141,9 @@
     for(const w of wheels) {
       p.lockup=Math.max(p.lockup,w.lock);
       p.wheelspin=Math.max(p.wheelspin,w.spin);
-      const fx=(w.front?0:Math.min(drive/2,w.traction)*(1-0.34*w.spin))-
+      // A folded wheel scrapes along the road and pulls the car to its side.
+      const scrape=broken.arm[w.index] ? 0.35*w.normal/mass*Math.min(1,v/3) : 0;
+      const fx=(w.front?0:Math.min(w.drive,w.traction)*(1-0.34*w.spin))-scrape-
         Math.min(w.brake+(w.front?0:coast/2),w.stop)*(1-0.28*w.lock);
       const fy=w.side*Math.sqrt(Math.max(0,w.peak*w.peak-fx*fx))*
         (w.front?1-w.lock:Math.max(0,1-0.8*AP.lerp(w.spin,axleSpin,0.88)-0.6*w.lock));
@@ -149,8 +157,10 @@
     const esc=profile.stability*smooth((Math.abs(p.slipR)-0.04)/0.08)*Math.sign(p.slipR);
     p.esc=Math.abs(esc)>0.05;
     body.torque.z-=mass*car.escBrake*car.halfTrack*esc;
-    body.force.x-=mass*(car.rolling+car.drag*run.drag(p)*speed2+9.81*Math.sin(ground.pitch)+car.escBrake*Math.abs(esc));
-    body.force.z-=mass*(normal-9.81);
+    body.force.x-=mass*(car.rolling+car.drag*run.drag(p)*broken.drag*speed2+9.81*Math.sin(ground.pitch)+car.escBrake*Math.abs(esc));
+    body.force.z-=mass*aero;
+    // A lost wing takes its load off the axle under it: no front wing means understeer, no rear wing oversteer.
+    for(const part of broken.lost) body.applyForce(force.set(0,0,mass*aero*part.aero),arm.set(part.x,0,0));
     p.ax=body.force.x/mass;
     p.ay=body.force.y/mass;
     world.step(dt);

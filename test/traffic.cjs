@@ -146,7 +146,7 @@ for (const wet of [0, 2]) {
     braking = false,
     order = false;
   assert.equal(s.position, 12);
-  for (let i = 0; i < 380 * 90 && !s.finished; i++) {
+  for (let i = 0; i < 420 * 90 && !s.finished; i++) {
     s.step(1 / 90, { go: true });
     if (i % 9) continue;
     const cars = [...s.rivals.filter((r) => !r.finish), s.player];

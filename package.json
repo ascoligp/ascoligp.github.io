@@ -11,7 +11,7 @@
     "start": "node scripts/serve.mjs",
     "dev": "node scripts/serve.mjs --source",
     "bots": "node tools/net/bots.mjs",
-    "test": "node test/chassis.cjs && node test/dynamics.cjs && node test/handling.cjs && node test/race.cjs && node test/traffic.cjs && node test/body.cjs && node test/scene.cjs && node test/controls.cjs && node test/steer.cjs && node test/gearbox.cjs && node test/sound.cjs && node test/assets.mjs && node test/rooms.mjs && node test/net.cjs && node test/lobby.cjs",
+    "test": "node test/chassis.cjs && node test/dynamics.cjs && node test/handling.cjs && node test/race.cjs && node test/traffic.cjs && node test/body.cjs && node test/breakage.cjs && node test/scene.cjs && node test/controls.cjs && node test/steer.cjs && node test/gearbox.cjs && node test/sound.cjs && node test/assets.mjs && node test/rooms.mjs && node test/net.cjs && node test/lobby.cjs",
     "verify": "npm run build && npm test && node scripts/serve.mjs --check"
   },
   "dependencies": {
