@@ -2,12 +2,18 @@
 // from light reflected in the clear coat, carbon, glass and wet stone.
 (function () {
   const canvas=document.getElementById("teamCover");
-  const source=new Image();
-  let selected, painted;
+  let selected, painted, source;
   const channels=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
   const clamp=x=>Math.min(1,Math.max(0,x));
-  function paint(team) {
-    selected=team;
+  // Legacy browsers or a missing variant can still use the original.
+  function fallback(team) {
+    if(!source) {
+      source=new Image();
+      source.onload=()=>fallback(selected);
+      source.onerror=()=>{ source=null; selected=null; };
+      source.src="assets/grid.png";
+      return;
+    }
     if (!source.naturalWidth || painted===team) return;
     const c=canvas.getContext("2d",{willReadFrequently:true});
     c.drawImage(source,0,0);
@@ -41,7 +47,20 @@
     c.putImageData(pixels,580,510);
     painted=team;
   }
-  source.onload=()=>paint(selected || AP.teams[0]);
-  source.src="assets/grid.png";
-  AP.paintCover=paint;
+  AP.paintCover=team=>{
+    if(selected===team) return;
+    selected=team;
+    if(painted===team) return;
+    const image=new Image();
+    image.fetchPriority="high";
+    image.decoding="async";
+    image.onload=()=>{
+      // A late response must not replace a more recent selection.
+      if(selected!==team) return;
+      canvas.getContext("2d").drawImage(image,0,0);
+      painted=team;
+    };
+    image.onerror=()=>{ if(selected===team) fallback(team); };
+    image.src="assets/covers/"+AP.teams.indexOf(team)+".webp";
+  };
 })();

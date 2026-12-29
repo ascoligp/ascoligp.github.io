@@ -2,9 +2,9 @@
   const raceLaps = (value) => clamp(Math.round(Number(value) || 3), 1, 12);
   // Dry and standing-water grip relative to the speed profiles in track.js.
   const tyres = [
-    { code:"S", color:"#ff4049", life:4, optimum:90, dry:1.074, wet:0.54, drag:0.985 },
-    { code:"H", color:"#f2f5fc", life:7, optimum:102, dry:0.986, wet:0.48, drag:1.012 },
-    { code:"W", color:"#389cff", life:6, optimum:65, dry:0.79, wet:1.04, drag:1.09 }
+    { code:"S", peak:1, color:"#ff4049", life:4, optimum:90, dry:1.074, wet:0.54, drag:0.985 },
+    { code:"H", peak:2, color:"#f2f5fc", life:7, optimum:102, dry:0.986, wet:0.48, drag:1.012 },
+    { code:"W", peak:3, color:"#389cff", life:6, optimum:65, dry:0.79, wet:1.04, drag:1.09 }
   ];
   // Top speed of each gear in km/h, at the limiter. Each top is less than 1 / 0.62 times the one
   // before, so a shift at the limiter lands inside the useful band of the next gear.
@@ -25,7 +25,7 @@
       this.speedLimit = limits(tr, this.wet);
       this.pitSpeed = limits(tr.pit, this.wet, this.speedLimit[tr.at(tr.exit).i]);
       if (this.variable) {
-        this.front = 12 + Math.random() * 32;
+        this.front = 110 + Math.random() * 260;
         this.waterStep = this.water * 100;
         this.profiles = [false, true].map(wet => {
           const road = limits(tr, wet);
@@ -73,8 +73,10 @@
         });
         car.compound = car === this.player ? (tyres[cfg.compound] ? cfg.compound : +this.wet*2) : this.strategy(car);
       });
-      if (!cfg.mode) {
-        const p = this.player;
+      if (!this.race) for (const [i,p] of this.cars.entries()) {
+        // Stagger the field without holding the player's release.
+        p.releaseAt = p === this.player ? 0 : 3 + 4*i + 2*Math.random();
+        p.inLap = false;
         Object.assign(p,{pit:pitRules.stop(p.id), origin:tr.entry-tr.L, served:true,
           lat:pitRules.offset, entryLat:0, outLap:tr.L});
         this.pitProgress(p);
@@ -85,6 +87,7 @@
       this.personalSectors = sectors.map(() => Infinity);
       this.splitStatus = [];
       this.penalty = 0;
+      this.warnings = 0;
       this.offCourse = false;
       this.lastImpact = this.lastCut = -10;
       this.pitRequest = false;
@@ -96,7 +99,7 @@
       this.recordFrame(0);
     }
     get finished() {
-      return this.qualifying ? this.t >= 600 : !!this.player.finish;
+      return !!this.player.finish;
     }
     get lap() { return Math.min(this.laps, this.player.completed + 1); }
     get lapStart() { return this.player.lapStart; }
@@ -112,7 +115,7 @@
         return b.s - a.s;
       });
     }
-    solid(p) { return !p.finish && (p.pit>=0 || (this.race && !p.merging)); }
+    solid(p) { return !p.finish && (p.pit>=0 || ((this.race || this.qualifying) && !p.merging)); }
     checkMerge(p) {
       if (p.merging && p.s > p.clearAt && !this.cars.some((b) =>
         b !== p && !b.finish && b.pit < 0 && Math.abs(AP.gap(p, b, this.tr.L)) < 8 &&
@@ -128,6 +131,10 @@
       return (p.id+p.pitVisits)%3===0 || left>7 && p.attack>0.7 ? 0 : 1;
     }
     needsStop(p) {
+      if (this.qualifying) {
+        const wrongTyres=(p.compound===2) !== (this.strategy(p)===2);
+        return p.inLap || (wrongTyres && this.t+150<600);
+      }
       if (p.s < 0 || p.completed+1>=this.laps) return false;
       const rainChange = (p.compound===2) !== (this.strategy(p)===2);
       const worn = this.tyreAge(p) > tyres[p.compound].life - (p.attack>0.75 ? 1.18 : 0.28);
@@ -143,12 +150,28 @@
       } else p.compound=id;
       return true;
     }
-    tyreAge(p) { return this.wear ? Math.max(0, (p.s - p.freshAt) / this.tr.L + p.scrub) : 0; }
+    tyreAge(p) {
+      if (this.qualifying) {
+        if (p.outLap) return p.served ? 0 : p.ageAtEntry;
+        return Math.max(0,(p.s-p.freshAt)/this.tr.L + p.scrub);
+      }
+      return this.wear ? Math.max(0, (p.s - p.freshAt) / this.tr.L + p.scrub) : 0;
+    }
+    treadGrip(p) {
+      const tyre=tyres[p.compound], age=this.tyreAge(p);
+      if (this.qualifying) {
+        // The peak is a performance window, never a hard lap limit.
+        const over=Math.max(0,age-tyre.peak);
+        return 1-0.12*smooth(over/0.55)-0.10*smooth(over/2);
+      }
+      const wear=age/tyre.life;
+      return 1-0.15*Math.min(1,wear)**2-0.34*smooth((wear-1)/0.28);
+    }
     grip(p) {
-      const tyre=tyres[p.compound], wear=this.tyreAge(p)/tyre.life;
+      const tyre=tyres[p.compound];
       const surface=lerp(tyre.dry,tyre.wet,smooth(this.water/0.8));
       const thermal=1-0.105*smooth((Math.abs(p.heat-tyre.optimum)-12)/40);
-      return surface * thermal * (1-0.15*Math.min(1,wear)**2-0.34*smooth((wear-1)/0.28)) *
+      return surface * thermal * this.treadGrip(p) *
         (1-0.16*p.dirty) * (1-0.25*p.damage) * p.load;
     }
     // Seconds to the nearest car ahead on the road.
@@ -267,6 +290,8 @@
       const distance=p.v*dt;
       p.frontSlip+=distance*p.lockup;
       p.rearSlip+=distance*p.wheelspin;
+      if (this.qualifying && !p.outLap && p.compound===2)
+        p.scrub+=distance/this.tr.L*2*(1-smooth(this.water/0.35));
       if (this.wear) p.scrub+=distance/this.tr.L*(1.9*slip+0.024*Math.max(0,p.heat-tyres[p.compound].optimum-12));
     }
     // Exchange equal and opposite impulses, including the yaw moment
@@ -304,6 +329,7 @@
       Object.assign(this.player, { ...motion(), lat: 0, yaw: 0, v: 0, steer: 0, brakes: false, gear: 1, yawRate:0, slide:0 });
       this.chassis=null;
       this.offCourse=false;
+      this.excursion=null;
       this.penalty += 2;
       this.invalid = true;
     }
@@ -311,10 +337,12 @@
       const { L, entry } = this.tr;
       const origin = Math.floor(prev / L) * L + entry;
       if (prev < 0 || p.completed + 1 >= this.laps || prev >= origin || p.s < origin) return;
+      if (this.qualifying) p.ageAtEntry = this.tyreAge(p);
       Object.assign(p, { ...motion(), pit: 0, origin, entryLat: p.lat, pendingTyre:null, crewReleased:null, waiting:false, served: false, pitTime: 0,
         yaw: 0, steer: 0, yawRate:0, slide:0, lockup:0, wheelspin:0, tc:false, abs:false, drs: 0, drsAt: -1, tow: 0, dirty: 0, wake: 0 });
       if (p!==this.player) p.pendingTyre=this.strategy(p);
       if (!this.race) {
+        p.inLap = false;
         p.outLap = origin - entry + 2*L;
         p.nextSector = 0;
         p.splits = [];
@@ -336,6 +364,7 @@
       });
     }
     drivePit(p, dt) {
+      if (this.t < p.releaseAt) return;
       const { tr } = this, { start, release, offset, limit } = pitRules;
       const stop = pitRules.stop(p.id);
       if (p.pitTime > 0) {
@@ -441,17 +470,47 @@
         p.pit=Math.max(pitRules.release,end);
       }
       else p.s = next;
-      // One cut per excursion, including long paved areas. A second
-      // departure counts only once the driver has returned to the track.
-      const outside=!pit && AP.offTrack(this.tr,p);
-      if (outside && !this.offCourse) {
-        this.penalty += 3;
+      if (!pit) {
+        this.judgeLimits(p,prev,dt,AP.offTrack(this.tr,p));
+        if (this.pitRequest) this.enterPit(p,prev);
+      }
+      this.checkMerge(p);
+    }
+    // Estimate legal travel time over the same track distance. Use the
+    // weather-adjusted braking envelope and tyre condition, never the dirty
+    // shoulder's lower grip. Compare race positions on the same lap only.
+    judgeLimits(p,prev,dt,outside) {
+      if (!outside && !this.offCourse) return;
+      if (!this.offCourse) {
         this.invalid = true;
         this.lastCut = this.t;
+        this.cutResult = null;
+        if (this.race) this.excursion = {
+          gain:0, speed:p.v,
+          ahead:this.rivals.filter(b => !b.finish && b.pit<0 && b.s>prev && b.s-prev<80)
+        };
       }
-      this.offCourse=outside;
-      if (!pit && this.pitRequest) this.enterPit(p, prev);
-      this.checkMerge(p);
+      this.offCourse = outside;
+      const cut = this.excursion;
+      if (!cut) return;
+      const pace = this.speedLimit[this.tr.at(prev).i] * Math.sqrt(this.treadGrip(p));
+      cut.speed = Math.min(pace,cut.speed+13*dt);
+      cut.gain += (p.s-prev)/Math.max(5,cut.speed) - dt;
+      if (outside) return;
+      this.excursion = null;
+      const passed = cut.ahead.some(b => !b.finish && b.pit<0 && b.v>3 && p.s>b.s);
+      // A slow exit costs time even if the shortcut itself was quick.
+      const gain = cut.gain - Math.max(0,cut.speed-p.v)**2/(26*Math.max(5,cut.speed));
+      let seconds = 0;
+      if (passed || gain >= 0.6) seconds = 5;
+      else if (gain >= 0.2) seconds = 2;
+      else if (gain >= 0.04) {
+        this.warnings++;
+        if (this.warnings % 3 === 0) seconds = 5;
+      }
+      this.penalty += seconds;
+      this.cutResult = {seconds, passed, warning:!seconds && gain>=0.04};
+      this.lastCut = this.t;
     }
     recordFrame(elapsed) {
       if (this.cfg.mode || this.invalid || this.player.outLap) return;
@@ -486,11 +545,13 @@
       const me = p === this.player, time = me ? this.time : this.t;
       const line = (p.completed + 1) * this.tr.L;
       // In-laps and out-laps never supply splits, best times or ghost frames.
+      if (p.inLap) return;
       if (p.outLap) {
         if (p.pit >= 0 || p.s < p.outLap) return;
         p.s = p.completed*this.tr.L + (p.s-p.outLap);
         p.drsAt = p.s;
         p.outLap = 0;
+        if (this.qualifying) p.freshAt = p.completed*this.tr.L;
         p.served = false;
         p.lapStart = time;
         if (me) { this.invalid=false; this.offCourse=false; }
@@ -531,6 +592,9 @@
       p.lapStart = time;
       if (!me || !this.invalid) p.best = Math.min(p.best, elapsed);
       if (p.completed === this.laps) p.finish = time;
+      // Only give up a timed lap if another push can start before the flag.
+      if (this.qualifying && !me && this.t + 2.15*elapsed + 12 < 600)
+        p.inLap = this.tyreAge(p)>=tyres[p.compound].peak || this.strategy(p)!==p.compound;
       if (!me) return;
       this.lapTimes.push(elapsed);
       this.pitRequest = false;
@@ -546,10 +610,10 @@
     weatherStep(dt) {
       if (this.t >= this.front) {
         this.startFront = this.t;
-        this.duration = 26 + Math.random() * 22;
+        this.duration = 45 + Math.random() * 35;
         this.from = this.rain;
         this.to = this.rain > 0 ? 0 : 0.45 + Math.random() * 0.55;
-        this.front += this.duration + 50 + Math.random() * 90;
+        this.front = this.t + this.duration + 260 + Math.random() * 240;
       }
       if (this.startFront == null) return;
       // Cloud cover precedes the shower and lingers after it. Standing
@@ -577,8 +641,9 @@
     }
     step(dt, key) {
       if (this.finished) return;
-      if (this.qualifying) dt = Math.min(dt, 600 - this.t);
       this.t += dt;
+      // Snap the 54,000th fixed tick to the flag despite floating-point drift.
+      if (this.qualifying && Math.abs(this.t-600)<1e-7) this.t=600;
       if (this.variable) this.weatherStep(dt);
       this.hit = Math.max(0, this.hit - 3 * dt);
       const p = this.player, prevSpeed=p.v;
@@ -597,6 +662,16 @@
         car.flap = clamp(car.flap + dt * (car.drs === 2 ? 4 : -7), 0, 1);
       for (const car of this.cars) if (car.body && car.body.awake) AP.body.step(car.body, dt);
       this.timing(p);
+      if (this.qualifying && this.t >= 600) {
+        this.qualifyingFlag();
+        // Once the player is done, resolve only the flying laps still live.
+        while (p.finish && this.rivals.some(r => !r.finish)) {
+          this.t += 1/90;
+          if (this.variable) this.weatherStep(1/90);
+          AP.advance(this,1/90);
+          this.qualifyingFlag();
+        }
+      }
       // A trailing rival can still beat the player's corrected finish time.
       while (p.finish > this.t && this.rivals.some((r) => !r.finish)) {
         const step = Math.min(1 / 90, p.finish - this.t);
@@ -606,6 +681,12 @@
       }
       this.recordFrame(this.time - this.lapStart);
       this.position = this.rivals.length ? this.order().indexOf(p) + 1 : 1;
+    }
+    qualifyingFlag() {
+      for (const car of this.cars) {
+        if (!car.finish && (car.outLap || car.inLap || car.lapStart >= 600 || this.t >= 780))
+          car.finish = this.t;
+      }
     }
     // Keep the flag time and the completed lap immutable. The driver
     // hands over to the assisted rack while the other cars race to the line.

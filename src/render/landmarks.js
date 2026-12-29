@@ -29,7 +29,8 @@
   }
 
   function gate(B, tr) {
-    const g = tr.at(1147.4), r = 4.36, span = 13.4, depth = 5.2;
+    const {centre,radius:r,half,spring}=tr.tufilla.gateway;
+    const g = tr.at(centre), span = 13.4, depth = 2*half;
     const block = (x, y, w, h, d = depth, col = stone) =>
       B.box(adj(g, x, y), w, h, d, col, "stone");
     const pier = span / 2 - r;
@@ -38,7 +39,7 @@
       for (let j = 0; j < 8; j++)
         block(side * (r + 0.23), j * 0.55, 0.46, 0.53, depth + 0.09, 0xfff3db);
     }
-    arch(B, g, 0, 4.4, r, 9.5, depth, 0.48);
+    arch(B, g, 0, spring, r, 9.5, depth, 0.48);
     block(0, 9.5, span, 2.6);
     block(0, 11.9, span + 0.24, 0.24, depth + 0.22);
     for (const face of [-1, 1]) {
@@ -191,15 +192,65 @@
       }
     }
   }
+  // Road opening of Ponte Nuovo. Keep the full clear span under the
+  // barrel. The rusticated courses turn into radial blocks at the head.
+  function tufillaPortal(B,p,r,spring,depth,top) {
+    const limestone=0xe6e1d8, rim=0xfff9e9, outer=r+1.12;
+    for(const face of [-1,1]) {
+      const wall=depth/2;
+      const stoneAt=(x,y,d)=>at(p,x,y,face*(wall+d));
+      const block=(x,y,w,h,d,color=limestone,light=1)=>
+        B.box(adj(p,x,y,face*(wall+d/2-0.01)),w,h,d+0.02,color,"travertine",light);
+      for(const side of [-1,1]) {
+        const extent=side<0 ? 7.6 : 9.7;
+        block(side*(r+0.19),-0.6,0.38,spring+0.6,0.26,rim);
+        block(side*(r+0.32),-0.6,0.64,1.55,0.32);
+        block(side*(r+0.32),0.95,0.64,0.16,0.38,rim);
+        block(side*(r+0.57),spring-0.18,1.14,0.18,0.32,rim);
+        // Follow the extrados instead of bridging across the opening.
+        const edge=y=>Math.sqrt(Math.max(0,outer*outer-Math.max(0,y-spring)**2));
+        for(let i=0;i<15;i++) {
+          const y=1.12+i*0.78, h=y+0.72;
+          const a=edge(y), b=edge(h);
+          const A=stoneAt(side*a,y,0.13), D=stoneAt(side*extent,y,0.13);
+          B.quad("travertine",A,D,stoneAt(side*extent,h,0.13),stoneAt(side*b,h,0.13),
+            limestone,0.81+0.03*(i%3),(extent-a)/6,0.12);
+          B.quad("plain",A,D,stoneAt(side*extent,y,0),stoneAt(side*a,y,0),0x554f49,0.72);
+        }
+      }
+      // A recessed archivolt inside the larger wedge stones.
+      const polar=(angle,radius,d)=>stoneAt(radius*Math.cos(angle),spring+radius*Math.sin(angle),d);
+      for(let i=0;i<25;i++) {
+        const a=i*Math.PI/25, b=(i+1)*Math.PI/25;
+        const key=i===12, d=key?0.34:0.19, end=outer+(key?0.26:0);
+        const ring=(u,v,z,color,light,gap)=>B.quad("travertine",
+          polar(a+gap,u,z),polar(b-gap,u,z),polar(b-gap,v,z),polar(a+gap,v,z),color,light,0.14,(v-u)/6);
+        ring(r,outer,0.055,0x63594e,0.9,0);
+        ring(r,r+0.32,0.26,rim,1,0.001);
+        ring(r+0.36,end,d,limestone,0.86+0.05*(i%3),0.004);
+        B.quad("travertine",polar(a,r,0.26),polar(b,r,0.26),
+          polar(b,r,-0.25),polar(a,r,-0.25),0xb9b5ad,0.62,0.14,0.09);
+      }
+      block(1.05,top-0.89,17.3,0.23,0.17);
+      block(1.05,top-0.66,17.3,0.13,0.29,rim);
+      block(1.05,top-0.53,17.3,0.51,0.11,limestone,0.78);
+    }
+  }
+
   function bridges(B, tr, land, omit = []) {
     // Ponte Nuovo has a fourth, smaller opening over Via Porta Tufilla.
     const { deck, radius, spring, bankRise } = tr.tufilla;
     const crossing = tr.at(tr.tufilla.crossing);
     const deckHeight = deck - crossing.y;
-    const modern = { ...crossing, dx: -0.999, dz: -0.045 };
+    // Normalise the skew basis so a metre across the opening is
+    // exactly one metre perpendicular to the road.
+    const projection=-0.045*crossing.dz-0.999*crossing.dx;
+    const modern = { ...crossing, rx:0.045/projection, rz:-0.999/projection };
     // The stone slab and asphalt add 0.37 m above the arch masonry.
-    bridge(B, modern, -7.6, 90, 13, deckHeight - 0.37,
+    const depth=2*tr.tufilla.underpass.half;
+    bridge(B, modern, -7.6, 90, depth, deckHeight - 0.37,
       [[0, radius, spring], [21, 11, -4], [47, 12.4, -5.4], [73, 11, -4]]);
+    tufillaPortal(B,modern,radius,spring,depth,deckHeight-0.37);
     // The old crossing is lower and narrower. Both bearings follow the local OSM ways.
     const street = tr.at(tr.tufilla.oldBridge);
     const old = { ...adj(street, street.w + 1.4), dx: -0.98, dz: -0.2 };

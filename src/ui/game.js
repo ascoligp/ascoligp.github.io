@@ -63,7 +63,7 @@
       "mode",
       txt("Modalità", "Mode"),
       [
-        ["timer", txt("Prova a tempo", "Time trial"), txt("Giri liberi senza limite. Insegui il fantasma del tuo giro migliore.", "Unlimited laps. Chase the ghost of your fastest clean lap.")],
+        ["stopwatch", txt("Prova a tempo", "Time trial"), txt("Giri liberi senza limite. Insegui il fantasma del tuo giro migliore.", "Unlimited laps. Chase the ghost of your fastest clean lap.")],
         ["flag", txt("Gara", "Race"), txt("12 monoposto, 6 sestieri. Scegli giri, qualifiche e degrado gomme nel menu principale.", "12 cars, 6 sestieri. Set laps, qualifying and tyre wear on the main menu.")],
       ],
     ],
@@ -145,8 +145,13 @@
     const grid=phase==="grid";
     const names=[txt("Morbide","Soft"),txt("Dure","Hard"),txt("Bagnato","Wet")];
     const notes=[txt("Massima aderenza","Peak grip"),txt("Passo costante","Steady pace"),txt("Pioggia e ristagni","Standing water")];
+    if (run.qualifying) {
+      notes[0]=txt("1 giro al top","1 peak lap");
+      notes[1]=txt("2 giri al top","2 peak laps");
+      notes[2]=txt("3 giri sul bagnato","3 laps in the wet");
+    }
     const wet=run.water>0.25;
-    const title=grid ? txt("Gomme di partenza","Starting tyres") : txt("Cambio gomme","Change tyres");
+    const title=grid && run.qualifying ? txt("Qualifiche · 10 min","Qualifying · 10 min") : grid ? txt("Gomme di partenza","Starting tyres") : txt("Cambio gomme","Change tyres");
     $("inside").innerHTML='<div class="modalHead"><h2>'+title+'</h2>'+
       (grid ? btn("menu","x",txt("Torna al menu","Back to menu")) : '<b class="stop-clock">0:00.000</b>')+
       '</div><div class="tyre-info">'+icon(wet ? "rain" : run.clouds>0.5 ? "variable" : "sun")+'<span>'+surfaceLabel()+'</span>'+
@@ -182,7 +187,7 @@
       '<button data-act="car">' + livery(d) + d.team.name + ' · ' + cfg.number + icon("down") + '</button>' +
       (cfg.mode ? '<button data-act="laps">' + cfg.laps + (cfg.laps === 1 ? txt(" giro", " lap") : txt(" giri", " laps")) +
         icon("down") + '</button>' +
-        toggle("qualifying", txt("Qualifiche", "Qualifying"), txt("Qualifiche senza degrado", "Qualifying without wear")) +
+        toggle("qualifying", txt("Qualifiche", "Qualifying"), txt("10 min · Partenza dai box", "10 min · Pit lane start")) +
         toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("La durata dipende dalla mescola", "Life depends on compound")) +
         '<button data-act="damage">' + icon(damageSetting()[2][cfg.damage][0]) + txt("Danni: ", "Damage: ") + damageSetting()[2][cfg.damage][1].toLowerCase() +
         icon("down") + '</button>' : "") +
@@ -326,7 +331,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Scorri verso l’alto per ridurre la pressione sul pedale. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. In prova parti dai box. Il primo giro serve a prepararti. Prenota la sosta prima di lasciare Piazza Arringo e scegli le gomme appena entra il limitatore con 1, 2 o 3. Il tempo continua a scorrere. Al segnale END 60 riprendi la guida. Resta a destra della linea bianca continua fino alla sua fine davanti alla statua di Cecco d’Ascoli. Con il degrado attivo, controlla la percentuale di gomma rimasta. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. La frenata chiude l’ala fino alla successiva linea bianca DRS. Alla chicane del Duomo l’ala si chiude anche se non freni. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. La linea bianca fa parte della pista. Se esci con tutte e quattro le gomme, il giro viene annullato e perdi 3 secondi. Nelle vie di fuga asfaltate hai meno aderenza. Anche il riposizionamento annulla il giro.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. Slide upwards to ease off either pedal. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. Time trials begin with an out lap from the pits. Request a stop before leaving Piazza Arringo and pick tyres when the limiter engages with 1, 2 or 3. The clock keeps running. Take control at END 60. Stay to the right of the solid white line until it ends by the statue of Cecco d’Ascoli. With wear enabled, watch the tyre life indicator. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Braking closes the flap until the next white DRS line. The flap also closes at the cathedral chicane if you coast in. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. The white line is part of the track. Going beyond it with all four tyres invalidates the lap and costs 3 seconds. Paved run-offs have less grip. Resetting also invalidates the lap.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Scorri verso l’alto per ridurre la pressione sul pedale. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. In prova parti dai box. Il primo giro serve a prepararti. Prenota la sosta prima di lasciare Piazza Arringo e scegli le gomme appena entra il limitatore con 1, 2 o 3. Il tempo continua a scorrere. Al segnale END 60 riprendi la guida. Resta a destra della linea bianca continua fino alla sua fine davanti alla statua di Cecco d’Ascoli. Con il degrado attivo, controlla la percentuale di gomma rimasta. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. La frenata chiude l’ala fino alla successiva linea bianca DRS. Alla chicane del Duomo l’ala si chiude anche se non freni. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. La linea bianca fa parte della pista. Se esci con tutte e quattro le gomme, il giro viene annullato. In gara un vantaggio al rientro può costare un avviso, 2 o 5 secondi. Ogni terzo avviso costa 5 secondi. In qualifica puoi continuare con le stesse gomme dopo il picco di aderenza o prenotare i box per un set nuovo. Nelle vie di fuga asfaltate hai meno aderenza. Anche il riposizionamento annulla il giro.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. Slide upwards to ease off either pedal. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. Time trials begin with an out lap from the pits. Request a stop before leaving Piazza Arringo and pick tyres when the limiter engages with 1, 2 or 3. The clock keeps running. Take control at END 60. Stay to the right of the solid white line until it ends by the statue of Cecco d’Ascoli. With wear enabled, watch the tyre life indicator. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Braking closes the flap until the next white DRS line. The flap also closes at the cathedral chicane if you coast in. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. The white line is part of the track. Going beyond it with all four tyres invalidates the lap. Keeping an advantage in a race can cost a warning, 2 or 5 seconds. Every third warning costs 5 seconds. In qualifying, keep pushing past peak grip or request a fresh set. Paved run-offs have less grip. Resetting also invalidates the lap.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -1107,19 +1112,21 @@
     $("gapBox").hidden = run.t >= run.gapUntil;
     if (!$("gapBox").hidden) $("gap").textContent = "+" + run.sectorGap.toFixed(3) + " s";
     const elapsed = run.time - run.lapStart;
-    $("timer").textContent = fmt(run.qualifying ? 600 - run.t : run.race ? run.time : elapsed);
-    $("lap").textContent = (p.outLap ? "OUT LAP" : run.qualifying ? txt("QUALIFICHE", "QUALIFYING") :
+    $("timer").textContent = fmt(run.qualifying ? Math.max(0,600 - run.t) : run.race ? run.time : elapsed);
+    $("lap").textContent = (p.outLap ? "OUT LAP" : run.qualifying ? (run.t>=600 ? txt("ULTIMO GIRO","FINAL LAP") : "Q" + (p.completed+1)) :
       txt("GIRO ", "LAP ") + run.lap + (run.race ? "/" + run.laps : " / ∞")) +
       (cfg.mode ? "  ·  P" + run.position + "/" + run.cars.length : "");
     $("best").textContent = run.race ? txt("Giro  ", "Lap  ") + fmt(elapsed)
       : txt("Record  ", "Best  ") + fmt(run.qualifying ? p.best : personal());
     const tyre = AP.tyres[p.compound];
-    const life = Math.ceil(100 * clamp(1 - run.tyreAge(p) / tyre.life, 0, 1));
-    $("tyres").textContent = tyre.code + (run.wear ? " " + life + "%" : "") +
+    const life = Math.ceil(100 * clamp(1 - run.tyreAge(p) / (run.qualifying ? tyre.peak : tyre.life), 0, 1));
+    const condition = run.qualifying ? (life ? " " + txt("PICCO ","PEAK ") + life + "%" : " " + txt("IN CALO","FADING"))
+      : run.wear ? " " + life + "%" : "";
+    $("tyres").textContent = tyre.code + condition +
       (p.esc ? " ESC" : p.abs ? " ABS" : p.tc ? " TC" : p.lockup>0.3 ? " LOCK" : p.wheelspin>0.32 ? " SLIP" : " "+Math.round(p.heat)+"°");
     $("tyres").style.color = tyre.color;
     $("tyres").classList.toggle("worn", life <= 20);
-    $("tyreBar").hidden = !run.wear;
+    $("tyreBar").hidden = !run.wear && !run.qualifying;
     $("tyreBar").firstElementChild.style.background = tyre.color;
     $("tyreBar").firstElementChild.style.width = life + "%";
     $("damage").hidden = !run.damage;
@@ -1179,7 +1186,11 @@
       }
     }
     if (run.t - run.lastCut < 2.2) {
-      warn = txt("Giro annullato · +3 s", "Lap invalid · +3 s");
+      const result = run.cutResult;
+      warn = txt("Giro annullato", "Lap invalid");
+      if (result?.seconds) warn += " · +" + result.seconds + " s";
+      else if (result?.warning) warn += txt(" · Avviso ", " · Warning ") + run.warnings%3 + "/3";
+      else if (result) warn += txt(" · Nessuna penalità"," · No penalty");
       danger = true;
     }
     $("notice").textContent = warn;

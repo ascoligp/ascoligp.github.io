@@ -12,7 +12,9 @@
     return a[Math.floor(rand() * a.length)];
   }
   const add = (a, b) => a.map((v, i) => v + b[i]),
-    at = (p, r = 0, h = 0, f = 0) => [p.x - p.dz * r + p.dx * f, p.y + h, p.z + p.dx * r + p.dz * f];
+    // A skew bridge can follow the street through the barrel while
+    // retaining a different surveyed bearing across the river.
+    at = (p, r = 0, h = 0, f = 0) => [p.x + (p.rx ?? -p.dz)*r + p.dx*f, p.y+h, p.z + (p.rz ?? p.dx)*r + p.dz*f];
   function adj(p, r = 0, h = 0, f = 0) {
     const [x, y, z] = at(p, r, h, f);
     return { ...p, x, y, z };

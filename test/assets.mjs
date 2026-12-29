@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { Script } from "node:vm";
 const json = (f) => JSON.parse(read(f, "utf8"));
 const root = resolve("public");
+const ids=Array.from(read(join(root,"index.html"),"utf8").matchAll(/\bid="([^"]+)"/g),m=>m[1]);
+assert.equal(new Set(ids).size,ids.length,"Every HUD field and SVG symbol needs a unique ID");
 for (const f of ["index.html", "style.css", "../src/ui/game.js"]) {
   const source = read(join(root, f), "utf8");
   for (const [, uri] of source.matchAll(/(?:src="|href="|url\(["']?)([^"'\)\s]+)/g)) {
@@ -56,11 +58,17 @@ function* files(dir) {
     else yield name;
   }
 }
+const covers=Array.from({length:6},(_,i)=>join("public","assets","covers",i+".webp"));
+for(const cover of covers) {
+  const data=read(cover);
+  assert.equal(data.toString("ascii",8,12),"WEBP");
+  assert(data.length<400000);
+}
 for (const base of ["public", "src"]) {
   for (const path of files(base)) {
     assert(!/\.geojson$/i.test(path), path);
     if (/\.(jpg|jpeg|png|gif|webp|svg|avif)$/i.test(path)) {
-      assert([join("public", "assets/grid.png"), join("public", "geo/satellite.jpg")].includes(path), path);
+      assert([...covers, join("public", "assets/grid.png"), join("public", "geo/satellite.jpg")].includes(path), path);
     }
     if (/\.(html|js|css)$/i.test(path) && !path.includes("vendor")) {
       assert.doesNotMatch(read(path, "utf8"), /atlante|atlas|amenities\.geojson|tribune|"stands"/i);

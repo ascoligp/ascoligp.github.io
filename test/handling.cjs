@@ -79,7 +79,9 @@ console.log("Slalom 30/60/120", reference.map(v=>v.toFixed(3)));
 const stall=road(1,0);
 stall.frame(0.9, step=>stall.step(step,{go:true}));
 assert(stall.t>=0.14 && stall.t<=0.15);
-for(let i=0;i<600;i++) stall.step(dt,{stop:true,right:true});
+// Stop without holding the pedal long enough to select reverse.
+for(let i=0;i<50;i++) stall.step(dt,{stop:true,right:true});
+for(let i=0;i<550;i++) stall.step(dt,{});
 assert(stall.player.v===0 && Math.abs(stall.player.vy)<0.001 && Math.abs(stall.player.yawRate)<0.001);
 
 function trail(weather) {
@@ -158,6 +160,16 @@ for(let i=0;i<110;i++) trapped.step(dt,{stop:true,left:true});
 assert(trapped.player.reverse>0 && trapped.player.lat<1 && !trapped.penalty);
 for(let i=0;i<30;i++) trapped.step(dt,{});
 assert.equal(trapped.player.reverse,0);
+
+// A continuous press keeps backing up well past the old 2.1 s timeout.
+for(const assist of [0,1,2]) {
+  const r=road(assist,0);
+  r.player.s=2600;
+  for(let i=0;i<600;i++) r.step(dt,{stop:true});
+  assert(r.player.reverse>2 && r.player.s<2587);
+  for(let i=0;i<30;i++) r.step(dt,{});
+  assert(!r.player.reverse && !r.player.heldBrake);
+}
 
 // Already steering at a shallow angle to either wall, before pressing brake.
 for (const assist of [0,1,2]) for (const side of [-1,1]) {

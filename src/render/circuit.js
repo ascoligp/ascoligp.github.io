@@ -13,8 +13,11 @@
     }
     // Keep the rear edge of the barrier from folding across tight apexes.
     const cap = p => Math.abs(p.k) > 0.12 ? 0.1 : 0.34;
+    // Use segment midpoints at the two stone passages, including the
+    // adjacent fence posts. The rest of the circuit uses survey stations.
+    const wallStation=s=>s>1070 && s<1160 ? s+tr.ds/2 : s;
     function fenced(s,side) {
-      if(!AP.hasBarrier(s,side) || side>0 && (s>tr.entry-4 && s<tr.entry+AP.pitRules.fork ||
+      if(!AP.hasBarrier(wallStation(s),side) || side>0 && (s>tr.entry-4 && s<tr.entry+AP.pitRules.fork ||
          s>=tr.exit-44 && s<tr.exit-9)) return false;
       return AP.protection(s,side)==="impact" || s<245 || s>tr.L-120 ||
         s>510 && s<1140 || s>2490 && s<2890 || s>1840 && s<2320;
@@ -33,7 +36,9 @@
           t = q.s;
         let aw = p.w,
           bw = q.w;
-        const shade = pit ? 0.9 : s > 1077 && s < 1093 ? 0.49 : s > 1250 && s < 2300 ? 0.86 : 0.99;
+        const bridgeDistance=Math.abs(s-tr.tufilla.crossing);
+        const shade = pit ? 0.9 : bridgeDistance<9 ? lerp(0.35,0.99,AP.smooth((bridgeDistance-4)/5))
+          : s > 1250 && s < 2300 ? 0.86 : 0.99;
         const h = path.pavement;
         // A single diagonal across a steep bend creates a ridge on the
         // racing line. Sample the suspension surface for the interior too.
@@ -130,7 +135,7 @@
             } else {
               quad("plain", at(p, outer, h), at(q, end, h), at(q, end, -16), at(p, outer, -16), 0x6b655a);
             }
-            if (!pit && !AP.hasBarrier(s, side)) continue;
+            if (!pit && !AP.hasBarrier(wallStation(s), side)) continue;
             a = outer; b = end;
             const type=pit?"concrete":AP.protection(s,side);
             const ad=!pit && type==="concrete" && (s<245 || s>tr.L-120 ||
@@ -349,7 +354,7 @@
     }
     for (let s = 4; s < 211; s += 19.5) flag(s, -1);
     for (let s of [
-      872, 1080, 1210, 1325, 1470, 1490, 1520, 1910, 2055, 2283, 2448, 2670, 2860, 3015, 3130,
+      872, 1062, 1210, 1325, 1470, 1490, 1520, 1910, 2055, 2283, 2448, 2670, 2860, 3015, 3130,
       3420, 3470, 3500,
     ])
       if (AP.hasBarrier(s, 1) && !AP.runoff(s,1)) flag(s, 1);

@@ -50,6 +50,21 @@ Le misure sono distanze laterali massime dalla linea al fronte della protezione 
 
 ![Piazza Arringo con fascia di asfalto e cartelli di frenata](circuito/arringo.jpg)
 
-**Regola di gioco.** Finché un’impronta tocca la linea o la pista il giro resta valido. Un’uscita completa annulla il tempo e aggiunge tre secondi una sola volta fino al rientro. Sull’asfalto sporco la perdita massima di aderenza per pneumatico è del 19% sull’asciutto e del 31% con acqua al massimo. Questi valori, la penalità e la risposta semplificata dei moduli agli urti sono scelte di gioco.
+**Regola di gioco.** Finché un’impronta tocca la linea o la pista il giro resta valido. Un’uscita completa annulla il tempo del giro. In gara resta valido il passaggio per il conteggio dei giri. Sull’asfalto sporco la perdita massima di aderenza per pneumatico è del 19% sull’asciutto e del 31% con acqua al massimo. Questi valori, la penalità e la risposta semplificata dei moduli agli urti sono scelte di gioco.
+
+### Limiti di pista e qualifiche
+
+L’articolo B1.8.6 del [regolamento sportivo FIA di F1](https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf) include la linea bianca nella pista, esclude il cordolo e richiede un rientro sicuro senza vantaggio duraturo. [Forza Motorsport, aggiornamento 15](https://forza.net/news/forza-motorsport-update-15) considera anche l’usura nel calcolo del tempo guadagnato. In Ascoli GP il confronto fra avanzamento e passo previsto tiene conto di meteo, usura e velocità al rientro. È una stima. Le soglie seguenti sono tarate per le gare brevi del gioco.
+
+| Vantaggio al rientro in gara | Decisione |
+| --- | --- |
+| Tempo perso o guadagno inferiore a 0,04 s, senza posizioni guadagnate | Solo giro annullato |
+| Da 0,04 s a meno di 0,20 s | Avviso, 5 s ogni terzo avviso |
+| Da 0,20 s a meno di 0,60 s | 2 s |
+| Almeno 0,60 s o sorpasso mantenuto fuori pista | 5 s |
+
+Si applica una sola decisione al rientro. I secondi si sommano al tempo di gara, così il pilota mantiene il controllo in mezzo al traffico. In prova a tempo e in qualifica basta annullare il giro.
+
+Le sezioni B2.4 e B6.3 della FIA disciplinano le qualifiche e l’uso dei treni di gomme. La durata del picco di aderenza è una scelta per la sessione da dieci minuti di Ascoli GP. Dopo il giro di uscita, il picco dura un giro con le morbide, due con le dure e tre con le gomme da pioggia su pista bagnata. Queste ultime si consumano prima se la pista si asciuga. Si può proseguire anche dopo il picco. I giri annullati consumano comunque le gomme.
 
 **Verifica.** Con `npm run verify` si controllano la continuità del percorso, gli ingombri delle facciate, i profili dei cordoli, i limiti con gomme orientate, le uscite prolungate, gli urti e le gare con traffico. Le foto di questa pagina sono fotogrammi del gioco. Restano nella documentazione e non vengono scaricate durante una gara.

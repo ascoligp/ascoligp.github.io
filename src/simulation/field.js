@@ -44,6 +44,8 @@
       bound = q.w - 1.2;
     let lane = session.line[q.i],
       target = speedLimit[q.i] * r.pace * Math.sqrt(session.grip(r));
+    const touring = session.qualifying && (r.inLap || r.outLap);
+    if (touring) target *= 0.93;
     session.updateDrs(r);
     // Limit turn-in speed in advance even when crossing the start line.
     const sight = clamp(r.v * 0.85, 14, 55);
@@ -59,7 +61,7 @@
     // Cover one inside line before turn-in. Never move across a car
     // already alongside. A committed pass takes priority over defence.
     const threat=nearby.find(({d,other})=>d < -7.5 && d > -17 && other.v>r.v+0.6);
-    r.defending=!!(threat && approach && r.attack>0.49 && !r.commit &&
+    r.defending=!!(!touring && threat && approach && r.attack>0.49 && !r.commit &&
       !nearby.some(({d})=>Math.abs(d)<7.5));
     if (r.defending) lane=Math.sign(tr.at(r.s+sight).k)*bound*0.54;
     r.commit = Math.max(0, r.commit - dt);

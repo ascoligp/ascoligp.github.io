@@ -15,7 +15,8 @@ assert(tr.at(380).grade < -0.09);
 for (let s = 520; s <= 1084; s++)
   assert(Math.abs(tr.at(s).y - tr.at(1080).y) < 1);
 for (const p of tr.pit.nodes) if (p.s < 120) assert(Math.abs(p.k) < 0.07);
-assert(tr.at(1147).w > 4.05);
+assert.equal(tr.at(1147).w,3.98);
+assert.equal(tr.at(1085).w,5);
 for(let s=1188;s<=1326;s++) assert(Math.abs(tr.at(s).y-tr.tufilla.deck)<0.001);
 assert(tr.at(1190).y-tr.at(1085).y>13);
 // The line clears the Baptistery before using the space beside the new landing.
@@ -26,6 +27,20 @@ for (const side of [-1, 1]) {
   assert(!AP.hasBarrier(1147, side) && !AP.hasBarrier(3290, side));
   assert.equal(AP.hasBarrier(3304,side),side===1);
   assert(AP.hasBarrier(1130, side) && AP.hasBarrier(1160, side));
+}
+// At both portals the straight road edge is the wall all the way
+// through the barrel, without a guardrail or a hidden change of width.
+for (const {centre,half,radius:r} of tr.tufilla.passages) {
+  const axis=tr.at(centre);
+  for(const side of [-1,1]) {
+    assert(AP.hasBarrier(centre+side*(half+1),side));
+    for(let d=-half;d<=half;d+=0.1) {
+      const q=tr.at(centre+d);
+      assert(!AP.hasBarrier(q.s,side));
+      assert(Math.abs(tr.wallDistance(q.s,side)-r)<0.001);
+      assert(Math.abs((q.x-axis.x)*axis.dz-(q.z-axis.z)*axis.dx)<0.001);
+    }
+  }
 }
 assert(tr.street(0) === "Corso Vittorio Emanuele");
 assert(tr.street(325) === "Via Porta Tufilla");
@@ -67,9 +82,11 @@ for (const cfg of [{ mode: 0 }, { mode: 1, qualifying: true }]) {
 }
 const change = new AP.Session(tr, { mode: 1, weather: 3, assist: 0 });
 change.rain = change.clouds = change.water = 0;
+assert(change.front>=110 && change.front<=370);
 change.front = 1;
 const weatherAt = t => { change.t = t; change.weatherStep(1); };
 weatherAt(1);
+assert(change.duration>=45 && change.front-change.duration>=261);
 weatherAt(1 + change.duration / 4);
 assert(change.clouds > 0 && !change.rain);
 weatherAt(1 + change.duration);
@@ -206,7 +223,7 @@ assert.equal(cut.penalty,0);
 assert(!cut.invalid);
 Object.assign(cut.player, { s: 292, lat: -7.94, v: 10 });
 for (let i = 0; i < 10; i++) cut.step(1 / 90, {});
-assert.equal(cut.penalty, 3);
+assert.equal(cut.penalty, 0);
 assert.equal(cut.hit, 0);
 cut.player.s = tr.L;
 cut.step(1 / 90, {});
@@ -394,19 +411,49 @@ for(const [s,side] of [[274,1],[475,1],[1675,-1],[1852,-1],[2353,1],[3030,-1],[3
   const p=run.player;
   Object.assign(p,{s,lat:side*(tr.at(s).w+1.35),v:10});
   for(let i=0;i<3;i++) run.step(1/90,{});
-  assert(run.invalid && run.offCourse && run.penalty===3 && !run.hit,"Paved escape at "+s);
+  assert(run.invalid && run.offCourse && run.penalty===0 && !run.hit,"Paved escape at "+s);
   p.lat=0;
   run.step(1/90,{});
-  assert(!run.offCourse && run.invalid && run.penalty===3);
+  assert(!run.offCourse && run.invalid && run.penalty===0);
 }
 const excursion=onRoad({mode:0,assist:1,weather:0});
 for(const s of [3179,3193,3210,3220,3228]) {
   Object.assign(excursion.player,{s,lat:tr.at(s).w+1.25,v:15,yaw:0});
   excursion.step(1/90,{});
-  assert(excursion.offCourse && excursion.penalty===3);
+  assert(excursion.offCourse && excursion.penalty===0);
 }
 for(const p of tr.nodes) for(const side of [-1,1]) {
   const q=tr.point(p.i+1);
   const mid=(p.w+q.w+AP.runoff(p.s,side)+AP.runoff(q.s,side))/2;
   assert(Math.abs(tr.wallDistance(p.s+tr.ds/2,side)-mid)<1e-8);
 }
+
+// Compare the same stretch against a known 20 m/s legal pace.
+const judged = onRoad({mode:1,assist:1,weather:0});
+judged.speedLimit.fill(20);
+function depart(speed, overtake=false) {
+  const p=judged.player;
+  Object.assign(p,{s:270,v:speed});
+  const rival=judged.rivals[0];
+  Object.assign(rival,{s:overtake?274:0,v:12});
+  for(let i=1;i<=90;i++) {
+    const prev=p.s;
+    p.s+=speed/90;
+    rival.s+=rival.v/90;
+    judged.judgeLimits(p,prev,1/90,i<90);
+  }
+  assert(judged.invalid && !judged.offCourse);
+}
+depart(12);
+assert(!judged.penalty && !judged.warnings);
+depart(22);
+depart(22);
+assert(!judged.penalty && judged.warnings===2);
+depart(22);
+assert.equal(judged.penalty,5);
+depart(27);
+assert.equal(judged.penalty,7);
+depart(34);
+assert.equal(judged.penalty,12);
+depart(20,true);
+assert(judged.cutResult.passed && judged.penalty===17);
