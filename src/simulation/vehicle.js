@@ -63,7 +63,7 @@ if (typeof require==="function") require("./chassis.js");
     let demand = (now-ahead)/0.24 + (v-now)*3;
     // In arcade races, let a closing car lift before the queue reaches
     // a hairpin. A clear adjacent lane remains available for a pass.
-    if(run.race && run.solid(p) && p.pit<0) for(const b of run.rivals) {
+    if(run.solid(p) && p.pit<0) for(const b of run.rivals) {
       if(!run.solid(b) || b.pit>=0 || Math.abs(b.lat-p.lat)>2.02) continue;
       const gap=AP.gap(p,b,path.L), closing=v-b.v;
       if(gap<=0 || gap>42 || closing<=0) continue;
@@ -77,13 +77,12 @@ if (typeof require==="function") require("./chassis.js");
     p.throttle *= p.pressure ? 0 : clamp(-demand/3, 0, 1);
   }
 
-  // One short reverse manoeuvre per deliberate brake hold. Neither rack
-  // position nor the angle of a nearby wall determines gear selection.
+  // Latch reverse after a deliberate hold at rest, even with steering lock.
   function recover(p,key,dt) {
     const stopped = p.v<0.15 && Math.abs(p.vy)<0.25;
-    if (p.pressure && !key.go && (stopped || p.heldBrake>0.6)) p.heldBrake+=dt;
+    if (p.pressure && !key.go && (stopped || p.heldBrake>0.6)) p.heldBrake=Math.min(1,p.heldBrake+dt);
     else p.heldBrake=0;
-    const target = p.heldBrake>0.6 && p.heldBrake<2.1 ? 2.5*p.pressure : 0;
+    const target = p.heldBrake>0.6 ? 2.5*p.pressure : 0;
     p.reverse=approach(p.reverse,target,dt*(target ? 5 : 10));
     if (p.reverse) p.throttle=0;
   }

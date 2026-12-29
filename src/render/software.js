@@ -373,15 +373,30 @@
             "#fffefa",
           );
         }
-        const { crossing, radius, spring, deck } = tr.tufilla;
-        if (path === tr && mod(p.s, tr.L) < crossing && mod(q.s, tr.L) >= crossing) {
-          const g = tr.at(crossing), top = deck - g.y + 1;
-          const bottom = (d) => Math.abs(d) > radius ? 0 : spring + Math.sqrt(Math.max(0, radius ** 2 - d ** 2));
-          for (let j = -16; j < 16; j++) {
-            const x = j * 0.8, y = x + 0.8;
-            polygon([project(g, x, bottom(x)), project(g, y, bottom(y)), project(g, y, top), project(g, x, top)],
-              j % 2 ? "#cdbb9e" : "#c4b397");
+        // Devices without WebGL use the same straight piers and clear spans.
+        if (path===tr) for (const portal of tr.tufilla.passages) {
+          const {centre,half,radius:r,spring}=portal;
+          const start=mod(p.s,tr.L), end=start+q.s-p.s;
+          if (end<centre-half || start>centre+half) continue;
+          const a=tr.at(Math.max(centre-half,start)), b=tr.at(Math.min(centre+half,end));
+          for (const side of [-r,r])
+            polygon([project(a,side),project(b,side),project(b,side,spring),project(a,side,spring)],"#80776c");
+          if (start>centre-half) continue;
+          const gate=portal===tr.tufilla.gateway;
+          const top=gate ? 12 : tr.tufilla.deck-a.y+1, extent=gate ? 6.7 : 12;
+          for (const side of [-1,1]) {
+            const x=side*r,y=side*extent;
+            polygon([project(a,x,-1),project(a,y,-1),project(a,y,top),project(a,x,top)],"#c8bba6");
           }
+          const arc=(i,d)=>project(a,d*Math.cos(i*Math.PI/20),spring+d*Math.sin(i*Math.PI/20));
+          for(let i=0;i<20;i++) {
+            const u=arc(i,r),v=arc(i+1,r);
+            polygon([u,v,project(a,r*Math.cos((i+1)*Math.PI/20),top),
+              project(a,r*Math.cos(i*Math.PI/20),top)],"#c8bba6");
+          }
+          // Paint the entire trim last so the next spandrel cannot clip it.
+          for(let i=0;i<20;i++)
+            polygon([arc(i,r),arc(i+1,r),arc(i+1,r+0.5),arc(i,r+0.5)],i%2?"#ded4c2":"#ece1cf");
         }
         if (path !== tr) {
           const bay = AP.grid.find(d => Math.abs(p.s - AP.pitRules.stop(d.id)) < 4.4);

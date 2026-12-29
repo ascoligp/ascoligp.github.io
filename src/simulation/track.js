@@ -137,8 +137,13 @@
     const width=0.56+0.71*smooth(Math.min(s-3268,3325-s)/14);
     return {width:lerp(0.24,width,t),height:lerp(0.018,0.145,t)};
   }
+  // Straight, constant-width bores. No guardrail between the stone piers.
+  const crossing=1084.5, gate=1147.4;
+  const underpass={centre:crossing,half:6.5,radius:5.00,spring:5.25};
+  const gateway={centre:gate,half:2.6,radius:3.98,spring:4.4};
+  const passages=[underpass,gateway];
   function trackFrom(data) {
-    const crossing = 1084.5, approach = 520, junction = 1186;
+    const approach = 520, junction = 1186;
     function elevation(s) {
       const u = s * data.points.length / data.length, i = Math.floor(u);
       return lerp(data.points[i][2], data.points[i + 1][2], u - i);
@@ -161,7 +166,8 @@
       return lerp(floor,deck,rise/(1-ramp));
     }
     const tufilla = {
-      crossing, approach, junction, bankEnd, deck, floor, oldBridge: 1027, radius: 6.4, spring: 2.15,
+      crossing, approach, junction, bankEnd, deck, floor, oldBridge: 1027, radius:underpass.radius, spring:underpass.spring,
+      underpass, gateway, passages,
       bankRise(p) {
         return (deck - p.y) * smooth((p.s - 492) / 32);
       },
@@ -185,6 +191,16 @@
             x = lerp(282 + 10 * Math.sin(a), x, t);
             z = lerp(-25 + 10 * Math.cos(a), z, t);
           }
+        }
+        // Straighten the surveyed centreline between the jambs. Include
+        // one tangent sample at each end and ease back onto the climb.
+        if (loop) for (const {centre,half} of passages) {
+          const weight=smooth((half+ds+10-Math.abs(s-centre))/10);
+          if (!weight) continue;
+          const a=Math.floor((centre-half-ds)/ds), b=Math.ceil((centre+half+ds)/ds);
+          const fraction=(i-a)/(b-a);
+          x=lerp(x,lerp(points[a][0],points[b][0],fraction),weight);
+          z=lerp(z,lerp(points[a][1],points[b][1],fraction),weight);
         }
         // Blend the turn-in and exit at the two square junctions, the
         // Clementi dogleg and the hairpin in Piazza Cecco. A symmetric
@@ -271,9 +287,13 @@
             [385, 4.4],
             [510, 4.4],
             [620, 5.15],
-            [1080, 5.15],
-            [1138, 4.05],
-            [1157, 4.15],
+            [1060, 5.15],
+            [1076, underpass.radius],
+            [1094, underpass.radius],
+            [1130, 4.2],
+            [1143, gateway.radius],
+            [1152, gateway.radius],
+            [1160, 4.17],
             [1175, 5.2],
             [1186, 4.2],
             [1210, 4.2],
@@ -464,10 +484,10 @@
       cap[i % N] = Math.min(cap[i % N], Math.sqrt(cap[(i + 1) % N] ** 2 + 2 * tr.ds * 13.2 * g));
     return cap;
   }
-  // At Porta Tufilla the gate piers are the barriers.
+  // The stone walls themselves are the collision boundary.
   function hasBarrier(s,side) {
     if (s>=3268 && s<3325) return side>0 && s>=3297 && s<3311;
-    return s < 1142 || s > 1152;
+    return Math.abs(s-crossing)>underpass.half && Math.abs(s-gate)>gateway.half;
   }
   global.AP = { trackFrom, arringoKerb, shoulder, bevel, protection, axles, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
 })(globalThis);
