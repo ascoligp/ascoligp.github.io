@@ -291,8 +291,184 @@
     }
   }
 
+  function materials(mk) {
+    // Keep the fine ironwork in a cutout, shared by the bays and gate leaves.
+    mk("corsoIron",AP.geometry.tex(768,512,(c,w,h)=>{
+      c.strokeStyle=c.fillStyle="#22312c";
+      const line=(x,y,u,v,t)=>{
+        c.lineWidth=t;
+        c.beginPath(); c.moveTo(x,y); c.lineTo(u,v); c.stroke();
+      };
+      for(let x=0;x<=w;x+=32) {
+        const y=49-28*Math.sin(pi*x/w);
+        line(x,y,x,h,5);
+        c.beginPath(); c.moveTo(x,y-18); c.lineTo(x-7,y);
+        c.lineTo(x,y+9); c.lineTo(x+7,y); c.fill();
+        for(const v of [102,428]) for(const s of [-1,1]) {
+          c.beginPath(); c.arc(x+16,v+s*13,13,0,2*pi); c.lineWidth=4; c.stroke();
+        }
+      }
+      for(const y of [71,133,396,460,504]) line(0,y,w,y,7);
+      for(let x=0;x<w;x+=192) for(const s of [-1,1]) {
+        c.beginPath(); c.moveTo(x+96,268);
+        c.bezierCurveTo(x+96+s*90,262,x+96+s*115,149,x+96+s*60,160);
+        c.bezierCurveTo(x+96+s*30,168,x+96+s*58,213,x+96+s*74,184);
+        c.lineWidth=6; c.stroke();
+        line(x+96,268,x+96+s*19,290,5);
+        line(x+96+s*19,290,x+96,320,5);
+      }
+    },false),{alphaTest:0.31});
+
+    // Eight bands of glazed tile, one selected per riser.
+    mk("leopardi",AP.geometry.tex(256,512,c=>{
+      const glaze=["#204a82","#d69239","#1f8883","#b54c32","#4c729d"];
+      for(let j=0;j<8;j++) for(let i=0;i<4;i++) {
+        c.save(); c.translate(32+i*64,32+j*64);
+        c.fillStyle="#ddcfb3"; c.fillRect(-32,-32,64,64);
+        c.fillStyle=j%3 ? "#fff7e2" : glaze[j%5]; c.fillRect(-30,-30,60,60);
+        c.fillStyle=j%3 ? glaze[j%5] : "#fff3d4";
+        for(let k=0;k<4;k++) {
+          c.rotate(pi/2);
+          c.beginPath(); c.moveTo(0,0);
+          c.quadraticCurveTo(-22,-14,0,-29); c.quadraticCurveTo(22,-14,0,0); c.fill();
+          c.fillRect(19,19,10,10);
+        }
+        c.fillStyle=glaze[(j+1)%5]; c.rotate(pi/4); c.fillRect(-9,-9,18,18);
+        c.restore();
+      }
+    }));
+  }
+
+  function chamber(B,{point,turn,block,ring,pediment,triangle}) {
+    const p=point(-90.56,157.26,-3.63,pi/2-0.0447);
+    const cream=0xfffaeb, iron=0x293832;
+    const stone=(x,y,f,w,h,d,col=cream)=>block(p,x,y,f,w,h,d,col,"travertine");
+    const grille=(q,w,h)=>B.quad("corsoIron",at(q,-w/2),at(q,w/2),at(q,w/2,h),at(q,-w/2,h));
+    block(p,0,-2,-9,3.8,2,20.8,0xeadcc6,"lastricato");
+    AP.landmarks.arch(B,p,0,3.24,1.48,5.17,1.08,0.38,"travertine");
+    // Wrought-iron fanlight under the vaulted soffit.
+    const spoke=(a,r)=>at(p,r*Math.cos(a),3.24+r*Math.sin(a),0.17);
+    for(let j=0;j<18;j++) {
+      const t=pi*j/18, u=pi*(j+1)/18;
+      B.quad("plain",spoke(t,1.15),spoke(u,1.15),spoke(u,1.2),spoke(t,1.2),iron);
+      B.quad("plain",spoke(t,1.15),spoke(t+0.03,1.15),spoke(u,1.49),spoke(u-0.03,1.49),iron);
+    }
+    for(const s of [-1,1]) {
+      stone(s*2.08,-2,0,1.2,7.17,1.08);
+      block(p,s*4.3,-2,0,3.25,6.86,0.65,0xfffaec,"intonaco");
+      stone(s*4.3,-1,0,3.26,1.46,0.8);
+      stone(s*4.3,4.78,0,3.42,0.22,0.9);
+      const shaft=adj(p,s*2.04,0,0.57);
+      ring(shaft,0,0.44,0.49,0.33,cream);
+      ring(shaft,0.49,0.32,3.92,0.27,cream);
+      for(let j=0;j<7;j++) stone(s*2.04,0.67+j*0.52,0.5,1.03,0.32,0.92);
+      for(const x of [2.91,5.73]) for(let j=0;j<11;j++)
+        stone(s*x,j*0.427,0.32,j%2?0.46:0.67,0.402,0.17);
+      ring(shaft,4.34,0.28,0.26,0.45,cream);
+      stone(s*2.04,4.59,0.6,0.95,0.19,0.97);
+      for(const dx of [-0.31,0.31]) stone(s*2.04+dx,4.34,1,0.19,0.26,0.19);
+      grille(turn(adj(p,s*1.38,0,-0.79),s*1.51),1.51,3.25);
+      const span=((s>0?21.4:25.04)-6)/3;
+      for(let j=0;j<=3;j++) {
+        const x=s*(6+j*span);
+        if(j<3) {
+          const mid=x+s*span/2;
+          stone(mid,-2,0,span,2.52,0.52);
+          stone(mid,0.52,0,span,0.15,0.67);
+          grille(adj(p,mid,0.67),span-0.62,3.86);
+          for(const y of [0.71,3.99]) block(p,mid,y,0,span,0.055,0.09,iron,"plain");
+        }
+        if(j===3) continue;
+        stone(x,-1,0,0.69,5.52,0.72);
+        for(let k=0;k<10;k++) stone(x,0.49+0.4*k,0,0.76,0.365,0.79);
+        stone(x,4.49,0,0.96,0.18,0.99);
+        const urn=adj(p,x);
+        ring(urn,4.66,0.18,0.34,0.39,cream,"stone",10);
+        ring(urn,5,0.39,0.14,0.23,cream,"stone",10);
+      }
+    }
+    stone(-4.3,2.25,0.39,1.28,0.6,0.1,0xcbc4b8);
+    for(const x of [-2,0,2]) {
+      stone(x,4.78,0.79,0.4,0.34,0.75);
+      stone(x,5.04,0.92,0.52,0.21,1);
+    }
+    stone(0,5.17,0.48,5.56,0.32,2.04);
+    stone(0,5.49,0,5.18,1.42,0.72);
+    for(let i=-9;i<=9;i++) {
+      const q=adj(p,i*0.28,0,1.26);
+      ring(q,5.49,0.115,0.35,0.064,cream,"stone",6);
+      ring(q,5.84,0.064,0.24,0.11,cream,"stone",6);
+    }
+    stone(0,6.08,1.26,5.58,0.16,0.39);
+    stone(0,6.24,0.45,1.64,0.99,0.61);
+    for(const s of [-1,1]) {
+      triangle(at(p,s*0.38,7.14,0.79),at(p,s*0.32,6.59,0.79),at(p,0,6.38,0.79),0xb59d80);
+      triangle(at(p,s*0.38,7.14,0.79),at(p,0,6.38,0.79),at(p,0,7.14,0.79),0xb59d80);
+      stone(s*0.17,6.74,0.81,0.14,0.25,0.07);
+    }
+    pediment(adj(p,0,7.33,0.6),2.27,0.61);
+  }
+
+  function leopardi(B,{point,block,ring}) {
+    // OSM 54990921 runs south between the corner buildings. Preserve a
+    // service passage on the east and reconnect the top to Via Vecchi.
+    const p=point(2.42,156.16,7.06,Math.atan2(17.5,0.6));
+    const cream=0xfff7e5, rise=0.15, landing=1.04, tread=(Math.hypot(17.5,0.6)-3*landing)/52;
+    const half=1.46;
+    block(p,0,-2,1.1,4,2,2.21,cream,"lastricato");
+    function flight(a,b,y,h) {
+      for(const s of [-1,1]) {
+        const v=(x,t,d=0)=>at(p,s*x,(t?h:y)+d,t?b:a);
+        for(const x of [half,half+0.31])
+          B.quad("travertine",at(p,s*x,-2,a),at(p,s*x,-2,b),v(x,1,0.7),v(x,0,0.7),0xe7d9c0,0.89,(b-a)/4,2);
+        B.quad("travertine",v(half,0,0.7),v(half,1,0.7),v(half+0.31,1,0.7),v(half+0.31,0,0.7),cream);
+        B.quad("plain",v(half,0,0.7),v(half,1,0.7),v(half,1,0.75),v(half,0,0.75),0x554d47);
+        block(p,s*(half+0.15),-2,a,0.4,y+2.86,0.36,cream,"travertine");
+        block(p,s*(half+0.15),y+0.86,a,0.48,0.085,0.44,cream);
+      }
+    }
+    let f=0, y=0;
+    for(let j=0;j<52;j++) {
+      if(j%13===0) {
+        if(j) {
+          flight(f,f+landing,y,y);
+          block(p,0,y-0.16,f+landing/2,2*half,0.16,landing,cream,"lastricato");
+          f+=landing;
+        }
+        flight(f,f+13*tread,y,y+13*rise);
+      }
+      const row=j%8;
+      B.push("leopardi",[at(p,-half,y,f),at(p,half,y,f),at(p,half,y+rise,f),at(p,-half,y+rise,f)],
+        0xffffff,1,[0,(row+0.02)/8,4,(row+0.02)/8,4,(row+0.98)/8,0,(row+0.98)/8],[0,1,2,0,2,3]);
+      y+=rise;
+      B.quad("travertine",at(p,-half,y,f),at(p,half,y,f),at(p,half,y,f+tread),at(p,-half,y,f+tread),cream,1,1,0.11);
+      f+=tread;
+    }
+    // Side terrace on the west, open balustrade above its retaining wall.
+    block(p,3.44,-2,8.52,3.32,5.91,3.14,cream,"travertine");
+    block(p,3.44,4.69,7,3.37,0.13,0.31,cream);
+    for(let k=0;k<11;k++) {
+      const q=adj(p,1.92+k*0.305,3.91,7);
+      ring(q,0,0.095,0.35,0.05,cream,"stone",6);
+      ring(q,0.35,0.05,0.43,0.101,cream,"stone",6);
+    }
+    // Raised walk and its two retaining walls.
+    let prev=[at(p,-1.77,y,f),at(p,1.77,y,f)];
+    for(const [x,h,z] of [[3.09,163.96,26],[4.4,163.3,31.3],[6.7,162.2,38.7],[7,160.75,53.5]]) {
+      const next=[[x+1.77,h,z],[x-1.77,h,z]];
+      B.quad("lastricato",...prev,next[1],next[0],cream,1,1,(z-prev[0][2])/3);
+      for(const i of [0,1]) {
+        const low=([x,,z])=>[x,154,z];
+        B.quad("travertine",low(prev[i]),low(next[i]),next[i],prev[i],0xdbceb6,0.86,2,2);
+      }
+      prev=next;
+    }
+  }
+
   function build(B,land,osm,tr,kit) {
     churches(B,tr,kit);
+    chamber(B,kit);
+    leopardi(B,kit);
     const {point,turn,block,panel,hip,gable,ring,windowArch,cross,facade,sign,portal,oculus,pediment}=kit;
     const stone=0xfff1de, trim=0xfffbef, grey=0xb6a48e, bronze=0x48605a, glass=0x353942;
     const ground=(x,z,a=0)=>point(x,land.streetLevel(x,z),z,a);
@@ -575,5 +751,5 @@
       for(const f of [-2,2]) block(shelter,0,-0.5,f,0.48,1.04,0.13,bronze,"plain");
     }
   }
-  AP.arringo={setback,buildings,shops,build};
+  AP.arringo={setback,buildings,shops,build,materials};
 })();

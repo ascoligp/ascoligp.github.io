@@ -68,3 +68,34 @@ Si applica una sola decisione al rientro. I secondi si sommano al tempo di gara,
 Le sezioni B2.4 e B6.3 della FIA disciplinano le qualifiche e l’uso dei treni di gomme. La durata del picco di aderenza è una scelta per la sessione da dieci minuti di Ascoli GP. Dopo il giro di uscita, il picco dura un giro con le morbide, due con le dure e tre con le gomme da pioggia su pista bagnata. Queste ultime si consumano prima se la pista si asciuga. Si può proseguire anche dopo il picco. I giri annullati consumano comunque le gomme.
 
 **Verifica.** Con `npm run verify` si controllano la continuità del percorso, gli ingombri delle facciate, i profili dei cordoli, i limiti con gomme orientate, le uscite prolungate, gli urti e le gare con traffico. Le foto di questa pagina sono fotogrammi del gioco. Restano nella documentazione e non vengono scaricate durante una gara.
+
+## Riferimenti visivi lungo il giro
+
+Le immagini qui sotto sono viste della scena WebGL. I modelli e i motivi decorativi sono generati dal gioco. Le proporzioni di dettaglio sono stimate dalle fotografie.
+
+### Corso Vittorio Emanuele
+
+La [Camera di Commercio](https://www.marche.camcom.it/la-camera/sedi-e-orari) indica l’indirizzo della sede su via Mercantini. Il portale sul lato del giardino affacciato sul Corso è ricostruito dalle viste fornite all’altezza del civico 26. I due battenti aperti lasciano visibile il viale interno.
+
+![Portale e recinzione in ferro della Camera di Commercio](circuito/camera-commercio.jpg)
+
+Per la [scalinata Giacomo Leopardi](https://www.openstreetmap.org/way/54990921) abbiamo usato la direzione e i 52 gradini indicati da OpenStreetMap. I pianerottoli dividono la salita in quattro rampe. Le alzate a maiolica riprendono i colori della vista dal civico 44.
+
+![Scalinata Giacomo Leopardi vista dal rettilineo](circuito/leopardi.jpg)
+
+### Via delle Torri e Piazza del Popolo
+
+Il [Palazzo Merli](https://it.wikipedia.org/wiki/Palazzo_Merli) occupa la parte meridionale dell’isolato 199 della mappa del gioco. Le due torri in travertino raggiungono 25 metri. La [facciata sulla piazza](https://commons.wikimedia.org/wiki/File:522AscoliPPalazzoMerli.JPG) ha bifore e merli, quella lungo la pista ha il portone ad arco e le finestre architravate.
+
+![Palazzo Merli dalla piazza](circuito/merli.jpg)
+![Torri gemelle e facciata su Via delle Torri](circuito/gemelle.jpg)
+
+Per [San Francesco](https://it.wikipedia.org/wiki/Chiesa_di_San_Francesco_(Ascoli_Piceno)) abbiamo sostituito il volume generico 52 con una sagoma semplificata. Il [profilo dalla piazza](https://commons.wikimedia.org/wiki/File:Ascoli04.jpg) e la [vista del campanile](https://commons.wikimedia.org/wiki/File:461AscoliPSFrancesco.JPG) guidano la forma delle absidi, della cupola e dei due campanili esagonali.
+
+![San Francesco sopra i tetti del centro](circuito/san-francesco.jpg)
+
+### Piazza Arringo
+
+Le due [fontane di Piazza Arringo](https://it.wikipedia.org/wiki/Piazza_Arringo) hanno ciascuna due cavalli marini in bronzo. La [vista frontale](https://commons.wikimedia.org/wiki/File:Fontana_di_Piazza_Arringo_IMG_0041.JPG) e la [vista laterale](https://commons.wikimedia.org/wiki/File:451AscoliPFontanaPzaArringo.JPG) mostrano la posizione rispetto alla colonna e il ricciolo della coda.
+
+![Cavalli marini ai lati della colonna](circuito/cavallucci.jpg)

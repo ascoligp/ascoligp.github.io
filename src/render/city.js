@@ -264,36 +264,63 @@
         B.quad("stone",add(a,down),add(b,down),b,a,0xbfb5a4,0.84,length/5,(depth+1)/5);
       }
     }
-    // The two fountains on the southern side of Piazza Arringo.
-    for (let [x, z] of [
-      [-371, 43.2],
-      [-323, 42.1],
-    ]) {
-      const y = land.streetLevel(x, z);
-      function rim(r0, h0, r1, h1, tint) {
-        const at = (i, r, h) => [x + Math.cos((i * pi) / 16) * r * 1.24, y + h,
-          z + Math.sin((i * pi) / 16) * r * 0.81];
-        for (let i = 0; i < 32; i++)
-          B.quad(
-            "plain",
-            at(i, r0, h0),
-            at(i + 1, r0, h0),
-            at(i + 1, r1, h1),
-            at(i, r1, h1),
-            tint,
-            r0 === r1 ? 0.76 + 0.18 * Math.cos((i * pi) / 16) : 1,
-          );
+    // Piazza Arringo. One oval basin per site, also when city.bin is present.
+    for (const [x,z] of [[-371.1,43.13],[-323.29,42.33]]) {
+      const y = land.streetLevel(x,z);
+      const edge = (i,r,h) => [x+Math.cos(i*pi/16)*r, y+h, z+Math.sin(i*pi/16)*r*0.73];
+      function profile(rows, color, mat="travertine") {
+        for (let j=1;j<rows.length;j++) {
+          const [a,b]=rows[j-1], [c,d]=rows[j];
+          for (let i=0;i<32;i++)
+            B.quad(mat,edge(i,a,b),edge(i+1,a,b),edge(i+1,c,d),edge(i,c,d),
+              color,b===d ? 1 : 0.79+0.19*Math.sin(i*pi/16),0.14,0.22);
+        }
       }
-      rim(3.1, -1, 3.1, 0.19, 0xc0ad95);
-      rim(3.1, 0.19, 2.83, 0.24, 0xf2e5cf);
-      rim(2.83, 0.24, 2.83, 0.8, 0xe3d6c1);
-      rim(2.94, 0.8, 2.54, 0.8, 0xfdf1d9);
-      rim(2.54, 0.8, 2.54, 0.59, 0x928979);
-      rim(2.54, 0.62, 0, 0.62, 0x65a7a7);
-      rim(0.66, 0.62, 0.34, 1.9, 0x6a8275);
-      rim(0.34, 1.9, 1.25, 2.36, 0xbda991);
-      rim(1.25, 2.36, 0, 2.36, 0xdedbc3);
-      rim(0.19, 2.36, 0.1, 3.2, 0x677a6c);
+      profile([[3.68,-1],[3.68,0.23],[3.35,0.23],[3.35,0.39],[2.84,0.39],
+        [2.84,0.52],[2.71,0.6],[2.98,0.73],[3.04,0.92],[2.93,1.08],[3.05,1.15],
+        [3.05,1.22],[2.76,1.22],[2.76,1.09]],0xf8ecd9);
+      profile([[2.76,1.1],[0,1.1]],0x529294,"plain");
+      profile([[0.55,1.08],[0.55,1.32],[0.37,1.42],[0.32,3.06],[0.46,3.16],
+        [0.85,3.32],[1,3.56],[1,3.63],[0.14,3.63],[0.14,3.92],[0.04,4.43],[0,4.45]],0xb59c77);
+      for (const dir of [-1,1]) seaHorse(B,x,y+1.1,z,dir);
+    }
+  }
+
+  // The Paci bronzes face away from the stem. Sweep elliptical sections
+  // along each profile (length, height, radius, optional width, lateral offset).
+  function seaHorse(B,x,y,z,dir) {
+    const patina=0x465b55, bronze=0x344542;
+    function sweep(path, tint=patina, sides=6) {
+      let last;
+      for (let j=0;j<path.length;j++) {
+        const [u,v,r,w=r,side=0]=path[j];
+        const a=path[j-1] || path[j], b=path[j+1] || path[j];
+        const angle=Math.atan2(b[1]-a[1],b[0]-a[0]);
+        const row=[];
+        for (let i=0;i<sides;i++) {
+          const t=2*pi*i/sides, h=r*Math.cos(t);
+          row.push([x+dir*(u-h*Math.sin(angle)),y+v+h*Math.cos(angle),z+side+w*Math.sin(t)]);
+        }
+        if (last) for (let i=0;i<sides;i++) {
+          const k=(i+1)%sides;
+          B.quad("plain",last[i],last[k],row[k],row[i],tint,0.76+0.28*Math.cos(angle)*Math.cos(2*pi*(i+0.5)/sides));
+        }
+        last=row;
+      }
+    }
+    sweep([[0.79,0.36,0.04],[0.88,0.23,0.065],[1.04,0.25,0.08],[1.1,0.43,0.1],
+      [0.95,0.55,0.12],[0.73,0.48,0.13],[0.69,0.23,0.15],[0.9,0.13,0.18],
+      [1.24,0.28,0.22],[1.57,0.25,0.32],[1.93,0.28,0.36],[2.07,0.49,0.27],
+      [1.97,0.76,0.2],[1.98,0.96,0.16],[2.1,1.08,0.15],[2.28,1,0.125],
+      [2.43,0.87,0.088],[2.49,0.84,0.09],[2.54,0.84,0.01]],patina,10);
+    sweep([[1.63,0.52,0.01],[1.8,0.72,0.1],[1.78,0.98,0.1],[1.9,1.16,0.09],[2.12,1.2,0.01]],bronze);
+    for (const s of [-1,1]) {
+      const l=s*0.19;
+      sweep([[2.01,0.23,0.13,0.13,l],[2.32,0.46,0.085,0.08,l],[2.4,0.45,0.075,0.08,l],
+        [2.56,0.21,0.05,0.05,l],[2.68,0.17,0.04,0.045,l],[2.78,0.12,0.068,0.06,l]],bronze);
+      sweep([[2.08,1.13,0.06,0.05,l*0.4],[2.03,1.34,0.005,0.005,l*0.62]],bronze);
+      sweep([[2.2,1.04,0.01,0.01,l*0.7],[2.23,1.04,0.038,0.026,l*0.7],[2.27,1.04,0.005,0.005,l*0.7]],0x202925);
+      sweep([[0.82,0.29,0.04],[0.75,0.46,0.1,0.11,l*0.48],[0.6,0.66,0.01,0.02,l]],bronze);
     }
   }
   function hipRoof(B, poly, top, tint, land, material = "coppi", skeleton) {

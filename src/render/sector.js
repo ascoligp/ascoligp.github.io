@@ -54,6 +54,7 @@
   ];
   const labels = [...new Set([...shops.map(s => s[1]), "TRIBUNALE", "TEATRO", "MOLINO", "MARKET", "CECCO D'ASCOLI"])];
   function materials(mk) {
+    AP.arringo.materials(mk);
     mk("shopSigns", tex(768, 96 * labels.length, c => {
       c.scale(0.75,0.75);
       labels.forEach((s, i) => {

@@ -99,7 +99,33 @@ for (const [x,z] of [[-197,-390],[344,0],[180,-318]])
   assert(Math.abs(land.high(x,z) - (land.waterLevel-2.4)) < 0.001);
 assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shops.length);
 const sector = new THREE.Scene(), batches = AP.geometry.batches({});
-AP.sector.build(batches, land, file("geo/osm.json"), tr);
+const risers = [], merli = [], spires = new Set();
+AP.sector.build({
+  ...batches,
+  push(mat, points, ...args) {
+    if (mat === "leopardi") risers.push(points);
+    batches.push(mat, points, ...args);
+  },
+  box(p, w, h, d, ...args) {
+    if (p.x > -682 && p.x < -674 && p.z > -192 && p.z < -174 && p.y+h > 182.8)
+      merli.push(p.y+h);
+    if (p.x > -474 && p.x < -464 && p.y > 200 && p.z > -170 && p.z < -130)
+      spires.add(p.z);
+    batches.box(p,w,h,d,...args);
+  },
+}, land, file("geo/osm.json"), tr);
+assert.equal(risers.length,52);
+for (const [i,[low,,high]] of risers.entries()) {
+  assert(Math.abs(high[1]-low[1]-0.15)<1e-6);
+  if (i) {
+    assert(low[2]>risers[i-1][0][2]);
+    assert(Math.abs(low[1]-risers[i-1][2][1])<1e-6);
+  }
+}
+assert.equal(merli.length,2);
+assert.equal(merli[0],merli[1]);
+assert.equal(spires.size,2);
+assert(AP.sector.replaced(-495,-150,file("geo/osm.json")), "Remove the generic San Francesco");
 assert.equal(AP.centro.shops.length,13);
 assert.equal(AP.arringo.shops.length,28);
 for (const pin of AP.arringo.shops) assert(AP.sector.shops.includes(pin));
@@ -112,7 +138,19 @@ const towerRing = file("geo/osm.json").buildings.find(b => b[3] === "Torre campa
 const tx = towerRing.reduce((sum,v)=>sum+v[0],0)/towerRing.length;
 const tz = towerRing.reduce((sum,v)=>sum+v[1],0)/towerRing.length+2;
 AP.landmarks.campanile(batches,{x:tx,y:land.streetLevel(tx,tz),z:tz,dx:1,dz:0});
-AP.city.neighbourhood(batches, land, file("geo/osm.json"));
+const horses = new Set();
+AP.city.neighbourhood({
+  ...batches,
+  quad(mat, a, b, c, d, tint, ...rest) {
+    if (mat==="plain" && tint===0x465b55) {
+      const basin=a[0]<-347 ? -371.1 : -323.29;
+      assert(Math.abs(a[0]-basin)<3 && Math.abs(a[2]-43)<1.1);
+      horses.add(basin+Math.sign(a[0]-basin));
+    }
+    batches.quad(mat,a,b,c,d,tint,...rest);
+  }
+}, land, file("geo/osm.json"));
+assert.equal(horses.size,4,"Two outward-facing bronzes per basin");
 AP.landmarks.streetLights(batches, tr, land, file("geo/osm.json"));
 batches.flush(sector);
 // Each freestanding light starts below the terrain and reaches the shaft.

@@ -191,6 +191,16 @@
           const w = r < start + quads ? 0.5 : 1 / 3;
           const x = ax + (ex + fx) * w, z = az + (ez + fz) * w;
           if (AP.landmarks.inTheatre(x, z) || AP.landmarks.inRomanSite(x, z) || AP.sector.replaced(x, z, osm)) continue;
+          // Replace the round Arringo basins and the opaque Corso garden
+          // wall. Keep the pavement and the planted courtyard underneath.
+          const limestone = part.name==="stone" && hex==="#ffffff";
+          if ((limestone || hex==="#3f6f74") && z>38 && z<47 &&
+              (Math.abs(x+323.29)<3.2 || Math.abs(x+371.1)<3.2)) continue;
+          if ((limestone || hex==="#67743f") && x> -107 && x< -69 && z> -17 && z< -2) continue;
+          // Block 199 includes other houses. Mask just the balcony rails,
+          // frames and lamps projecting through Merli's south front.
+          if ((part.name==="plain" || part.name==="grille") &&
+              x> -682 && x< -665 && z> -174.5 && z< -172.4) continue;
           // Remove only the obsolete garden wall and elevated grass strips
           // replaced in arringo.js. Preserve the house, trees and pavements.
           if ((hex==="#67743f" || (part.name==="brick" && hex==="#b8694c")) &&
