@@ -9,49 +9,63 @@
   // Survey stations in metres, side (-1 left), extra pavement to the
   // face of the wall, and optional lengths of the two transitions.
   const openings = [
-    [272,307,-1,2.95], [257,287,1,3.8,14,12],
-    [380,424,1,1.22], [454,494,-1,1.26], [462,489,1,4.2,11,13],
+    [272,307,-1,2.95,12,8], [257,287,1,3.8,14,12],
+    [380,424,1,1.22], [454,494,-1,1.26], [462,489,1,4.2,13,13],
     [515,540,-1,0.95], [603,626,-1,1.32],
-    [1166,1184,-1,2.45], [1184,1201,1,1.28],
-    [1314,1340,1,3.04], [1338,1349,-1,1.22], [1355,1369,1,1.2],
+    [1166,1184,-1,2.22,8,8], [1184,1201,1,1.28],
+    [1314,1340,1,3.04], [1338,1349,-1,1.22], [1355,1369,1,0.87,8,6],
     [1369,1390,-1,0.91], [1428,1449,-1,0.92], [1490,1527,-1,0.88],
     [1541,1565,-1,0.78], [1568,1597,1,2.7], [1647,1675,1,2.85],
     [1658,1697,-1,3.8,13,16], [1697,1722,-1,0.74],
-    [1826,1842,-1,1.55], [1835,1870,1,3.4],
-    [1842,1864,-1,4.2,8,11],
-    [2323,2352,-1,1.38], [2330,2379,1,3.7,19,17],
+    [1826,1842,-1,1.55], [1835,1870,1,3.13,11,10],
+    [1842,1864,-1,4.2,11,11],
+    [2323,2352,-1,1.34,8,8], [2330,2379,1,3.7,19,17],
     [3010,3049,-1,2.55,17,16], [3153,3260,1,3.35,28,34],
     [3296,3309,-1,0.68],
   ];
   function runoff(s, side) {
     for (const [a,b,dir,extra,entry,exit] of openings) {
       if (side!==dir || s<=a || s>=b) continue;
-      const ramp=Math.min(8,(b-a)/2);
-      return extra*smooth(Math.min((s-a)/(entry||ramp),(b-s)/(exit||ramp)));
+      // Set the wall back before the kerb starts. Large openings need
+      // longer lead-ins to avoid presenting a head-on barrier to a car.
+      const ramp=Math.min(8+extra*1.6,(b-a)/2);
+      const room=extra*smooth(Math.min((s-a)/(entry||ramp),(b-s)/(exit||ramp)));
+      // At the two hairpin exits the road width starts shrinking at
+      // the apex. Round the wall across that change of slope.
+      if (a===1835 || a===272) {
+        const [pivot,slope]=a===1835 ? [1851,0.2] : [295,0.108];
+        const d=Math.max(0,3-Math.abs(s-pivot));
+        return room-slope*d*d/12;
+      }
+      return room;
     }
     return 0;
   }
   // Apex kerbs mount the pavement. Flatter exit kerbs leave room to
   // unwind the steering. The remaining paved spaces stay flush.
   const kerbs = [
-    [274,306,-1,1.08,0.055], [385,421,1,0.91,0.045],
-    [458,491,-1,0.94,0.045], [480,489,1,0.86,0.022],
+    [278,303,-1,1.08,0.055], [385,421,1,0.91,0.045],
+    [458,491,-1,0.94,0.045], [477,487,1,0.96,0.022],
     [516,539,-1,0.74,0.035], [604,625,-1,0.85,0.032],
     [1166,1184,-1,1.06,0.05], [1184,1201,1,0.96,0.04],
     [1316,1339,1,1.12,0.055], [1338,1349,-1,0.86,0.04],
-    [1355,1369,1,0.96,0.048], [1370,1390,-1,0.78,0.04],
+    [1356,1368,1,0.63,0.034], [1370,1390,-1,0.78,0.04],
     [1429,1448,-1,0.75,0.028], [1495,1526,-1,0.72,0.035],
     [1543,1564,-1,0.72,0.04], [1569,1595,1,1.05,0.05],
     [1648,1674,1,1.06,0.052], [1664,1684,-1,1.32,0.024],
     [1699,1720,-1,0.65,0.036], [1826,1842,-1,0.94,0.042],
-    [1842,1868,1,1.15,0.055], [2324,2352,-1,1.06,0.05],
+    [1842,1863,1,1.15,0.055], [2324,2352,-1,1.06,0.05],
     [2346,2371,1,1.34,0.024],
   ];
   function shoulder(s,side) {
     const space=runoff(s,side);
     if(space>0) for(const [a,b,dir,w,h] of kerbs) {
       if(side!==dir || s<=a || s>=b) continue;
-      const width=Math.min(space,w*smooth(Math.min(s-a,b-s)/4.5));
+      // Keep a paved strip behind the outer bevel. Nose and tail fade
+      // independently of the wall, with a shallower ramp on corner exit.
+      const apron=Math.min(0.42,0.16+0.12*w);
+      const taper=smooth(Math.min((s-a)/5,(b-s)/6));
+      const width=Math.min(Math.max(0,space-apron),w*taper);
       return {space,width,height:h*width/w};
     }
     return {space,width:0,height:0};
@@ -462,6 +476,24 @@
       spacing = data.pitLength / (data.pit.length-1),
       extended = data.pit.concat(Array(6).fill(data.pit.at(-1))),
       pit = makePath(extended, spacing*(extended.length-1), false);
+    // The pit mesh is recessed to avoid coplanar asphalt at the junctions.
+    // Once the two routes overlap, sample the actual main road under each
+    // wheel, including the front axle beyond the final pit cross section.
+    const pitGround = pit.ground;
+    pit.ground = (i,x,z,out) => {
+      const remaining = pit.L - i*pit.ds;
+      if (remaining > 34) return pitGround(i,x,z,out);
+      const index = Math.floor((pitExit.join-remaining)/path.ds);
+      path.ground(index,x,z,out);
+      const q = path.point(index);
+      const distance = pitExit.join-q.s-(x-q.x)*q.dx-(z-q.z)*q.dz;
+      if (distance > 8) {
+        const main = out.base;
+        pitGround(i,x,z,out);
+        out.height = out.base = lerp(main,out.base,smooth((distance-8)/21));
+      }
+      return out;
+    };
     function street(s) {
       let name = "Corso Vittorio Emanuele";
       s = mod(s, path.L);

@@ -61,6 +61,7 @@
     const scale = r.pace * Math.sqrt(grip);
     let target = limit * scale;
     const touring = session.qualifying && (r.inLap || r.outLap);
+    if (r.yellow) target=Math.min(target,AP.flags.cautionSpeed(r.yellow,limit));
     if (touring) target *= 0.93;
     // Limit turn-in speed in advance even when crossing the start line.
     const sight = clamp(r.v * 0.85, 14, 55);
@@ -76,13 +77,13 @@
     // Cover one inside line before turn-in. Never move across a car
     // already alongside. A committed pass takes priority over defence.
     const threat=nearby.find(({d,other})=>d < -7.5 && d > -17 && other.v>r.v+0.6);
-    r.defending=!!(!touring && threat && approach && r.attack>0.49 && !r.commit &&
+    r.defending=!!(!touring && !r.yellow && !r.blue && threat && approach && r.attack>0.49 && !r.commit &&
       !nearby.some(({d})=>Math.abs(d)<7.5));
     if (r.defending) lane=Math.sign(tr.at(r.s+sight).k)*bound*0.54;
     r.commit = Math.max(0, r.commit - dt);
     if (t < 1.6) lane = r.lat;
     if (
-      lead &&
+      lead && !r.yellow && !r.blue &&
       t > 1 &&
       lead.d < Math.max(14, (0.78+0.5*r.attack) * r.v) &&
       (!approach || lead.other.v < 4) &&
@@ -103,6 +104,16 @@
     }
     r.passing = r.commit > 0;
     if (r.passing) lane = r.lane;
+    if (r.blue && !approach && Math.abs(q.k)<0.012) {
+      r.commit=0;
+      r.passing=false;
+      lane=(r.lat<0 ? -1 : 1)*bound*0.82;
+      target=Math.min(target,Math.max(10,r.blue.v*0.81));
+    }
+    if (r.yellow) for (const {other,d} of nearby) {
+      if (d>0 && other.v>5 && other.retired==null && !(other.cautionUntil>t))
+        target=Math.min(target,other.v+Math.max(0,d-7)*0.7);
+    }
     // Reserve clearance around a stopped car, even when both lanes have queued.
     // At crawling speed the lateral controller may still clear a blocked nose.
     const obstacle = nearby.find(({ d, other }) => d >= 0 && d < 30 && other.v < 3);

@@ -28,7 +28,7 @@
       })();
     </script>
     <link rel="preload" href="assets/fonts/ci900.ttf" as="font" type="font/ttf" crossorigin />
-    <link rel="stylesheet" href="style.css?v=961e245557e2" />
+    <link rel="stylesheet" href="style.css?v=70bc099ce11d" />
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -147,12 +147,15 @@
         </button>
       </section>
       <footer class="byline">
-        by <a href="https://fabiomariani.github.io/" target="_blank" rel="noopener">Fabio Mariani</a> &amp; <a href="https://github.com/g95g95" target="_blank" rel="noopener">Giulio Bonelli</a>
+        by <a href="https://fabiomariani.github.io/" target="_blank" rel="noopener">Fabio Mariani</a>, <a href="https://github.com/g95g95" target="_blank" rel="noopener">Giulio Bonelli</a> &amp; <a href="https://github.com/andlll" target="_blank" rel="noopener">Andrea Libbi</a>
       </footer>
     </main>
     <section id="game" hidden>
       <canvas id="world"></canvas>
       <canvas id="weather"></canvas>
+      <div id="retirement" hidden>
+        <div><small data-en="TEAM RADIO">RADIO BOX</small><strong>“Are you OK?”</strong></div>
+      </div>
       <div id="race">
         <div id="raceTop">
           <div id="timing">
@@ -274,13 +277,14 @@
     </div>
     <dialog id="modal"><div id="inside"></div></dialog>
     <script src="vendor/three.min.js?v=170c6789f432" defer></script>
-    <script src="src/simulation/track.js?v=8b253e3f7c83" defer></script>
-    <script src="src/simulation/field.js?v=542484087397" defer></script>
+    <script src="src/simulation/track.js?v=63aa3859198a" defer></script>
+    <script src="src/simulation/field.js?v=2adabbeb2042" defer></script>
     <script src="vendor/cannon-es.min.js?v=aa522f908a90" defer></script>
     <script src="src/simulation/chassis.js?v=90bf04d420b2" defer></script>
     <script src="src/simulation/breakage.js?v=30fee47eb9c4" defer></script>
-    <script src="src/simulation/vehicle.js?v=adf14ae023b1" defer></script>
-    <script src="src/simulation/engine.js?v=c5fc167c6815" defer></script>
+    <script src="src/simulation/vehicle.js?v=c1b0832624dc" defer></script>
+    <script src="src/simulation/flags.js?v=8de1463d626b" defer></script>
+    <script src="src/simulation/engine.js?v=386b0e7805f4" defer></script>
     <script src="src/simulation/body.js?v=c17915a87b08" defer></script>
     <script src="src/render/car.js?v=628e940d20ed" defer></script>
     <script src="src/render/geometry.js?v=04d8e78c1f83" defer></script>
@@ -291,14 +295,14 @@
     <script src="src/render/sector.js?v=d4016b6b3f0e" defer></script>
     <script src="src/render/city.js?v=71e1f59210b7" defer></script>
     <script src="src/render/model.js?v=aeae884b0454" defer></script>
-    <script src="src/render/circuit.js?v=535daddaf021" defer></script>
+    <script src="src/render/circuit.js?v=4e41bef15fcb" defer></script>
     <script src="src/render/pit-suit.js?v=7f581e4f52d3" defer></script>
     <script src="src/render/crew.js?v=9dd49cedfaff" defer></script>
     <script src="src/render/debris.js?v=92e48b0204fc" defer></script>
-    <script src="src/render/world.js?v=85cae88db7cf" defer></script>
-    <script src="src/ui/audio.js?v=c7c60af48f5e" defer></script>
+    <script src="src/render/world.js?v=34af66ad2de6" defer></script>
+    <script src="src/ui/audio.js?v=f39aa2d300a4" defer></script>
     <script src="src/ui/steer.js?v=502949c16e4b" defer></script>
     <script src="src/ui/livery.js?v=0aa88e587e21" defer></script>
-    <script src="src/ui/game.js?v=72dabe5b2bce" defer></script>
+    <script src="src/ui/game.js?v=d9d545d31987" defer></script>
   </body>
 </html>

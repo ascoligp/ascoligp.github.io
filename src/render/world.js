@@ -212,7 +212,7 @@
       const touring = view.type === "tour",
         s = view.run,
         d = cfg.camera || 0;
-      debris.update(touring ? null : s);
+      debris.update(touring || s.red?.staged ? null : s);
       marker.visible = touring;
       traces[0].visible = touring && view.overview;
       traces[1].visible = touring && !view.overview;
