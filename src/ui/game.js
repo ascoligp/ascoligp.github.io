@@ -118,7 +118,7 @@
     count = 0,
     recentre = false,
     fly = false,
-    worldPromise = null,
+    graphicsRetry = null,
     muted = false,
     flash = "",
     flashEnd = 0,
@@ -479,18 +479,27 @@
     $("loadText").textContent = english ? txt(t, english) : t;
     return new Promise((r) => setTimeout(r, 15));
   }
-  async function init() {
+  // A canvas locked to 2D or a lost GPU context cannot switch renderers.
+  function freshCanvas() {
+    const canvas = document.createElement("canvas");
+    canvas.id = "world";
+    $("world").replaceWith(canvas);
+    bindWorld(canvas);
+  }
+  async function init(use2D) {
     if (world) return world;
     await loading(10, txt("Dati di Ascoli Piceno", "Loading Ascoli Piceno"));
     await routePromise;
     if (!tr) await track();
     const can = $("world");
+    const gl = use2D ? null : await AP.openGraphics(can);
+    if (!gl && !use2D) {
+      freshCanvas();
+      return null;
+    }
     const [osm] = await Promise.all([getJSON("osm"), document.fonts.ready]);
     await loading(29, txt("Costruzione del paesaggio", "Building the landscape"));
-    if (
-      !can.getContext("webgl2", { antialias: true, powerPreference: "high-performance" }) &&
-      !can.getContext("webgl", { antialias: true })
-    ) {
+    if (!gl) {
       world = makeCanvasWorld(can, tr, osm);
     } else {
       const terrain = new Image();
@@ -499,7 +508,7 @@
         getJSON("land"), terrain.decode(), AP.model.load("geo/city.bin"), getJSON("roofs")
       ]);
       osm.roofs = roofs;
-      world = await makeWorld(can, tr, osm, land, terrain, loading, model);
+      world = await makeWorld(can, tr, osm, land, terrain, loading, model, gl);
     }
     return world;
   }
@@ -527,7 +536,7 @@
     document.querySelectorAll(".held").forEach((e) => e.classList.remove("held"));
   }
   const { prepareAudio, quiet, tone, motor, radio } = AP.sound(cfg, () => state === "drive");
-  async function launch(isTour, order = null) {
+  async function launch(isTour, order = null, use2D = false) {
     if (state === "boot") return;
     if (modal.open) modal.close();
     release();
@@ -537,7 +546,17 @@
     state = "boot";
     $("loading").hidden = false;
     try {
-      await init();
+      if (!await init(use2D)) {
+        toMenu();
+        graphicsRetry = { isTour, order };
+        show(txt("3D non disponibile", "3D unavailable"),
+          "<p>" + txt("Il browser non ha avviato WebGL. Chiudi le altre schede e riprova, oppure usa la grafica semplificata per questa sessione.",
+            "The browser could not start WebGL. Close other tabs and retry, or use simplified graphics for this session.") +
+          '</p><div class="stack">' +
+          action("retry3D", txt("Riprova in 3D", "Retry 3D"), true) +
+          action("use2D", txt("Continua in 2D", "Continue in 2D")) + "</div>");
+        return;
+      }
       await loading(96, txt("Griglia di partenza", "Starting grid"));
       $("menu").hidden = true;
       $("game").hidden = false;
@@ -618,6 +637,11 @@
     );
   }
   function toMenu() {
+    graphicsRetry = null;
+    if (world?.software) {
+      freshCanvas();
+      world = null;
+    }
     picking = null;
     cancelAnimationFrame(frameId);
     state = "menu";
@@ -722,6 +746,7 @@
     tools();
   }
   function closePanel() {
+    graphicsRetry = null;
     if (picking) {
       if (picking === "grid") toMenu();
       return;
@@ -835,6 +860,14 @@
           );
         }
         break;
+      case "retry3D":
+      case "use2D": {
+        if (!graphicsRetry) break;
+        const { isTour, order } = graphicsRetry;
+        graphicsRetry = null;
+        launch(isTour, order, a === "use2D");
+        break;
+      }
       case "start":
         launch(false);
         break;
@@ -1097,31 +1130,34 @@
     updateTour();
   };
   let drag = null;
-  // With the sequential gearbox the mouse shifts: right button up, left button down.
-  $("world").onpointerdown = (e) => {
-    if (state === "drive" && cfg.gearbox && e.pointerType === "mouse" && (e.button === 0 || e.button === 2)) {
+  bindWorld($("world"));
+  function bindWorld(canvas) {
+    // With the sequential gearbox the mouse shifts: right button up, left button down.
+    canvas.onpointerdown = (e) => {
+      if (state === "drive" && cfg.gearbox && e.pointerType === "mouse" && (e.button === 0 || e.button === 2)) {
+        e.preventDefault();
+        shift(e.button ? 1 : -1);
+      }
+      if (state !== "tour") return;
+      canvas.setPointerCapture(e.pointerId);
+      drag = [e.clientX, e.clientY];
+      setFly(false);
+    };
+    canvas.onpointermove = (e) => {
+      if (!drag || state !== "tour") return;
+      tour.azimuth -= (e.clientX - drag[0]) * 0.009;
+      tour.elev = clamp(tour.elev + (e.clientY - drag[1]) * 0.007, 0.23, 1.51);
+      drag = [e.clientX, e.clientY];
+    };
+    canvas.onpointerup = canvas.onlostpointercapture = () => (drag = null);
+    canvas.onwheel = (e) => {
+      if (state !== "tour") return;
       e.preventDefault();
-      shift(e.button ? 1 : -1);
-    }
-    if (state !== "tour") return;
-    $("world").setPointerCapture(e.pointerId);
-    drag = [e.clientX, e.clientY];
-    setFly(false);
-  };
-  $("world").onpointermove = (e) => {
-    if (!drag || state !== "tour") return;
-    tour.azimuth -= (e.clientX - drag[0]) * 0.009;
-    tour.elev = clamp(tour.elev + (e.clientY - drag[1]) * 0.007, 0.23, 1.51);
-    drag = [e.clientX, e.clientY];
-  };
-  $("world").onpointerup = $("world").onlostpointercapture = () => (drag = null);
-  $("world").onwheel = (e) => {
-    if (state !== "tour") return;
-    e.preventDefault();
-    tour.overview = false;
-    tour.radius = clamp(tour.radius * Math.exp(e.deltaY * 0.0011), 44, 690);
-    updateTour();
-  };
+      tour.overview = false;
+      tour.radius = clamp(tour.radius * Math.exp(e.deltaY * 0.0011), 44, 690);
+      updateTour();
+    };
+  }
   let tele = {};
   // Show the actual demand after automatic braking and throttle cuts.
   const pedal = { gas: 0, brake: 0 };

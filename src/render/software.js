@@ -469,6 +469,6 @@
       }
       for(const [p,pose] of crews) crew(p,pose,project,false);
     }
-    return { render, scale() {} };
+    return { software: true, render, scale() {} };
   };
 })();

@@ -30,9 +30,32 @@
     line.renderOrder = 10;
     return line;
   }
-  async function createWorld(canvas, tr, building, dem, img, loading, model = null) {
+  // Android may refuse a high-power GPU or a multisampled framebuffer yet
+  // still support the full city. Keep WebGL 2 (including shadows) if possible.
+  AP.openGraphics = async function (canvas) {
+    function request(api, options) {
+      try {
+        const gl = canvas.getContext(api, options);
+        return gl && !gl.isContextLost() ? gl : null;
+      } catch {
+        // Some browsers throw instead of returning null for an unsupported mode.
+        return null;
+      }
+    }
+    const smooth = { antialias: true }, basic = { antialias: false };
+    const gl = request("webgl2", { ...smooth, powerPreference: "high-performance" }) ||
+      request("webgl2", smooth) || request("webgl2", basic) ||
+      request("webgl", smooth) || request("webgl", basic);
+    if (gl) return gl;
+    // Allow a restarting GPU process to recover before offering the 2D renderer.
+    await new Promise(resolve => setTimeout(resolve, 250));
+    return request("webgl2", basic) || request("webgl", basic);
+  };
+
+  async function createWorld(canvas, tr, building, dem, img, loading, model = null, context = null) {
     const renderer = new T.WebGLRenderer({
       canvas,
+      context,
       antialias: true,
       alpha: false,
       powerPreference: "high-performance",

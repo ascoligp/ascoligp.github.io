@@ -41,6 +41,7 @@ function el() {
     close() {
       this.open = false;
     },
+    replaceWith(canvas) { els[canvas.id] = canvas; },
     getContext: (k) => (k === "2d" ? ctx : null),
     setAttribute() {},
     querySelector: () => el(),
@@ -76,6 +77,12 @@ const act = (act, kv = {}) => events.click({ target: { closest: () => ({ dataset
 let m = performance.now();
 async function ready() {
   for (let i = 0; !f && !els.modal.open && i < 200; i++) await new Promise((r) => setTimeout(r, 10));
+  if (els.modal.open && els.inside.innerHTML.includes('data-act="use2D"')) {
+    assert(els.inside.innerHTML.includes('data-act="retry3D"'));
+    assert.equal(f,null);
+    await act("use2D");
+    return ready();
+  }
   if (els.modal.open) {
     assert.equal(els.inside.innerHTML.match(/data-act="tyre"/g)?.length,3);
     assert.equal(f,null);
@@ -100,6 +107,16 @@ const frames = (n) => {
 };
 const press = (code) => events.keydown({ code, preventDefault() {} });
 (async () => {
+  const gl = { isContextLost: () => false };
+  const supported = getContext => AP.openGraphics({ getContext });
+  assert.equal(await supported((api, opts) => opts.powerPreference ? gl : null), gl);
+  assert.equal(await supported((api, opts) => api === "webgl2" && !opts.antialias ? gl : null), gl);
+  assert.equal(await supported((api, opts) => {
+    if (api === "webgl2") throw Error("unavailable");
+    return !opts.antialias ? gl : null;
+  }), gl);
+  let attempts = 0;
+  assert.equal(await supported(() => ++attempts > 5 ? gl : null), gl);
   assert.equal(document.documentElement.lang, "it");
   await act("language");
   assert.equal(document.documentElement.lang, "en");
@@ -121,7 +138,10 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   await act("fly");
   frames(6);
   assert(els.trackPos.value > 0);
+  const oldCanvas = els.world;
   await act("menu");
+  assert.notEqual(els.world, oldCanvas);
+  assert.equal(typeof els.world.onpointerdown, "function");
   await act("weather");
   assert(!els.inside.innerHTML.includes("Variabile"));
   assert(els.setters.innerHTML.includes("Sport"));
