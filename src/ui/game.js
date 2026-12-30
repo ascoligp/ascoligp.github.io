@@ -122,6 +122,7 @@
     // A room race on screen: the link and the start signal on the server clock.
     online = null,
     boot = 0,
+    graphicsRetry = null,
     muted = false,
     flash = "",
     flashEnd = 0,
@@ -416,6 +417,7 @@
     });
   }
   let routePromise = track().catch(() => null);
+  let mapLayer, mapKey;
   function drawMap(live) {
     if (!tr) return;
     let can = $(live ? "liveMap" : "trace"),
@@ -448,21 +450,32 @@
         c.stroke();
       }
     }
+    // Only the dots move every frame. Repaint the route when a sector changes colour.
+    const colors = AP.sectors.map((_, i) => live ? run.sectorColor(i) : AP.sectorColors.neutral);
+    const key = colors.join("/") + "/" + w + "/" + h;
+    const screen = c;
     if (live) {
-      road(tr, "#101623cf", 14);
-      road(tr.pit, "#6be4fd", 4);
-    }
-    AP.sectors.forEach(({ start }, i) => {
-      const color = live ? run.sectorColor(i) : AP.sectorColors.neutral;
-      road(tr, color, live ? 8 : 7, start, AP.sectors[i + 1]?.start);
-      if (live) {
+      AP.sectors.forEach((_, i) => {
         const label = $("split" + i), time = run.player.splits[i];
-        label.style.color = color;
-        label.textContent = "S" + (i + 1) + "  " + (time == null ? "—" : time.toFixed(3));
+        const text = "S" + (i + 1) + "  " + (time == null ? "—" : time.toFixed(3));
+        if (key !== mapKey) label.style.color = colors[i];
+        if (text !== label.textContent) label.textContent = text;
+      });
+    }
+    if (!live || key !== mapKey) {
+      if (live) {
+        mapLayer ??= document.createElement("canvas");
+        mapLayer.width = w;
+        mapLayer.height = h;
+        c = mapLayer.getContext("2d");
+        c.lineJoin = c.lineCap = "round";
+        road(tr, "#101623cf", 14);
+        road(tr.pit, "#6be4fd", 4);
+        mapKey = key;
       }
-    });
-    for (const { start } of AP.sectors) dot(tr.at(start), 5, "#fff", "#101520");
-    if (live) for (const s of AP.drsLines) {
+      AP.sectors.forEach(({ start }, i) => road(tr, colors[i], live ? 8 : 7, start, AP.sectors[i + 1]?.start));
+      for (const { start } of AP.sectors) dot(tr.at(start), 5, "#fff", "#101520");
+      if (live) for (const s of AP.drsLines) {
         const p = tr.at(s), [x, y] = xy(p);
         c.beginPath();
         c.moveTo(x - p.dz * 11, y + p.dx * 11);
@@ -470,7 +483,10 @@
         c.strokeStyle = "#ffffff";
         c.lineWidth = 5;
         c.stroke();
+      }
+      c = screen;
     }
+    if (live) c.drawImage(mapLayer, 0, 0);
     if (live && run) {
       for (let b of run.rivals) if (!b.finish && !b.out) dot(run.sampleFor(b), 8, b.team.color, b.team.color === "#101116" ? "#ced3df" : "#101520");
       const replay = run.ghost;
@@ -487,10 +503,14 @@
   }
   // One build at a time: a room race can be cancelled and restarted while the circuit loads.
   function init() {
-    return (worldPromise ??= build().catch((e) => {
-      worldPromise = null;
-      throw e;
-    }));
+    return (worldPromise ??= build().finally(() => { worldPromise = null; }));
+  }
+  // A failed or lost context can leave the canvas unusable on the next attempt.
+  function freshCanvas() {
+    const canvas = document.createElement("canvas");
+    canvas.id = "world";
+    $("world").replaceWith(canvas);
+    bindWorld(canvas);
   }
   async function build() {
     if (world) return world;
@@ -498,22 +518,20 @@
     await routePromise;
     if (!tr) await track();
     const can = $("world");
+    const gl = await AP.openGraphics(can);
+    if (!gl) {
+      freshCanvas();
+      return null;
+    }
     const [osm] = await Promise.all([getJSON("osm"), document.fonts.ready]);
     await loading(29, txt("Costruzione del paesaggio", "Building the landscape"));
-    if (
-      !can.getContext("webgl2", { antialias: true, powerPreference: "high-performance" }) &&
-      !can.getContext("webgl", { antialias: true })
-    ) {
-      world = makeCanvasWorld(can, tr, osm);
-    } else {
-      const terrain = new Image();
-      terrain.src = "geo/satellite.jpg";
-      const [land, , model, roofs] = await Promise.all([
-        getJSON("land"), terrain.decode(), AP.model.load("geo/city.bin"), getJSON("roofs")
-      ]);
-      osm.roofs = roofs;
-      world = await makeWorld(can, tr, osm, land, terrain, loading, model);
-    }
+    const terrain = new Image();
+    terrain.src = "geo/satellite.jpg";
+    const [land, , model, roofs] = await Promise.all([
+      getJSON("land"), terrain.decode(), AP.model.load("geo/city.bin"), getJSON("roofs")
+    ]);
+    osm.roofs = roofs;
+    world = await makeWorld(can, tr, osm, land, terrain, loading, model, gl);
     return world;
   }
   function message(txt, dur = 1400) {
@@ -550,7 +568,15 @@
     state = "boot";
     $("loading").hidden = false;
     try {
-      await init();
+      if (!await init()) {
+        toMenu();
+        graphicsRetry = { isTour, order };
+        show(txt("3D non disponibile", "3D unavailable"),
+          "<p>" + txt("Il gioco richiede WebGL. Chiudi le altre schede e riprova. Se il problema persiste, riavvia il browser o provane un altro.",
+            "The game requires WebGL. Close other tabs and retry. If the problem persists, restart the browser or try another one.") +
+          '</p><div class="stack">' + action("retry3D", txt("Riprova in 3D", "Retry 3D"), true) + "</div>");
+        return;
+      }
       await loading(96, txt("Griglia di partenza", "Starting grid"));
       $("menu").hidden = true;
       $("game").hidden = false;
@@ -644,7 +670,7 @@
     online = { link, go: null };
     $("loading").hidden = false;
     $("loadLeave").hidden = false;
-    await init();
+    if (!await init()) throw new Error("WebGL unavailable");
     await loading(96, txt("Griglia di partenza", "Starting grid"));
     if (ticket !== boot) return null;
     $("menu").hidden = $("explore").hidden = true;
@@ -696,6 +722,7 @@
     );
   }
   function toMenu() {
+    graphicsRetry = null;
     picking = null;
     cancelAnimationFrame(frameId);
     boot++;
@@ -809,6 +836,7 @@
     tools();
   }
   function closePanel() {
+    graphicsRetry = null;
     if (picking) {
       if (picking === "grid" && online) selectTyre(run.player.compound);
       else if (picking === "grid") toMenu();
@@ -925,6 +953,13 @@
           );
         }
         break;
+      case "retry3D": {
+        if (!graphicsRetry) break;
+        const { isTour, order } = graphicsRetry;
+        graphicsRetry = null;
+        launch(isTour, order);
+        break;
+      }
       case "start":
         launch(false);
         break;
@@ -1188,31 +1223,34 @@
     updateTour();
   };
   let drag = null;
-  // With the sequential gearbox the mouse shifts: right button up, left button down.
-  $("world").onpointerdown = (e) => {
-    if (state === "drive" && cfg.gearbox && e.pointerType === "mouse" && (e.button === 0 || e.button === 2)) {
+  bindWorld($("world"));
+  function bindWorld(canvas) {
+    // With the sequential gearbox the mouse shifts: right button up, left button down.
+    canvas.onpointerdown = (e) => {
+      if (state === "drive" && cfg.gearbox && e.pointerType === "mouse" && (e.button === 0 || e.button === 2)) {
+        e.preventDefault();
+        shift(e.button ? 1 : -1);
+      }
+      if (state !== "tour") return;
+      canvas.setPointerCapture(e.pointerId);
+      drag = [e.clientX, e.clientY];
+      setFly(false);
+    };
+    canvas.onpointermove = (e) => {
+      if (!drag || state !== "tour") return;
+      tour.azimuth -= (e.clientX - drag[0]) * 0.009;
+      tour.elev = clamp(tour.elev + (e.clientY - drag[1]) * 0.007, 0.23, 1.51);
+      drag = [e.clientX, e.clientY];
+    };
+    canvas.onpointerup = canvas.onlostpointercapture = () => (drag = null);
+    canvas.onwheel = (e) => {
+      if (state !== "tour") return;
       e.preventDefault();
-      shift(e.button ? 1 : -1);
-    }
-    if (state !== "tour") return;
-    $("world").setPointerCapture(e.pointerId);
-    drag = [e.clientX, e.clientY];
-    setFly(false);
-  };
-  $("world").onpointermove = (e) => {
-    if (!drag || state !== "tour") return;
-    tour.azimuth -= (e.clientX - drag[0]) * 0.009;
-    tour.elev = clamp(tour.elev + (e.clientY - drag[1]) * 0.007, 0.23, 1.51);
-    drag = [e.clientX, e.clientY];
-  };
-  $("world").onpointerup = $("world").onlostpointercapture = () => (drag = null);
-  $("world").onwheel = (e) => {
-    if (state !== "tour") return;
-    e.preventDefault();
-    tour.overview = false;
-    tour.radius = clamp(tour.radius * Math.exp(e.deltaY * 0.0011), 44, 690);
-    updateTour();
-  };
+      tour.overview = false;
+      tour.radius = clamp(tour.radius * Math.exp(e.deltaY * 0.0011), 44, 690);
+      updateTour();
+    };
+  }
   let tele = {};
   // Show the actual demand after automatic braking and throttle cuts.
   const pedal = { gas: 0, brake: 0 };

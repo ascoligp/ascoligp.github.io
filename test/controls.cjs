@@ -17,11 +17,7 @@ let ctx = new Proxy(
   { createLinearGradient: () => ({ addColorStop() {} }) },
   { get: (t, p) => t[p] || (() => {}) },
 );
-global.Image = class {
-  decode() {
-    throw Error('The Canvas fallback should not load the terrain texture');
-  }
-};
+global.Image = class { async decode() {} };
 global.fetch = async (f) => ({ ok: true, json: async () => file(f) });
 const html = fs.readFileSync("public/index.html", "utf-8");
 const els = {},
@@ -41,6 +37,7 @@ function el() {
     close() {
       this.open = false;
     },
+    replaceWith(canvas) { els[canvas.id] = canvas; },
     getContext: (k) => (k === "2d" ? ctx : null),
     setAttribute() {},
     querySelector: () => el(),
@@ -100,6 +97,16 @@ const frames = (n) => {
 };
 const press = (code) => events.keydown({ code, preventDefault() {} });
 (async () => {
+  const gl = { isContextLost: () => false };
+  const supported = getContext => AP.openGraphics({ getContext });
+  assert.equal(await supported((api, opts) => opts.powerPreference ? gl : null), gl);
+  assert.equal(await supported((api, opts) => api === "webgl2" && !opts.antialias ? gl : null), gl);
+  assert.equal(await supported((api, opts) => {
+    if (api === "webgl2") throw Error("unavailable");
+    return !opts.antialias ? gl : null;
+  }), gl);
+  let attempts = 0;
+  assert.equal(await supported(() => ++attempts > 5 ? gl : null), gl);
   assert.equal(document.documentElement.lang, "it");
   await act("language");
   assert.equal(document.documentElement.lang, "en");
@@ -114,7 +121,21 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   await act("guide");
   assert(els.modal.open);
   await act("dismiss");
+  // Only a WebGL scene may start. A failed launch can recover without a page reload.
+  const oldCanvas = els.world;
   await act("tour");
+  for (let i=0; !els.modal.open && i<150; i++) await new Promise(resolve=>setTimeout(resolve,10));
+  assert(els.inside.innerHTML.includes('data-act="retry3D"') && !els.inside.innerHTML.includes("2D"));
+  assert.equal(f,null);
+  assert.notEqual(els.world,oldCanvas);
+  assert.equal(typeof els.world.onpointerdown,"function");
+  els.world.getContext = api => api === "webgl2" ? gl : null;
+  AP.model.load = async () => ({});
+  global.makeWorld = async (...args) => {
+    assert.equal(args.at(-1),gl);
+    return { render() {}, scale() {} };
+  };
+  await act("retry3D");
 })().then(async () => {
   await ready();
   frames(3);

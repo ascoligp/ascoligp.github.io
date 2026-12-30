@@ -281,8 +281,7 @@ one of the game's textures and a tint (`TABLE` in `export.py`); the game shades 
 face from its normal, since its materials are unlit.
 
 Still to do in the game: no collision with the modelled walls beyond the game's own
-barriers, no night or wet variants of the photos, and the Canvas fallback of
-`src/render/software.js` still draws the outlines.
+barriers, no night or wet variants of the photos.
 
 `tools/blender/progress.py` counts photos, records, placed landmarks and rendered views
 against the plan, adds the checklist in `tools/blender/roadmap.json` and prints how far

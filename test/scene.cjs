@@ -452,6 +452,7 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   assert(maggiore.some(o => o.geometry.attributes.position.array.some((v,i) =>
     i%3===1 && v < 107.92)), "Ponte Maggiore must meet the riverbed");
   assert(modelled.length > 20 && modelled.every((o) => o.userData.chunk && o.material));
+  assert(modelled.every(o => !o.matrixAutoUpdate), "static city matrices must be reused");
   assert.equal(new Set(drawn.children.map(o => o.material?.name).filter(n => /^bay\d+$/.test(n))).size, 12);
   assert.equal(count(drawn, o => o.material?.name === "drs"), AP.drsLines.length*4);
   assert(!drawn.children.some(o => ["drsEnd","tile"].includes(o.material?.name)));
@@ -558,7 +559,8 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const loose = drawn.children.filter((o) => o.isGroup && o.parent === drawn && o.children.length && !o.name &&
     o.position.distanceTo(car.position) < 80 && o.children.every((m) => m.isMesh && !m.geometry.boundingBox?.isEmpty()));
   const cloud = drawn.getObjectByName("Carbon shards");
-  assert(loose.length >= 5 && cloud.count > 40);
+  assert(loose.length >= 5 && loose.length <= 8 && cloud.count > 0 && cloud.count <= 24);
+  const initialShards = cloud.count;
   const state = [p.s, p.lat, p.v];
   for (let i = 0; i < 900; i++) {
     crash.t += 1 / 90;
@@ -572,7 +574,8 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
     const lat = (o.position.z - near.z) * near.dx - (o.position.x - near.x) * near.dz;
     assert(high > -0.02 && high < 0.8 && Math.abs(lat) < near.w + 1, "Loose piece at " + high.toFixed(2) + " m, lat " + lat.toFixed(1));
   }
-  console.log("Loose pieces", loose.length, "shards", cloud.count);
+  assert.equal(cloud.count, 0, "shards should fade before large parts");
+  console.log("Loose pieces", loose.length, "shards", initialShards);
   // They go after a while, and a repair gives every part back.
   for (let i = 0; i < 500; i++) crash.t += 0.1, show();
   assert(cloud.count === 0 && loose.every((o) => o.parent === null));
@@ -606,6 +609,16 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   }
   other.children.filter((o) => o.isMesh).forEach((o, i) => assert.deepEqual(o.geometry.index?.array, whole[i]));
   assert(other.children.every((o) => o.isMesh || o.visible));
+  // A distant impact still changes the rival. Do not replay the explosion when it returns.
+  Object.assign(rival, { s:p.s+480, broken:bit.wheelRF, broke:{t:crash.t, speed:35} });
+  const wheelRF = other.children.find(o=>o.isGroup && o.position.x>0 && o.position.z<0);
+  show();
+  assert(!other.visible && wheelRF.visible);
+  const old = new Set(drawn.children);
+  crash.t += 2;
+  rival.s = p.s + 20;
+  show();
+  assert(other.visible && !wheelRF.visible && drawn.children.every(o=>old.has(o)));
   rival.out = true;
   show();
   assert(!other.visible);

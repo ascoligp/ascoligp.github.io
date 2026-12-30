@@ -13,7 +13,7 @@ global.innerHeight = 820;
 global.devicePixelRatio = 1;
 const file = (src) =>
   require(path.resolve(__dirname, "..", src.startsWith("src/") ? src : "public/" + src));
-global.Image = class {};
+global.Image = class { async decode() {} };
 global.THREE = file("vendor/three.min.js");
 const ctx = new Proxy(
   { createLinearGradient: () => ({ addColorStop() {} }) },
@@ -95,6 +95,11 @@ for (const [, name] of html.matchAll(/<script src="(src\/[^"]+)"/g)) {
   if (name === "src/ui/lobby.js") AP.net = fake;
   file(name);
 }
+
+// Exercise the room and input flow with a stub WebGL renderer.
+els.world.getContext = api => api === "webgl2" ? {isContextLost: () => false} : null;
+AP.model.load = async () => ({});
+global.makeWorld = async () => ({render() {}, scale() {}});
 
 const act = (act, kv = {}) => events.click({ target: { closest: () => ({ dataset: { act, ...kv } }) } });
 const press = (code) => events.keydown({ code, preventDefault() {} });
