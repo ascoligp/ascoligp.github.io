@@ -127,7 +127,29 @@
     }
   }
 
+  // Replacement masks include projecting cornices. On a shared boundary
+  // this can also catch a complete wall of the neighbouring building.
+  // Index the retained plots once, only for decoding the packed city.
+  function retainedPlots(city, osm) {
+    const cells = new Map(), bin = x => Math.floor(x/32);
+    if (osm) for (const id of city.buildings) {
+      if (AP.sector.buildings.has(id)) continue;
+      const poly = osm.buildings[id][2];
+      const xs = poly.map(p=>bin(p[0])), zs = poly.map(p=>bin(p[1]));
+      for (let i=Math.min(...xs); i<=Math.max(...xs); i++) {
+        for (let j=Math.min(...zs); j<=Math.max(...zs); j++) {
+          const key = i+":"+j;
+          if (!cells.has(key)) cells.set(key,[]);
+          cells.get(key).push(poly);
+        }
+      }
+    }
+    return (x,z,dx,dz) => cells.get(bin(x-dx)+":"+bin(z-dz))?.some(poly =>
+      AP.trees.inside(poly,x-dx,z-dz) && (!(dx || dz) || !AP.trees.inside(poly,x+dx,z+dz)));
+  }
+
   function build(city, materials, scene, land, osm, slabs) {
+    const retained = retainedPlots(city,osm);
     const { data, faces, step, cell, height, mapping, mapped } = city;
     const column = (i) => data.subarray(i * faces, (i + 1) * faces);
     const [cx, cy, cz, ux, uy, uz, wx, wy, wz] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(column);
@@ -190,7 +212,17 @@
           // the delta corner above even for faces we replace procedurally.
           const w = r < start + quads ? 0.5 : 1 / 3;
           const x = ax + (ex + fx) * w, z = az + (ez + fz) * w;
-          if (AP.landmarks.inTheatre(x, z) || AP.landmarks.inRomanSite(x, z) || AP.sector.replaced(x, z, osm)) continue;
+          if (AP.landmarks.inTheatre(x, z) || AP.landmarks.inRomanSite(x, z)) continue;
+          if (AP.sector.replaced(x, z, osm)) {
+            // A wall must straddle its own boundary, with its back
+            // inside. This rejects detached trim from the old landmark.
+            const nx = ey*fz-ez*fy, nz = ex*fy-ey*fx;
+            const size = Math.hypot(nx,nz);
+            const roof = part.name==="tile" || hex==="#8d8880";
+            if (!roof && (!size || ez*fx!==ex*fz || Math.max(Math.abs(ey),Math.abs(fy))<0.3)) continue;
+            const inset = roof ? 0 : step*2/size;
+            if (!retained(x,z,inset*nx,inset*nz)) continue;
+          }
           // Replace the round Arringo basins and the opaque Corso garden
           // wall. Keep the pavement and the planted courtyard underneath.
           const limestone = part.name==="stone" && hex==="#ffffff";

@@ -4,7 +4,7 @@
   "use strict";
   const { at, adj } = AP.geometry;
   const pi = Math.PI;
-  const buildings = [52,227,269,273,287,290,312,321,338,352,370,530,573,833,875];
+  const buildings = [52,215,218,227,269,273,287,290,312,321,338,352,370,530,573,833,875];
   const shops = [
     [4552133933,"MARKET",-448.1,-322.9,-447.84,-317.44,-0.08,4.5],
     [13272828383,"OFFICINA",-585.8,-393.3,-586.18,-393.32,4.54,4.8],
@@ -28,15 +28,17 @@
     if (!osm || x > -90 || x < -1170 || z > 120 || z < -433) return false;
     if (!masks.has(osm)) masks.set(osm, [...buildings,...AP.arringo.buildings].map(id => {
       const poly=osm.buildings[id][2], xs=poly.map(p=>p[0]), zs=poly.map(p=>p[1]);
-      return [poly,Math.min(...xs)-1.2,Math.max(...xs)+1.2,Math.min(...zs)-1.2,Math.max(...zs)+1.2];
+      // The old Intervineas eaves project over a metre beyond the wall.
+      const margin = id===218 ? 1.55 : 0.95;
+      return [poly,Math.min(...xs)-margin,Math.max(...xs)+margin,Math.min(...zs)-margin,Math.max(...zs)+margin,margin];
     }));
-    return masks.get(osm).some(([poly,l,r,t,b]) => {
+    return masks.get(osm).some(([poly,l,r,t,b,margin]) => {
       if(x<l || x>r || z<t || z>b) return false;
       if(AP.trees.inside(poly,x,z)) return true;
       return poly.some(([a,b],i) => {
         const [u,v]=poly[(i+1)%poly.length], dx=u-a, dz=v-b;
         const f=AP.clamp(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1),0,1);
-        return (a+f*dx-x)**2+(b+f*dz-z)**2 < 0.95**2;
+        return (a+f*dx-x)**2+(b+f*dz-z)**2 < margin**2;
       });
     });
   }

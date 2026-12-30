@@ -465,7 +465,214 @@
     }
   }
 
+  // From the Via Dante turn to the west stand of the Campo dei Giochi.
+  // Local right is positive on the pit centreline. Use real wall edges
+  // for the buildings and sample the slope for each run of pavement.
+  function avenue(B,land,osm,tr,kit) {
+    const {point,turn,block,panel,ring,sign,windowArch,oculus,portal,cross,gable,facade}=kit;
+    const metal=0x343b3c, glass=0x35414a, cream=0xfff1d8, stone=0xefe3cd;
+    const pit=tr.pit;
+    function edge(id,i,y) {
+      const poly=osm.buildings[id][2], [x,z]=poly[i], [u,v]=poly[(i+1)%poly.length];
+      const p=point((x+u)/2,y,(z+v)/2,Math.atan2(v-z,u-x)+pi/2);
+      p.width=Math.hypot(u-x,v-z);
+      return p;
+    }
+    // Shaded loggias, railings and retractable striped awnings.
+    function balcony(p,w,awning) {
+      block(p,0,-0.16,0.42,w,0.16,1.08,cream,"plain");
+      B.quad("plain",at(p,-w/2,-0.16,0),at(p,w/2,-0.16,0),
+        at(p,w/2,-0.16,0.96),at(p,-w/2,-0.16,0.96),0x897565);
+      B.quad("grille",at(p,-w/2,0,0.9),at(p,w/2,0,0.9),
+        at(p,w/2,0.87,0.9),at(p,-w/2,0.87,0.9),metal,1,w);
+      block(p,0,0.87,0.9,w,0.065,0.08,metal,"plain");
+      for(const s of [-1,1]) {
+        block(p,s*w/2,0.87,0.45,0.06,0.065,0.94,metal,"plain");
+        block(p,s*w/2,0,0.9,0.06,0.9,0.06,metal,"plain");
+      }
+      if(awning) for(let j=0;j<9;j++) {
+        const a=w*(j/9-0.5), b=a+w/9;
+        B.quad("plain",at(p,a,2.38),at(p,b,2.38),at(p,b,1.69,1.07),at(p,a,1.69,1.07),
+          j%2 ? 0xb49769 : 0xf5ebca);
+      }
+    }
+    const dante=edge(147,3,155);
+    block(dante,0,-2.5,0.12,dante.width,18.55,0.38,0xffdb94,"intonaco");
+    for(let i=0;i<11;i++) {
+      const x=(i-5)*3.84, base=pit.at(70-x).y-155;
+      panel(dante,x,base,0.34,3.38,3.74-base,glass);
+      panel(dante,x,base,0.37,0.11,3.74-base,metal);
+      block(dante,x,3.73,0.53,3.56,0.16,0.56,cream,"plain");
+      for(let j=0;j<4;j++) {
+        const y=4.18+j*2.9;
+        panel(dante,x,y,0.34,1.68,2.19,cream);
+        panel(dante,x,y,0.36,1.39,2.04,glass);
+        panel(dante,x,y+1.55,0.38,1.39,0.49,0x76513b);
+        if((i+j)%3) balcony(adj(dante,x,y,0.38),2.52,(i+j)%4===1);
+      }
+    }
+    block(dante,0,15.92,0.31,dante.width+0.28,0.28,0.92,cream);
+    const corner=edge(147,0,155);
+    facade(adj(corner,0,4.24,0.12),corner.width-0.7,4,6,2.9,glass);
+    for(let i=-2;i<=2;i++) panel(corner,i*3.93,-1.23,0.12,3.54,4.8,glass);
+    for(const y of [3.71,15.92]) block(corner,0,y,0.17,corner.width,0.22,0.58,cream);
+    const palace=edge(107,14,155);
+    for(const x of [-4,0,4]) {
+      windowArch(adj(palace,x,4.28,0.14),0.56,1.56);
+      if(x) windowArch(adj(palace,x,0.75,0.14),0.54,1.58);
+    }
+    portal(adj(palace,0,-0.36,0.12),2.02,2.66);
+    block(palace,0,3.56,0.13,palace.width,0.13,0.33,cream);
+    for(const i of [0,1,2]) {
+      const w=edge(353,i,158.1);
+      facade(adj(w,0,0.57,0.08),w.width-0.4,3,4,3,glass);
+      for(let j=0;j<4;j++) block(w,0,j*3,0.11,w.width,0.31,0.34,cream);
+    }
+    const north=edge(353,2,158.1);
+    for(const j of [0,1,2]) balcony(adj(north,-4.1,j*3+0.46,0.26),4.4,false);
+    // Parking pavilion and poster frames facing the end of Via Dante.
+    const parking=edge(150,3,153.3);
+    block(parking,0,-2,0.5,11.44,5.45,2,cream,"intonaco");
+    block(parking,0,3.45,0.65,11.86,0.27,2.59,stone);
+    for(let i=-2;i<=2;i++) panel(parking,i*2.11,-0.1,1.53,1.84,3.26,glass);
+    sign(adj(parking,0,2.57,1.63),"P",1.14,1.08);
+    for(let j=0;j<6;j++) {
+      const f=adj(parking,6.52+j*1.52,0,1.4);
+      block(f,0,-5,0,1.54,8.17,0.21,metal,"plain");
+      panel(f,0,0.47,0.12,1.39,2.48,cream);
+      panel(f,0,1.28,0.14,1.32,1.51,[0x85352c,0x476471,0xd18d37][j%3]);
+      for(let i=0;i<3;i++) panel(f,0,0.73+i*0.16,0.14,1.03,0.05,metal);
+    }
+    // Opposite the apartment terraces, the former seminary looks
+    // through the cedars onto San Vittore.
+    const college=edge(532,9,155.55);
+    facade(adj(college,0,4.32,0.13),college.width-0.9,2,13,3.55,glass);
+    for(let i=-6;i<=6;i++) windowArch(adj(college,i*4.04,0.44,0.14),0.79,2.25);
+    for(const y of [0,3.76,10.96,11.47]) block(college,0,y,0.13,college.width+0.24,0.24,0.54,cream);
+    for(const i of [0,1,2]) {
+      const villa=edge(540,i,152.32);
+      facade(adj(villa,0,0.53,0.12),villa.width-0.18,2,3,3.38,0x51382b);
+      block(villa,0,6.85,0,villa.width+0.68,0.24,0.86,cream);
+    }
+    // West front of San Vittore. Its truncated campanile is on the
+    // viewer's left, with a square loggia open through to the sky.
+    const church=point(138.7,154.12,123.44,pi+0.097);
+    const ashlar=(p,x,y,f,w,h,d)=>block(p,x,y,f,w,h,d,0xfffaf3,"travertine");
+    ashlar(church,0,-8,0,18,19.74,28.6);
+    gable(church,18,28.6,11.74,3.22);
+    const face=adj(church,0,0,14.31);
+    block(face,0,-6.03,3.54,19.5,6,7.23,stone,"lastricato");
+    for(const s of [-1,1]) {
+      block(face,6.1*s,-0.04,5.88,6.37,0.52,1.36,stone);
+      block(face,6.1*s,0.48,5.88,6.49,0.09,1.48,cream);
+      block(face,6.1*s,0.57,5.88,6.07,0.69,1.23,0x597346,"plain");
+    }
+    ashlar(face,0,-3,0,18.18,3.48,0.21);
+    ashlar(face,0,7.61,0,18.12,0.18,0.31);
+    portal(adj(face,0,0.46,0.12),2.64,3.46);
+    oculus(adj(face,0,10.37,0.08),1.49,14);
+    for(let j=0;j<4;j++) ashlar(face,0,0.12*j,0.92-0.21*j,4.5-0.12*j,0.12,1.47-0.3*j);
+    const tower=adj(face,8.67,0,-2.44);
+    ashlar(tower,0,-7,0,5.31,20.86,5.38);
+    for(const s of [-1,1]) ashlar(tower,2.22*s,13.86,0,0.87,2.79,5.38);
+    block(tower,0,16.65,0,5.84,0.22,5.86,0x674832,"plain");
+    gable(tower,5.37,5.54,16.87,0.57);
+    cross(adj(tower,0,17.44));
+    for(const s of [-1,1]) {
+      const side=turn(adj(church,s*9.04),s*pi/2);
+      for(let j=-2;j<=2;j++) {
+        windowArch(adj(side,5*j,7.43,0.04),0.46,1.8);
+        ashlar(side,5*j+2.35,-4,0,0.48,15.69,0.49);
+      }
+      ashlar(side,0,11.4,0,28.8,0.32,0.6);
+    }
+    // The stand on the right of the descent was a solid apartment block.
+    // Open steel structure behind the boundary wall, seats facing east.
+    const stand=point(174.6,148,79,-0.024);
+    block(stand,0,-6,0,45,7.3,8.35,stone);
+    for(let i=0;i<9;i++) {
+      const row=adj(stand,0,1.3+0.49*i,3.8-0.91*i);
+      block(row,0,0,0,44.9,0.16,0.92,0xb7b9b7,"plain");
+      for(let j=-2;j<=2;j++) block(row,8.9*j,0.16,0,7.91,0.26,0.34,i%3 ? 0x617781:0x9ca8a3,"plain");
+      if(i) for(let j=-4;j<=4;j++) block(row,j*5.45,-i*0.49,0,0.16,i*0.49,0.16,metal,"plain");
+    }
+    const back=turn(adj(stand,0,5.38,-3.93),pi);
+    B.quad("grille",at(back,-22.4),at(back,22.4),at(back,22.4,1.64),at(back,-22.4,1.64),metal,1,37);
+    block(back,0,1.63,0,44.8,0.07,0.07,metal,"plain");
+    for(const x of [-18,18]) {
+      const post=adj(stand,x,0,-3.18);
+      ring(post,1.3,0.21,15,0.15,metal,"plain",6);
+      block(post,0,16.3,0,4.21,1.62,0.37,metal,"plain");
+      for(let j=-2;j<=2;j++) for(const y of [16.44,17.13])
+        block(post,j*0.78,y,0.21,0.66,0.54,0.11,0xd4d7cc,"plain");
+    }
+    // Continuous ribbons follow the grade, even on the downhill curve.
+    function verge(side,start,end,r,h,rail=false) {
+      const pos=(s,d,y)=>at(pit.at(s),side*d,y);
+      for(let s=start;s<end;s+=3) {
+        const t=Math.min(end,s+3);
+        const strip=(mat,a,b,u,v,tint,repeat=1)=>
+          B.quad(mat,pos(s,a,u),pos(t,a,u),pos(t,b,v),pos(s,b,v),tint,1,(t-s)/repeat,Math.hypot(a-b,u-v)/repeat);
+        strip("lastricato",4.03,r+0.38,0,0,stone,3);
+        strip("stone",r+0.38,r+0.38,0,-7,stone,5);
+        if(!h) continue;
+        strip("travertine",r,r,-4,h,stone,4);
+        strip("stone",r-0.07,r+0.48,h,h,cream,2);
+        strip("stone",r+0.48,r+0.48,h,-4,stone,5);
+        strip("plain",r-0.07,r-0.07,h-0.15,h,0xd5ccbc);
+        if(rail) {
+          strip("grille",r+0.18,r+0.18,h,h+1.54,metal,1.6);
+          strip("plain",r+0.18,r+0.18,h+1.45,h+1.55,metal);
+          block(pit.at(s),side*(r+0.18),h,0,0.095,1.63,0.095,metal,"plain");
+        }
+      }
+      if(h) for(const s of [start,end])
+        block(pit.at(s),side*(r+0.2),-4,0,0.58,4+h,0.18,cream);
+    }
+    verge(-1,46,99,7,0);
+    verge(1,63,118,6.8,0);
+    verge(-1,119,189,6.3,0);
+    verge(-1,189,273,6,1.18,true);
+    verge(-1,273,331,5.7,0);
+    verge(1,271,315,6.1,0.83,true);
+    verge(1,315,400,7.8,0);
+    verge(-1,333,382,6.2,0);
+    verge(-1,382,435,5.27,2.52,true);
+    verge(1,400,465,6.3,2.09,true);
+    verge(1,465,487,6.3,0.76);
+    const gate=turn(adj(pit.at(476),6.51),-pi/2);
+    for(const side of [-1,1]) {
+      block(gate,side*5,-1,0,0.81,5.17,0.81,cream,"travertine");
+      block(gate,side*5,4.17,0,1.02,0.22,1.02,cream);
+      ring(adj(gate,side*5),4.39,0.4,0.58,0.15,cream);
+    }
+    for(let j=-5;j<=5;j++) block(gate,j*0.84,0.64,0,0.82,2.14,0.12,0x964e31,"plain");
+    sign(adj(gate,0,1.15,0.12),"CAMPO SQUARCIA",6.2,0.91);
+    // Two suspended lanterns on a bent steel mast. Sweep a hexagonal
+    // section through the bend instead of stacking upright cylinders.
+    function lamp(s,side) {
+      const p=pit.at(s), x=side*5.02;
+      const path=[[0,-1.7],[0,0],[0.12,1.86],[0.48,3.61],[1.06,5.2],[1.81,6.57],[2.6,7.59]];
+      function vertex(i,j) {
+        const [u,h]=path[i], a=j*pi/3, r=0.094-0.006*i;
+        return at(p,x-side*u+r*Math.cos(a),h,r*Math.sin(a));
+      }
+      for(let i=1;i<path.length;i++) for(let j=0;j<6;j++)
+        B.quad("plain",vertex(i-1,j),vertex(i-1,j+1),vertex(i,j+1),vertex(i,j),metal,0.8+0.16*Math.sin(j));
+      for(const [u,y] of [[2.74,7.11],[-0.22,4.27]]) {
+        const shade=adj(p,x-side*u,y);
+        block(shade,side*(u>0?0.31:-0.48),0,0,1.21,0.075,0.08,metal,"plain");
+        ring(shade,-0.36,0.04,0.36,0.04,metal,"plain",6);
+        ring(shade,-0.56,0.41,0.24,0.14,metal,"plain",8);
+        ring(shade,-0.62,0.31,0.06,0.36,0xffedc4,"plain",8);
+      }
+    }
+    for(const s of [58,82,125,155,185,215,245,273,327,353,379,404,429,453,481]) lamp(s,-1);
+    for(const s of [103,289,342,368,396,419,444,464]) lamp(s,1);
+  }
+
   function build(B,land,osm,tr,kit) {
+    avenue(B,land,osm,tr,kit);
     churches(B,tr,kit);
     chamber(B,kit);
     leopardi(B,kit);
@@ -729,6 +936,7 @@
     frontage(398,0,1,158.17,5);
     frontage(398,1,2,158.17,5);
     frontage(398,2,3,158.17,5);
+    frontage(398,3,4,158.17,5);
     const fountain=ground(79.9,109.2);
     ring(fountain,-1,2.55,1.64,2.55,stone);
     ring(fountain,0.64,2.17,0.05,0,0x75b7b2,"plain");
