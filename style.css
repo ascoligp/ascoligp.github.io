@@ -49,6 +49,7 @@ body {
     Arial,
     sans-serif;
   overflow: hidden;
+  -webkit-user-select: none;
   user-select: none;
   overscroll-behavior: none;
 }
@@ -79,6 +80,10 @@ button {
     color 0.15s,
     border-color 0.2s;
   touch-action: manipulation;
+}
+input {
+  -webkit-user-select: text;
+  user-select: text;
 }
 button:focus-visible,
 input:focus-visible {

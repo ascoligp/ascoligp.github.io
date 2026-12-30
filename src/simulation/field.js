@@ -49,7 +49,9 @@
     const q = tr.at(r.s),
       bound = q.w - 1.2;
     session.updateDrs(r);
-    const grip = session.grip(r), car = AP.vehicle.car;
+    const car = AP.vehicle.car, loss = AP.breakage.effects(r.broken);
+    const load = car.downforce*r.v*r.v;
+    const grip = session.grip(r)*AP.breakage.margin(r.broken,load/(car.grip+load));
     const look = clamp(0.28*r.v, 2, 14), preview = tr.at(r.s + look);
     // Interpolate the braking curve instead of jumping to a new speed
     // every road sample. Start squeezing the pedal before turn-in.
@@ -112,6 +114,19 @@
       lane = Math.abs(candidate) < bound ? candidate : parked - side * 2.65;
       r.commit = 0;
     }
+    // A retired car rolls to the edge of the road, off the racing line of the next stretch, and stops there.
+    // It rolls on past another car in its place and out of the narrow approach to the pits.
+    if (r.retired != null) {
+      if (!r.park) {
+        let sum = 0;
+        for (let d = 0; d < 240; d += 10) sum += session.line[tr.at(r.s + d).i];
+        r.park = sum > 0 ? -1 : 1;
+      }
+      lane = r.park * bound;
+      target = bound > 2.2 && Math.abs(r.lat - lane) < 0.3 ? 0 : Math.min(target, 7);
+      r.commit = 0;
+      r.passing = r.defending = false;
+    }
     let left = -bound,
       right = bound;
     for (const { other, d } of nearby) {
@@ -158,10 +173,10 @@
     r.ay = bend + lateral;
     r.yawRate *= Math.exp(-dt*5);
     const spare = Math.sqrt(Math.max(0,peak*peak-r.ay*r.ay));
-    const resistance = car.rolling + car.drag*session.drag(r)*v2 + q.grade*9.81;
-    const engine = (car.drive-car.powerFalloff*v)*r.power;
+    const resistance = car.rolling + car.drag*session.drag(r)*loss.drag*v2 + q.grade*9.81;
+    const engine = (car.drive-car.powerFalloff*v)*r.power*(loss.drive[0]+loss.drive[1])/2;
     const drive = Math.min(engine,0.59*spare)-resistance;
-    const braking = Math.max(2,Math.min(car.brakes,spare)+resistance);
+    const braking = r.retired!=null ? 8 : Math.max(2,Math.min(car.brakes,spare)+resistance);
     const feed = Math.min(0,(sample(speedLimit,preview)-limit)*scale*v/look);
     const demand = (target-v)*4.5 + feed;
     // Filter the driver, not collision impulses. Preserve immediate
@@ -171,6 +186,7 @@
     r.ax = urgent && goalAx<r.ax ? goalAx : AP.lerp(r.ax,goalAx,1-Math.exp(-dt*16));
     r.stepping = dt*rate;
     r.nextV = t < r.reaction ? 0 : clamp(v + dt*clamp(r.ax,-braking,drive),0,86);
+    if (r.retired!=null && target===0 && r.nextV<0.25) r.nextV=0;
     r.brakes = r.ax+resistance < (r.brakes ? -0.3 : -1.5);
     if (r.brakes) r.drs = 0;
     r.delta = clamp(Math.atan(AP.vehicle.wheelbase*r.ay/Math.max(36,v2)), -car.lock, car.lock);
@@ -179,7 +195,7 @@
   }
   function advance(session, dt) {
     const { tr, player: p, rivals } = session;
-    const active = rivals.filter((r) => !r.finish);
+    const active = rivals.filter((r) => !r.finish && !r.out);
     if (!active.length) return;
     const running = active.filter((r) => r.pit < 0);
     const cars = [...running, p].filter((r) => r.pit<0 && session.solid(r));
@@ -206,6 +222,13 @@
       session.suspend(r,tr.at(r.s),v0,dt,r.ay/Math.max(1,r.v));
       if (prev<tr.entry+r.completed*tr.L && r.s>=tr.entry+r.completed*tr.L && session.needsStop(r)) session.enterPit(r,prev);
       session.checkMerge(r);
+      // The marshals take a stopped car away after ten seconds, once the player does not see it go, or after thirty.
+      if (r.retired == null || r.v) r.stopped = null;
+      else {
+        r.stopped ??= session.t;
+        const d = gap(r, p, tr.L), still = session.t - r.stopped;
+        if (still > 30 || (still > 10 && (d > 25 || d < -290))) r.out = true;
+      }
     }
     // When three cars squeeze into a two-car gap, moving the middle car
     // sideways can recreate the previous contact. Settle the queue nose-to-tail.

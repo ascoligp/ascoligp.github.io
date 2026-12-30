@@ -87,6 +87,7 @@
     const lamps = roads(B, tr, scene);
     B.flush(scene);
     const shadow = AP.sector.sunlight(renderer, scene, sky);
+    const debris=AP.debris(scene,tr);
     const users = new Map(), bots = AP.grid.map(makeRival);
     const ghost = makeRival({ number: "", team: { color: "#82f6ff", accent: "#fff", name: "Ghost" } });
     const glass = new T.MeshBasicMaterial({ color: 0x7deeff, transparent: true, opacity: 0.26,
@@ -166,6 +167,12 @@
       car.rotation.set(road.pitch+(r.pitch||0), Math.atan2(-p.dx, -p.dz) - lean, road.roll+(r.roll||0), "YXZ");
       car.userData.setNumber?.(r.number);
       car.userData.deform(r.body);
+      const sag=car.userData.crack?.(r.broken,piece => debris.drop(piece,r,car,r.broke));
+      if (sag) {
+        car.position.y+=sag.y;
+        car.rotation.x+=sag.pitch;
+        car.rotation.z+=sag.roll;
+      }
       car.userData.drive(-(r.delta ?? steer * 0.3), r.travel / 0.36, r.brakes || false, r.flap, r);
       car.userData.seatWheels(path,p.i,rig,0.115*lift);
     }
@@ -176,6 +183,7 @@
       const touring = view.type === "tour",
         s = view.run,
         d = cfg.camera || 0;
+      debris.update(touring ? null : s);
       marker.visible = touring;
       traces[0].visible = touring && view.overview;
       traces[1].visible = touring && !view.overview;
@@ -235,7 +243,7 @@
         user.visible = true;
         align(user, p, r, r.yaw, r.steer, s.chassis);
         for (const bot of s.rivals) {
-          if (bot.finish) continue;
+          if (bot.finish || bot.out) continue;
           const b = bots[bot.id], sample = s.sampleFor(bot);
           align(b, sample, bot, bot.yaw, bot.steer);
           b.visible = b.position.distanceTo(user.position) < 280 &&

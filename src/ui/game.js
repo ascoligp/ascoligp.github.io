@@ -96,8 +96,8 @@
     txt("Danni", "Damage"),
     [
       ["safe", txt("Assenti", "Off"), txt("I contatti rallentano l’auto ma non la danneggiano.", "Contacts slow the car but do not damage it.")],
-      ["partial", txt("Parziali", "Partial"), txt("Gli urti causano metà dei danni. I box riparano l’auto.", "Half damage from impacts. Pit stops repair the car.")],
-      ["impact", txt("Reali", "Realistic"), txt("Un urto forte distrugge l’auto. Solo i box la riparano.", "A hard hit wrecks the car. Only the pits repair it.")],
+      ["partial", txt("Parziali", "Partial"), txt("Gli urti causano metà dei danni e rompono ali e sospensioni. I box riparano l’auto.", "Half damage from impacts, which can break wings and suspension. Pit stops repair the car.")],
+      ["impact", txt("Reali", "Realistic"), txt("Un urto forte distrugge l’auto. Sospensione o semiasse rotti: ritiro, anche per i rivali.", "A hard hit wrecks the car. Broken suspension or drive shaft: retirement, for rivals too.")],
     ],
   ];
   const sensitivitySetting = () => [
@@ -466,7 +466,7 @@
         c.stroke();
     }
     if (live && run) {
-      for (let b of run.rivals) if (!b.finish) dot(run.sampleFor(b), 8, b.team.color, b.team.color === "#101116" ? "#ced3df" : "#101520");
+      for (let b of run.rivals) if (!b.finish && !b.out) dot(run.sampleFor(b), 8, b.team.color, b.team.color === "#101116" ? "#ced3df" : "#101520");
       const replay = run.ghost;
       if (replay) dot(tr.at(replay.s), 9, "#79eeff", "#142531");
       dot(run.sample, 13, run.player.team.color, "#ffffff");
@@ -506,6 +506,18 @@
   function message(txt, dur = 1400) {
     flash = txt;
     flashEnd = performance.now() + dur;
+  }
+  // The worst part in a set of broken parts of simulation/breakage.js.
+  function brokenPart(parts) {
+    const { bit, arms, shafts, wheels } = AP.breakage;
+    return parts & wheels ? txt("Ruota persa", "Wheel lost")
+      : parts & shafts ? txt("Semiasse rotto", "Broken drive shaft")
+      : parts & arms ? txt("Sospensione rotta", "Broken suspension")
+      : parts & bit.rearWing ? txt("Ala posteriore persa", "Rear wing lost")
+      : parts & bit.nose ? txt("Muso e ala anteriore persi", "Nose and front wing lost")
+      : parts & (bit.wingL | bit.wingR) ? txt("Ala anteriore rotta", "Broken front wing")
+      : parts & (bit.endplateL | bit.endplateR) ? txt("Paratia dell’ala persa", "Wing endplate lost")
+      : txt("Fondo danneggiato", "Damaged floor");
   }
   function release() {
     key = {};
@@ -579,15 +591,17 @@
         action("menu", txt("Menu principale", "Main menu")) + "</div>", "menu");
       return;
     }
+    // The clock of a retired car stops with it, not with the rest of the field.
+    const out = run.player.out, time = run.time;
     run.classify();
-    const pb = record(run.time);
+    const pb = !out && record(time);
     show(
-      txt("Arrivo · " + run.position + "° posto", "Finish · P" + run.position),
+      out ? txt("Ritiro", "Retired") : txt("Arrivo · " + run.position + "° posto", "Finish · P" + run.position),
       '<div class="finish-ribbon">'+livery(run.player)+run.player.team.name+' · '+run.player.number+'</div>'+
       '<div class="over">' +
-        (pb ? txt("Nuovo record personale", "New personal best") : txt("Tempo finale", "Final time")) +
+        (out ? brokenPart(run.player.broken) : pb ? txt("Nuovo record personale", "New personal best") : txt("Tempo finale", "Final time")) +
         '</div><div class="record">' +
-        fmt(run.time) +
+        fmt(time) +
         "</div>" +
         run.lapTimes
           .map(
@@ -660,7 +674,7 @@
       message(txt("Box chiusi nell’ultimo giro", "Pits closed on the last lap"));
       return;
     }
-    if (run.player.pit >= 0) return;
+    if (run.player.pit >= 0 || run.player.retired != null) return;
     if (run.player.s >= 0 && mod(run.player.s, tr.L) >= tr.entry) {
       message(txt("Ingresso già superato", "Pit entry already passed"));
       return;
@@ -924,7 +938,7 @@
     if (e.code === "KeyX") shift(1);
     if (e.code === "KeyZ") shift(-1);
     if (e.code === "KeyM") toggleAudio();
-    if (e.code === "KeyR" && count <= 0 && !run.pitPilot) {
+    if (e.code === "KeyR" && count <= 0 && !run.pitPilot && run.player.retired == null) {
       run.resetRoad();
       message(txt("Riposizionamento · +2 s", "Reset · +2 s"));
     }
@@ -1006,7 +1020,8 @@
     if (thumbs.delete(id)) syncPedals();
     if (id !== stripPointer) return;
     stripPointer = null;
-    delete key.tilt;
+    // Still an analog input: the car keeps its countersteer.
+    key.tilt = 0;
     strip.classList.remove("held");
     place(0);
   }
@@ -1238,7 +1253,10 @@
         danger = true;
       }
     }
-    if (run.t - run.lastCut < 2.2) {
+    if (p.retired != null) {
+      warn = txt("Ritiro · ", "Retired · ") + brokenPart(p.broken);
+      danger = true;
+    } else if (run.t - run.lastCut < 2.2) {
       const result = run.cutResult;
       warn = txt("Giro annullato", "Lap invalid");
       if (result?.seconds) warn += " · +" + result.seconds + " s";
@@ -1250,7 +1268,7 @@
     $("notice").classList.toggle("danger", danger);
     const bp = document.querySelector("[data-act=pit]");
     if (bp) bp.setAttribute("aria-pressed", run.pitRequest || p.pit >= 0);
-    motor(rpm, p.throttle, Math.min(1, p.v/10) *
+    motor(p, !run.cfg.gearbox || run.pitPilot, Math.min(1, p.v/10) *
       clamp((Math.max(Math.abs(p.slipF),Math.abs(p.slipR))-0.07)*5 + p.wheelspin+p.lockup,0,1));
     drawMap(true);
   }
@@ -1351,6 +1369,14 @@
           run.warnedSet = run.pitVisits;
           message(txt("Gomme usurate · Prenota i box", "Worn tyres · Request a stop"), 3500);
         }
+        for (const r of run.rivals) if (r.retired != null && !r.farewell) {
+          r.farewell = true;
+          message((r.name || r.team.name + " " + r.number) + txt(" · ritiro", " · retired"), 2600);
+        }
+        if (run.broke && run.broke !== run.brokeShown) {
+          run.brokeShown = run.broke;
+          if (run.player.retired == null) message(brokenPart(run.broke.parts), 2600);
+        }
         if (run.hit && run.lastImpact !== run.feedbackAt) {
           run.feedbackAt = run.lastImpact;
           if (run.t-run.lastImpact < 0.16) {
@@ -1366,7 +1392,7 @@
       }
       wetFx(now);
       hud();
-      if (run.finished && run.race) {
+      if (run.finished && run.race && !run.player.out) {
         release();
         state="flag";
         $("touch").hidden=true;
