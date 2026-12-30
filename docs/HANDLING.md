@@ -36,17 +36,9 @@ All 144 timed laps in the four-input test completed without penalties. There was
 
 ## Phone and stick steering
 
-With an analog input (touch strip, tilt, gamepad stick) the steering value is a requested path curvature, not a rack angle. `analogRange` limits it to 0.145 1/m and to 26 m/s² times the available grip. The front wheels follow it with 0.4 rad of correction for each rad/s of yaw error, which is also an automatic countersteer. The throttle target fades between 0.08 and 0.22 rad of rear slip. In Assistita an analog input moves the lane at 35% of the speed of a key. Keys keep the plain rack, with identical results. Lifting the thumb from the strip leaves the input analog at zero.
+For forward driving in Assistita and Sport, touch, tilt and stick request a curvature capped at 0.145 1/m and 26 m/s² times available grip. Yaw feedback uses 0.4 in Assistita and 0.256 in Sport. The throttle target fades between 0.08 and 0.22 rad of rear slip. In Assistita the strip moves the requested lane at 35% of key speed. Releasing it returns the analog request to zero.
 
-Peak sideslip in Esperta on the straight at 2600 m, GAS at 100%, steering held for 0.5 s and then released, before → after (rad):
-
-| Entry speed | Half steering | Full steering |
-| --- | ---: | ---: |
-| 17 m/s | 0.51 → 0.09 | 1.14 → 0.20 |
-| 22 m/s | 0.41 → 0.09 | 0.99 → 0.22 |
-| 28 m/s | 0.21 → 0.06 | 0.74 → 0.16 |
-
-The lab driver, who knows the steering response, keeps the same lap times within 0.7 s. With the strip in dry Esperta it brushes the barriers once a lap, where it had no contact before. The correction is for a driver who steers by eye. It has not been measured on a physical phone. Full steering with full throttle between 60 and 100 km/h still slides the car in Esperta, and abrupt movements still make it weave in Sport and Esperta.
+Esperta retains direct steering and throttle even during a slide. Digital steering and reverse use the regular rack in all modes. The phone lab accounts for these different steering mappings.
 
 ## Historical baseline and results before cannon-es
 

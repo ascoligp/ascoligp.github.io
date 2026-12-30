@@ -1,6 +1,6 @@
 // CT27. Body axes forward/right, positive yaw to the right. SI throughout.
 // Forces and inertia are divided by mass (N/kg and kg m²/kg).
-if (typeof require==="function") require("./chassis.js");
+if (typeof require==="function") { require("./breakage.js"); require("./chassis.js"); }
 (function ({ clamp, lerp, smooth, mod, pitExit }) {
   const car = {
     front: 1.658, rear: 1.682, height: 0.27, inertia: 2.45,
@@ -36,7 +36,7 @@ if (typeof require==="function") require("./chassis.js");
     // A phone or a stick asks for a bend, not for a rack angle. Nobody feels the rear
     // step out through a screen: countersteer on the yaw error and ease the throttle.
     p.analog = !digital && key.tilt != null;
-    const ease = p.analog && !p.reverse;
+    const ease = p.analog && profile.stability>0 && !p.reverse;
     // Soften the first few ticks of a digital pedal, but never delay
     // lift-off or a brake input. Expert receives the raw trigger position.
     const gas = (key.go && !key.stop ? clamp(key.throttle ?? 1, 0, 1) : 0) *
@@ -44,7 +44,10 @@ if (typeof require==="function") require("./chassis.js");
     p.throttle = Math.min(gas,p.throttle+profile.pedal*dt);
     if (ease) {
       const k = p.steer * analogRange(p.v, traction);
-      p.delta = clamp(Math.atan(wheelbase*k) + 0.4*(k*p.v - p.yawRate), -car.lock, car.lock);
+      const request = Math.atan(wheelbase*k) + 0.4*profile.stability*(k*p.v - p.yawRate);
+      // Keep the front tyres near peak slip on assisted analog inputs.
+      const travel = Math.atan2(p.vy + car.front*p.yawRate, Math.max(p.v,4));
+      p.delta = clamp(clamp(request,travel-0.1,travel+0.1),-car.lock,car.lock);
     } else p.delta = steeringRange(p.v) * p.steer;
   }
 
@@ -154,12 +157,15 @@ if (typeof require==="function") require("./chassis.js");
   }
 
   function advance(run,p,dt,key) {
+    // A retired car has no drive: it rolls to a stop, and the driver can only steer it and brake harder.
+    if (p.retired!=null) key={...key,go:false,stop:true,pressure:key.stop ? key.pressure??1 : 0.3};
     const pit = p.pit>=0, path = pit ? run.tr.pit : run.tr;
     const q = run.sample, profile = p.finish ? profiles[0] : profiles[run.cfg.assist] || profiles[0];
     const grip = run.grip(p);
     commands(p,key,profile,grip*(1-car.wetLoss*run.water),dt);
-    recover(p,key,dt);
-    if (profile.pilot && !p.reverse) pilot(run,path,p,q,grip,dt);
+    if (p.retired==null) recover(p,key,dt);
+    const aero=car.downforce*p.v*p.v;
+    if (profile.pilot && !p.reverse && p.retired==null) pilot(run,path,p,q,grip*AP.breakage.margin(p.broken,aero/(car.grip+aero)),dt);
     p.brakes = p.pressure>0;
     if (!pit && !p.finish) run.updateDrs(p);
     run.autoGear(p);

@@ -56,7 +56,7 @@ assert.equal(readPad(device,{tilt:0.4},()=>{}).tilt,0.4);
 const tr = AP.trackFrom(require("../public/geo/track.json"));
 const { steeringRange, analogRange } = AP.vehicle;
 for (const [v, tilt] of [[17, 0.5], [22, 0.75], [28, 1]]) {
-  const run = new AP.Session(tr, { mode:0, assist:2 }), p = run.player;
+  const run = new AP.Session(tr, { mode:0, assist:1 }), p = run.player;
   Object.assign(p, { s:2600, pit:-1, outLap:0, v, lat:-2 });
   let slide = 0, turn = 0;
   for (let i = 0; i < 150 && run.lastImpact < 0; i++) {
@@ -66,6 +66,15 @@ for (const [v, tilt] of [[17, 0.5], [22, 0.75], [28, 1]]) {
   }
   // 0.51, 0.77 and 0.74 rad before the car countersteered.
   assert(turn > 0.2 && slide < 0.3, "at " + v + " m/s it slides " + slide.toFixed(2) + " rad");
+}
+// Even with the rear sliding, Expert must apply exactly the driver's
+// steering and throttle for both a stick and the steering strip.
+for (const tilt of [0,0.65,-0.65]) {
+  const expert = new AP.Session(tr,{mode:0,assist:2}), p = expert.player;
+  Object.assign(p,{s:2600,pit:-1,outLap:0,v:25,yawRate:0.6,slipR:0.24});
+  expert.step(1/90,{tilt,go:true,throttle:0.9});
+  assert.equal(p.delta,steeringRange(25)*p.steer);
+  assert.equal(p.throttle,0.9);
 }
 const keyed = new AP.Session(tr, { mode:0, assist:2 });
 Object.assign(keyed.player, { s:2600, pit:-1, outLap:0, v:40 });

@@ -1,4 +1,5 @@
-import { cp, rm, mkdir, writeFile } from "node:fs/promises";
+import { versionAssets } from "./version-assets.mjs";
+import { cp, readFile, rm, mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 process.chdir(root);
@@ -12,5 +13,7 @@ for (const path of [
   await cp("public/" + path, "dist/" + path, { recursive: true });
 }
 await cp("src", "dist/src", { recursive: true });
+const page = await readFile("dist/index.html", "utf8");
+await writeFile("dist/index.html", versionAssets(page, "dist"));
 await writeFile("dist/.nojekyll", "");
 console.log("Static game built in dist/");

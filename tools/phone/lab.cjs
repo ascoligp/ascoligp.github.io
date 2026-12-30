@@ -49,7 +49,7 @@ function pursuit(run, line, human, digital) {
   const k = 2*Math.sin(angle)/Math.max(4,Math.hypot(tx,tz));
   if (!run.cfg.assist) return AP.vehicle ? clamp((lat-p.lane)*0.45,-1,1) : (lat-p.lat)*0.12;
   // An analog input asks for a curvature, a key for a rack angle.
-  if (AP.vehicle?.analogRange && !digital)
+  if (AP.vehicle?.analogRange && !digital && run.cfg.assist !== 2)
     return k/AP.vehicle.analogRange(v,run.grip(p)*(1-AP.vehicle.car.wetLoss*run.water));
   if (AP.vehicle) return Math.atan(AP.vehicle.wheelbase*k)/AP.vehicle.steeringRange(v);
   // Pre-overhaul rack commanded curvature directly.

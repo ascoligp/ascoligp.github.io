@@ -15,6 +15,10 @@ for (const f of ["index.html", "style.css", "../src/ui/game.js"]) {
     if (file.endsWith(".js")) new Script(read(file, "utf8"), { filename: file });
   }
 }
+// Safari on iPhone ignores user-select without its prefix: holding a button would then select its text.
+const rules = read(join(root, "style.css"), "utf8").match(/[^{}]+\{[^{}]*\}/g);
+const selects = (rule, prefix) => new RegExp("[\\s;{]" + prefix + "user-select: *(\\w+)").exec(rule)?.[1];
+assert(rules.some((r) => selects(r, "-webkit-") === "none") && rules.every((r) => selects(r, "-webkit-") === selects(r, "")));
 const geo = "public/geo/";
 for (const name of ["box", "stay-out"]) {
   const clip = read(join(root, "assets", name + ".wav"));

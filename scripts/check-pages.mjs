@@ -1,4 +1,5 @@
 // Local, read-only release check. Run after npm run verify on main.
+import { versionAssets } from "./version-assets.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,7 +17,7 @@ assert(!excluded.length, "Multiplayer paths on main: " + excluded.join(", "));
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
 assert(!pkg.dependencies?.ws, "WebSocket service dependency belongs on develop");
 
-// The static build copies public/ and src/ unchanged. Catch stale files,
+// The static build versions script and stylesheet URLs only. Catch stale files,
 // untracked additions and accidental copies from another checkout.
 const remaining = new Set(readdirSync("dist", { recursive: true, withFileTypes: true })
   .filter(entry => !entry.isDirectory())
@@ -26,7 +27,9 @@ for (const path of tracked) {
   if (!/^(src\/|public\/|\.nojekyll$)/.test(path)) continue;
   const target = path.replace(/^public\//, "");
   assert(remaining.delete(target), "Missing build file: " + target);
-  assert(readFileSync("dist/" + target).equals(readFileSync(path)), "Stale build file: " + target);
+  const source = readFileSync(path);
+  const expected = target === "index.html" ? Buffer.from(versionAssets(source.toString(), "dist")) : source;
+  assert(readFileSync("dist/" + target).equals(expected), "Stale build file: " + target);
 }
 assert(!remaining.size, "Unexpected build files: " + [...remaining].join(", "));
 console.log("Static release checked against main at " + git("rev-parse", "--short", "HEAD"));

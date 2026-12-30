@@ -439,7 +439,7 @@
       for(const [p,pose] of crews) crew(p,pose,project,true);
       const replay = r.ghost;
       for (let b of (replay ? [replay] : r.rivals)
-        .filter((b) => !b.finish)
+        .filter((b) => !b.finish && !b.out)
         .sort((x, y) => AP.gap(a, y, tr.L) - AP.gap(a, x, tr.L)))
         if ((a.pit < 0) === (b.pit < 0) && AP.gap(a, b, tr.L) > 0 && AP.gap(a, b, tr.L) < 140) {
           let [x, y, k, d] = project(r.sampleFor(b), b.lat);
