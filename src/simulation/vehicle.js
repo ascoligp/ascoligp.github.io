@@ -37,7 +37,8 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     // A phone or a stick asks for a bend, not for a rack angle. Nobody feels the rear
     // step out through a screen: countersteer on the yaw error and ease the throttle.
     p.analog = !digital && key.tilt != null;
-    const ease = p.analog && profile.stability>0 && !p.reverse;
+    // Expert has no traction or stability control, so all its inputs need the same help.
+    const ease = !p.reverse && (p.analog || !profile.stability);
     // Soften the first few ticks of a digital pedal, but never delay
     // lift-off or a brake input. Expert receives the raw trigger position.
     const gas = (key.go && !key.stop ? clamp(key.throttle ?? 1, 0, 1) : 0) *
@@ -45,7 +46,7 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     p.throttle = Math.min(gas,p.throttle+profile.pedal*dt);
     if (ease) {
       const k = p.steer * analogRange(p.v, traction);
-      const request = Math.atan(wheelbase*k) + 0.4*profile.stability*(k*p.v - p.yawRate);
+      const request = Math.atan(wheelbase*k) + 0.4*(profile.stability || 1)*(k*p.v - p.yawRate);
       // Keep the front tyres near peak slip on assisted analog inputs.
       const travel = Math.atan2(p.vy + car.front*p.yawRate, Math.max(p.v,4));
       p.delta = clamp(clamp(request,travel-0.1,travel+0.1),-car.lock,car.lock);

@@ -52,7 +52,7 @@ A front tyre force now acts at 40% of the front track (`scrub`), and Sport stabi
 
 For forward driving in Assistita and Sport, touch, tilt and stick request a curvature capped at 0.145 1/m and 26 m/s² times available grip. Yaw feedback uses 0.4 in Assistita and 0.256 in Sport. The throttle target fades between 0.08 and 0.22 rad of rear slip. In Assistita the strip moves the requested lane at 35% of key speed. Releasing it returns the analog request to zero.
 
-Esperta retains direct steering and throttle even during a slide. Digital steering and reverse use the regular rack in all modes. The phone lab accounts for these different steering mappings.
+All inputs in Esperta, keys included, use the same curvature request with yaw feedback 0.4 and the same throttle fade, because it has no traction or stability control. Digital steering in Assistita and Sport, and reverse in all modes, use the regular rack. The phone lab accounts for these different steering mappings.
 
 ## Historical baseline and results before cannon-es
 
