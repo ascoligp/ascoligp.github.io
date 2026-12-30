@@ -12,7 +12,21 @@
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23ff3027' d='M1 26 12 6h7L8 26zm10 0L22 6h8L19 26z'/%3E%3C/svg%3E"
     />
-    <link rel="preload" href="assets/grid.png" as="image" />
+    <script>
+      // Start only the saved livery, before the game scripts or fonts.
+      (() => {
+        let car = 0;
+        try { car = JSON.parse(localStorage.getItem("cento27-game"))?.car || 0; } catch {}
+        const team = Number.isInteger(car) && car >= 0 && car < 12 ? Math.floor(car / 2) : 0;
+        const link = document.createElement("link");
+        link.rel = "preload";
+        link.as = "image";
+        link.type = "image/webp";
+        link.fetchPriority = "high";
+        link.href = "assets/covers/" + team + ".webp";
+        document.head.append(link);
+      })();
+    </script>
     <link rel="preload" href="assets/fonts/ci900.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -32,7 +46,7 @@
             d="M7 6h10c3 0 4 3 5 10 0 4-2 5-6 0H8c-4 5-6 4-6 0C3 9 4 6 7 6ZM6 11h4m-2-2v4m7-1h.2M18 10h.2"
           />
         </symbol>
-        <symbol id="timer" viewBox="0 0 24 24">
+        <symbol id="stopwatch" viewBox="0 0 24 24">
           <circle cx="12" cy="14" r="8.3" />
           <path d="M10 2h4m-2 0v3m6 3 2-2m-8 8 3.2-4" />
         </symbol>

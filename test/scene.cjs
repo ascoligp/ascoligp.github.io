@@ -100,7 +100,69 @@ for (const [x,z] of [[-197,-390],[344,0],[180,-318]])
   assert(Math.abs(land.high(x,z) - (land.waterLevel-2.4)) < 0.001);
 assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shops.length);
 const sector = new THREE.Scene(), batches = AP.geometry.batches({});
-AP.sector.build(batches, land, file("geo/osm.json"), tr);
+const risers = [], merli = [], spires = new Set();
+const schoolRows = new Map(), brickFronts = [];
+// Every edge of the Intervineas house needs a foundation and a wall,
+// even where the church replacement used to clip the re-entrant corner.
+const riverHouse = file("geo/osm.json").buildings[218][2];
+const walls = new Map();
+AP.sector.build({
+  ...batches,
+  push(mat, points, ...args) {
+    if (mat === "leopardi") risers.push(points);
+    if (mat === "umbertoWindows") {
+      const sill = points[0][1];
+      schoolRows.set(sill, (schoolRows.get(sill) || 0) + 1);
+    }
+    batches.push(mat, points, ...args);
+  },
+  quad(mat, a, b, c, d, ...args) {
+    if ((mat==="stone" || mat==="rubble") && a[0]>=-408 && a[0]<=-391 && a[2]>=-343 && a[2]<=-326) {
+      const i=riverHouse.findIndex(([x,z])=>x===a[0] && z===a[2]);
+      if (i>=0) {
+        const [u,v]=riverHouse[(i+1)%riverHouse.length];
+        if (b[0]===u && b[2]===v) walls.set(mat+i,[a,b,c,d]);
+      }
+    }
+    if (mat==="brick" && Math.hypot(a[0]+646,a[2]+289)<50 && Math.hypot(a[0]-b[0],a[2]-b[2])>30)
+      brickFronts.push([a,b,c,d]);
+    batches.quad(mat,a,b,c,d,...args);
+  },
+  box(p, w, h, d, ...args) {
+    if (p.x > -682 && p.x < -674 && p.z > -192 && p.z < -174 && p.y+h > 182.8)
+      merli.push(p.y+h);
+    if (p.x > -474 && p.x < -464 && p.y > 200 && p.z > -170 && p.z < -130)
+      spires.add(p.z);
+    batches.box(p,w,h,d,...args);
+  },
+}, land, file("geo/osm.json"), tr);
+for (const i of riverHouse.keys()) {
+  const lower=walls.get("rubble"+i), upper=walls.get("stone"+i);
+  assert(lower && upper, "Missing riverfront wall " + i);
+  assert.deepEqual(lower[3],upper[0]);
+  assert.deepEqual(lower[2],upper[1]);
+  assert(lower[0][1]<land.waterLevel && upper[3][1]>tr.tufilla.deck+10);
+}
+// Both street elevations meet at the corner and share sill heights.
+assert.equal(brickFronts.length,2);
+for (const [a,b] of [[0,1],[3,2]]) {
+  const corner = brickFronts[0][a], joint = brickFronts[1][b];
+  assert(corner.every((value,i)=>Math.abs(value-joint[i])<1e-6));
+}
+const rows = [...schoolRows.keys()].sort((a,b)=>a-b);
+assert.deepEqual(rows.map(y=>schoolRows.get(y)),[30,30,30,2,2,2]);
+assert.equal(risers.length,52);
+for (const [i,[low,,high]] of risers.entries()) {
+  assert(Math.abs(high[1]-low[1]-0.15)<1e-6);
+  if (i) {
+    assert(low[2]>risers[i-1][0][2]);
+    assert(Math.abs(low[1]-risers[i-1][2][1])<1e-6);
+  }
+}
+assert.equal(merli.length,2);
+assert.equal(merli[0],merli[1]);
+assert.equal(spires.size,2);
+assert(AP.sector.replaced(-495,-150,file("geo/osm.json")), "Remove the generic San Francesco");
 assert.equal(AP.centro.shops.length,13);
 assert.equal(AP.arringo.shops.length,28);
 for (const pin of AP.arringo.shops) assert(AP.sector.shops.includes(pin));
@@ -113,7 +175,19 @@ const towerRing = file("geo/osm.json").buildings.find(b => b[3] === "Torre campa
 const tx = towerRing.reduce((sum,v)=>sum+v[0],0)/towerRing.length;
 const tz = towerRing.reduce((sum,v)=>sum+v[1],0)/towerRing.length+2;
 AP.landmarks.campanile(batches,{x:tx,y:land.streetLevel(tx,tz),z:tz,dx:1,dz:0});
-AP.city.neighbourhood(batches, land, file("geo/osm.json"));
+const horses = new Set();
+AP.city.neighbourhood({
+  ...batches,
+  quad(mat, a, b, c, d, tint, ...rest) {
+    if (mat==="plain" && tint===0x465b55) {
+      const basin=a[0]<-347 ? -371.1 : -323.29;
+      assert(Math.abs(a[0]-basin)<3 && Math.abs(a[2]-43)<1.1);
+      horses.add(basin+Math.sign(a[0]-basin));
+    }
+    batches.quad(mat,a,b,c,d,tint,...rest);
+  }
+}, land, file("geo/osm.json"));
+assert.equal(horses.size,4,"Two outward-facing bronzes per basin");
 AP.landmarks.streetLights(batches, tr, land, file("geo/osm.json"));
 batches.flush(sector);
 // Each freestanding light starts below the terrain and reaches the shaft.
@@ -177,6 +251,21 @@ for (const [id,[nodes,faces]] of roofs.entries()) {
     covered += area(face.map(i => points[i]));
   }
   assert(Math.abs(covered-area(ring))<0.08, "Roof area for building " + id);
+  // Check the emitted triangles too. Double-sided materials can hide
+  // both a reversed face and a hole in a valley at driving height.
+  let tiled = 0;
+  AP.city.hipRoof({
+    box() {},
+    push(name, vertices, tint, light, uv, indices) {
+      for (let j=0; j<indices.length; j+=3) {
+        const a=vertices[indices[j]], b=vertices[indices[j+1]], c=vertices[indices[j+2]];
+        const ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
+        assert(ny>0, "Inverted or collapsed roof on building " + id);
+        tiled += ny/2;
+      }
+    },
+  }, ring, buildings[id][0], 0xffffff, null, "coppi", roofs[id]);
+  assert(Math.abs(tiled-area(ring))<0.08, "Incomplete roof on building " + id);
 }
 const ruins = file("geo/osm.json").buildings.filter(([, , poly]) =>
   poly.length === 4 && poly.every(([x, z]) => AP.landmarks.inTheatre(x, z)));
@@ -232,17 +321,38 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const world = await makeWorld({}, tr, osm, land, {}, () => {}, city);
   world.render({ run, count: 2 }, { weather: 0, camera: 0 });
   const service = new AP.Session(tr, {mode:1});
-  for (const p of [service.player,service.rivals[0]])
+  const guest=service.rivals.find(p=>p.id===2); // First neighbouring sestiere, 24 m ahead.
+  for (const p of [service.player,guest])
     Object.assign(p,{pit:AP.pitRules.stop(p.id),lat:AP.pitRules.offset,pitTime:1.55,pendingTyre:1});
   world.render({run:service,count:0},{weather:0,camera:0});
   const crew=drawn.children.filter(o=>o.name==="Pit crew");
   assert.equal(crew.length,3);
   const suits=drawn.children.filter(o=>o.name==="Pit suit");
-  assert.equal(suits.filter(o=>o.visible).length,12);
+  const [near,far]=suits;
+  assert.equal(near.count,30);
+  assert.equal(far.count,0);
+  assert(near.isInstancedMesh && near.material===far.material);
+  assert(far.geometry.index.count<near.geometry.index.count/2);
   for(const suit of suits) assert(suit.geometry.attributes.position.array.every(Number.isFinite));
   assert(crew.every(o=>o.visible && o.count>=8 && o.instanceMatrix.array.every(Number.isFinite)));
-  assert.equal(crew[2].count,8*5);
+  // Both the four used wheels and the four fresh ones are in hand.
+  assert.equal(crew[2].count,2*8*7);
+  const {tile}=near.geometry.attributes;
+  assert.notEqual(tile.getX(0),tile.getX(15));
+  assert(suits.every(o=>o.geometry.attributes.uv.count===o.geometry.attributes.position.count));
   for(const mesh of crew) assert(mesh.count<=mesh.instanceMatrix.count);
+  // Two simultaneous stops must conserve both sets of tyres across
+  // removal, exchange and installation, including the staggered hand-offs.
+  for(const time of [0.2,0.68,0.72,1.3,1.98,2.02,2.45,2.9]) {
+    service.player.pitTime=guest.pitTime=3-time;
+    world.render({run:service,count:0},{weather:0,camera:0});
+    const cars=drawn.children.filter(o=>o.name.startsWith("CT27") && o.visible);
+    let fitted=0;
+    for(const car of cars) for(const axle of car.children.filter(o=>o.userData.toe!=null))
+      if(axle.children[0].visible) fitted++;
+    assert.equal(fitted+crew[2].count/7,cars.length*4+8,"Wheel exchange at "+time);
+    assert(suits.every(o=>o.geometry.attributes.position.array.every(Number.isFinite)));
+  }
   const driver=service.player, marks=driver.pit;
   driver.pitTime=0;
   driver.pit=marks-61;
@@ -261,6 +371,28 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   world.render({run,count:0},{weather:0,camera:0});
   assert(crew.every(o=>!o.visible && o.count===0));
   assert(suits.every(o=>!o.visible));
+  // Budget the entire service lane, including the case where every car
+  // stops at once. Only the bays around the viewer need detailed tools.
+  const pitScene=new THREE.Scene(),updateCrew=AP.pitCrew(pitScene);
+  const busy=new AP.Session(tr,{mode:1,car:4});
+  for(const p of busy.cars)
+    Object.assign(p,{pit:AP.pitRules.stop(p.id),lat:AP.pitRules.offset,pitTime:1.55,pendingTyre:1});
+  updateCrew(busy);
+  const batches=pitScene.children.filter(m=>m.visible);
+  assert(batches.length<=6);
+  const uniforms=batches.filter(m=>m.name==="Pit suit");
+  assert.equal(uniforms.length,2);
+  assert(uniforms.reduce((n,m)=>n+m.count,0)>=15*9);
+  for(const m of uniforms) {
+    const {action,tile}=m.geometry.attributes;
+    assert(m.count<=m.instanceMatrix.count && m.count%15===0);
+    for(let i=0;i<m.count;i++) {
+      assert(action.getX(i)>=0 && action.getX(i)<AP.pitSuit.frames);
+      assert(tile.getX(i)>=0 && tile.getX(i)<3 && tile.getY(i)>=0 && tile.getY(i)<2);
+    }
+  }
+  updateCrew(null);
+  assert(pitScene.children.every(m=>!m.visible));
   const chase = new AP.Session(tr, { mode: 0, weather: 0, assist: 1 });
   for (const [s,v,yaw,lat,heave] of [[0,0,0,0,0],[680,75,0,2,0.04],[3290,5,1.25,-1,-0.05]]) {
     Object.assign(chase.player,{s,v,yaw,lat,heave,pit:-1});
@@ -298,6 +430,16 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   console.log("Wheel contacts measured",measured,"max error (mm)",largest*1000);
   world.render({ run, count: 2 }, { weather: 0, camera: 0 });
   const modelled = drawn.children.filter((o) => o.name.startsWith("city-"));
+  // Test actual packed walls at the edge of replacement landmarks.
+  // Cast from just outside a storey toward the centre of its OSM edge.
+  for (const [id,i,y] of [[31,1,168],[319,0,158],[362,6,162],[683,1,148]]) {
+    const poly=buildings[id][2], [x,z]=poly[i], [u,v]=poly[(i+1)%poly.length];
+    const inward=new THREE.Vector3(v-z,0,x-u).normalize();
+    const centre=new THREE.Vector3((x+u)/2,y,(z+v)/2);
+    const probe=new THREE.Raycaster(centre.addScaledVector(inward,-0.2),inward,0.17,0.23);
+    assert(probe.intersectObjects(modelled,false).length, "Missing party wall on building "+id);
+  }
+  assert(AP.sector.replaced(-404.69,-328.56,osm), "Detached eave above the Intervineas house");
   const maggiore = modelled.filter(o => o.name === "city-maggiore");
   assert(maggiore.length && maggiore.every(o => o.material.name === "stone"));
   assert(!modelled.some(o => /^city-@2[3456]$/.test(o.name)));

@@ -91,7 +91,10 @@
       c.beginPath();
       c.ellipse(0, 0, 1.22, 0.19, 0, 0, pi * 2);
       c.fill();
+      const t=driver.pitTime ? Math.max(0,3-driver.pitTime) : 0;
+      if(t) c.translate(0,-0.115*AP.servicePose(driver,0).lift);
       for (let i of [-1, 1]) {
+        if(t && AP.tyreChange(t,i<0?0:2).off) continue;
         box(i * 0.65 - 0.14, -1.16, 0.28, 0.39, "#17171b");
         box(i * 0.65 - 0.12, -1.16, 0.025, 0.36, "#555354");
         polygon(
@@ -120,6 +123,7 @@
       box(-0.12, -1.25, 0.24, 0.89, "#191a1c");
       box(-0.07, -1.18, 0.14, 0.67, accent);
       for (let i of [-1, 1]) {
+        if(t && AP.tyreChange(t,i<0?1:3).off) continue;
         let x = i * 0.806;
         const g = c.createLinearGradient(x - 0.21, 0, x + 0.21, 0);
         g.addColorStop(0, "#111015");
@@ -130,7 +134,7 @@
         c.beginPath();
         c.roundRect(x - 0.224, -0.753, 0.448, 0.78, 0.082);
         c.fill();
-        box(x - 0.174, -0.67, 0.036, 0.49, AP.tyres[driver.compound]?.color || "#45454b");
+        box(x - 0.174, -0.67, 0.036, 0.49, AP.tyres[t>1.5 ? driver.pendingTyre : driver.compound]?.color || "#45454b");
         box(x - 0.17, -0.413, 0.35, 0.04, "#26262c");
       }
       box(-0.56, -0.27, 1.12, 0.24, "#15141c");
@@ -154,12 +158,12 @@
     function crew(driver,pose,project,front) {
       const {color,accent}=driver.team;
       const travel=AP.smooth(pose.inbound)*(1-AP.smooth(pose.outbound));
-      const bend=AP.smooth(pose.t/0.55)*(1-AP.smooth(pose.away/0.46));
+      const bend=AP.smooth((12-pose.distance)/10)*(1-AP.smooth(pose.away/0.46));
       const sway=0.1*Math.sin(travel*24)*Math.sin(Math.PI*travel);
-      function person(r,d,kneel,role) {
+      function person(r,d,kneel,role,tyre) {
         const [x,y,k,depth]=project(tr.pit.at(AP.pitRules.stop(driver.id)+d),
           AP.pitRules.offset+lerp(3.2,r,travel));
-        if(depth<1) return;
+        if(depth<1 || depth>80) return;
         c.save();
         c.translate(x,y);
         c.scale(k,k);
@@ -167,6 +171,8 @@
         box(-0.15,h+0.2,0.3,-h-0.25,color);
         box(-0.19,-0.13,0.41,0.14,"#161a20");
         box(-0.22,h+0.2,0.44,0.14,accent);
+        box(-0.15,h+0.38,0.3,0.1,"#171920");
+        box(-0.15,h+0.65,0.3,0.045,"#111318");
         const disc=(a,b,r,tint)=>{
           c.fillStyle=tint;
           c.beginPath();
@@ -188,19 +194,29 @@
         } else if(role==="jack") {
           box(-0.25,-0.11,0.5,0.11,accent);
           box(-0.06,h+0.4,0.12,-h-0.4,"#9ea2a8");
-        } else if(kneel>0) {
-          const {pull}=pose;
-          box(r>0?-0.68:0,-0.46,0.68,0.14,accent);
-          if(pull) {
-            const x=Math.sign(r)*(pull*0.52-0.8), y=-0.79+0.12*pull;
-            box(x-0.18,y,0.36,0.68,"#17171b");
-            box(x-0.15,y,0.03,0.68,AP.tyres[pose.t<1.53?driver.compound:driver.pendingTyre].color);
+        } else if(role==="carrier") {
+          if(tyre!=null) {
+            const x=-Math.sign(r)*0.28;
+            box(x-0.18,-0.78,0.36,0.72,"#17171b");
+            box(x-0.15,-0.75,0.03,0.66,AP.tyres[tyre].color);
           }
+        } else if(kneel>0) {
+          box(r>0?-0.68:0,-0.46,0.68,0.14,accent);
         }
         c.restore();
       }
-      person(front?1.69:1.13*(1-bend),front?3.4:-3.6,front?0:bend,front?"flag":"jack");
-      for(const side of [-1,1]) person(side*(1.9-bend*0.26),front?1.66:-1.68,bend);
+      if(front) person(1.9,4.92,0,"flag");
+      person((front?1.44:1.26)*(1-AP.smooth(pose.t/0.25)*AP.smooth((3-pose.t)/0.38)),
+        front?3.82:-3.82,pose.lift*0.52,"jack");
+      for(const side of [-1,1]) {
+        const d=front?1.66:-1.68, dir=Math.sign(d);
+        const change=AP.tyreChange(pose.t,(side<0?0:2)+(front?0:1));
+        person(side*1.52,d+dir*(0.6+0.48*change.remove),bend,"carrier",
+          change.removed ? (driver.served?driver.usedCompound??driver.compound:driver.compound) : null);
+        person(side*1.52,d-dir*(1.08-0.48*change.fit),bend,"carrier",
+          !change.fitted ? (driver.pendingTyre??driver.compound) : null);
+        person(side*(1.85+0.36*change.retract),d,bend);
+      }
     }
     const cityIndex = tr.nodes.map((p, i) => {
       if (i % 5) return [];
@@ -325,37 +341,62 @@
             const rise = tr.tufilla.bankRise;
             polygon([project(p, w - 2), project(q, b - 2), project(q, b - 2, rise(q)), project(p, w - 2, rise(p))], "#b9a284");
           }
-          const r0 = path === tr ? AP.runoff(roadS,side) : 0;
-          const r1 = path === tr ? AP.runoff(mod(q.s,tr.L),side) : 0;
-          const outer=w+side*r0, end=b+side*r1;
-          if (r0 || r1) {
-            polygon([u,v,project(q,end),project(p,outer)],"#baa99b");
-            polygon([u,v,project(q,b+side*Math.min(1.05,r1)),project(p,w+side*Math.min(1.05,r0))],
-              p.i%2 ? "#cd3030" : "#fff8ec");
+          const first=path===tr ? AP.shoulder(roadS,side) : null;
+          const last=path===tr ? AP.shoulder(mod(q.s,tr.L),side) : null;
+          const outer=w+side*(first?.space||0), end=b+side*(last?.space||0);
+          if (first?.space || last?.space) {
+            polygon([u,v,project(q,end),project(p,outer)],wet?"#444b52":"#525356");
+            if(first.width || last.width)
+              polygon([u,v,project(q,b+side*last.width),project(p,w+side*first.width)],
+                p.i%2 ? "#cd3030" : "#fff8ec");
           }
+          let inset=path===tr ? 0 : 0.18, nextInset=inset;
           if (path===tr && roadS>=3268 && roadS<3325 && !AP.hasBarrier(roadS,side)) {
-            polygon([u,v,project(q,b-side*1.21),project(p,w-side*1.21)],p.i%2?"#df322a":"#fff7e6");
+            inset=AP.arringoKerb(roadS,side).width;
+            nextInset=AP.arringoKerb(mod(q.s,tr.L),side).width;
+            polygon([u,v,project(q,b-side*nextInset),project(p,w-side*inset)],p.i%2?"#df322a":"#fff7e6");
           }
           const returning = path === tr.pit && p.s >= AP.pitExit.line;
           if (returning && side < 0) polygon([u,v,project(q,b+0.22),project(p,w+0.22)],"#fff");
           if (path === tr ? AP.hasBarrier(roadS,side) && !(side>0 && roadS>tr.entry-4 && roadS<tr.entry+AP.pitRules.fork) && !(side>0 && roadS>=tr.exit-44 && roadS<tr.exit-9)
             : side < 0 ? p.s>=AP.pitRules.divider && !returning : p.s>=10 && p.s < 119 || (p.s > 267 && p.s < path.L-9))
-            polygon([project(p,outer),project(q,end),project(q,end,1.1),project(p,outer,1.1)],turn ? "#dd3425" : "#e9ebea");
+          {
+            const type=path===tr ? AP.protection(roadS,side) : "concrete";
+            const col=type==="impact" ? (turn?"#de2a23":"#f5f4ed") : type==="rail"?"#969da2":"#c3c4c0";
+            polygon([project(p,outer),project(q,end),project(q,end,1.04),project(p,outer,1.04)],col);
+            if(type!=="concrete") for(const y of [0.31,0.68])
+              polygon([project(p,outer,y),project(q,end,y),project(q,end,y+0.055),project(p,outer,y+0.055)],"#43464b");
+          }
           polygon(
-            [project(p, w - side * (r0 ? 0.16 : 0.34)), project(p, w - side * (r0 ? 0 : 0.18)),
-              project(q, b - side * (r1 ? 0 : 0.18)), project(q, b - side * (r1 ? 0.16 : 0.34))],
+            [project(p,w-side*(inset+0.16)),project(p,w-side*inset),
+              project(q,b-side*nextInset),project(q,b-side*(nextInset+0.16))],
             "#fffefa",
           );
         }
-        const { crossing, radius, spring, deck } = tr.tufilla;
-        if (path === tr && mod(p.s, tr.L) < crossing && mod(q.s, tr.L) >= crossing) {
-          const g = tr.at(crossing), top = deck - g.y + 1;
-          const bottom = (d) => Math.abs(d) > radius ? 0 : spring + Math.sqrt(Math.max(0, radius ** 2 - d ** 2));
-          for (let j = -16; j < 16; j++) {
-            const x = j * 0.8, y = x + 0.8;
-            polygon([project(g, x, bottom(x)), project(g, y, bottom(y)), project(g, y, top), project(g, x, top)],
-              j % 2 ? "#cdbb9e" : "#c4b397");
+        // Devices without WebGL use the same straight piers and clear spans.
+        if (path===tr) for (const portal of tr.tufilla.passages) {
+          const {centre,half,radius:r,spring}=portal;
+          const start=mod(p.s,tr.L), end=start+q.s-p.s;
+          if (end<centre-half || start>centre+half) continue;
+          const a=tr.at(Math.max(centre-half,start)), b=tr.at(Math.min(centre+half,end));
+          for (const side of [-r,r])
+            polygon([project(a,side),project(b,side),project(b,side,spring),project(a,side,spring)],"#80776c");
+          if (start>centre-half) continue;
+          const gate=portal===tr.tufilla.gateway;
+          const top=gate ? 12 : tr.tufilla.deck-a.y+1, extent=gate ? 6.7 : 12;
+          for (const side of [-1,1]) {
+            const x=side*r,y=side*extent;
+            polygon([project(a,x,-1),project(a,y,-1),project(a,y,top),project(a,x,top)],"#c8bba6");
           }
+          const arc=(i,d)=>project(a,d*Math.cos(i*Math.PI/20),spring+d*Math.sin(i*Math.PI/20));
+          for(let i=0;i<20;i++) {
+            const u=arc(i,r),v=arc(i+1,r);
+            polygon([u,v,project(a,r*Math.cos((i+1)*Math.PI/20),top),
+              project(a,r*Math.cos(i*Math.PI/20),top)],"#c8bba6");
+          }
+          // Paint the entire trim last so the next spandrel cannot clip it.
+          for(let i=0;i<20;i++)
+            polygon([arc(i,r),arc(i+1,r),arc(i+1,r+0.5),arc(i,r+0.5)],i%2?"#ded4c2":"#ece1cf");
         }
         if (path !== tr) {
           const bay = AP.grid.find(d => Math.abs(p.s - AP.pitRules.stop(d.id)) < 4.4);

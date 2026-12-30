@@ -63,7 +63,7 @@
       "mode",
       txt("Modalità", "Mode"),
       [
-        ["timer", txt("Prova a tempo", "Time trial"), txt("Giri liberi senza limite. Insegui il fantasma del tuo giro migliore.", "Unlimited laps. Chase the ghost of your fastest clean lap.")],
+        ["stopwatch", txt("Prova a tempo", "Time trial"), txt("Giri liberi senza limite. Insegui il fantasma del tuo giro migliore.", "Unlimited laps. Chase the ghost of your fastest clean lap.")],
         ["flag", txt("Gara", "Race"), txt("12 monoposto, 6 sestieri. Scegli giri, qualifiche e degrado gomme nel menu principale.", "12 cars, 6 sestieri. Set laps, qualifying and tyre wear on the main menu.")],
       ],
     ],
@@ -87,7 +87,7 @@
           txt("Arcade · Tieni premuto il gas e scegli la traiettoria. La vettura aiuta a curvare e frenare.", "Arcade · Hold the throttle and pick your line. Steering and braking assistance."),
         ],
         ["steer", "Sport", txt("Simcade · Sterzo e frenata manuali, gas progressivo, ABS e controllo di trazione.", "Simcade · Manual steering and braking, progressive throttle, ABS and traction control.")],
-        ["expert", txt("Esperta", "Expert"), txt("Simulazione · Niente ABS né controllo di trazione. Solo un controsterzo automatico contro i testacoda.", "Simulation · No ABS or traction control. Only automatic countersteer against spins.")],
+        ["expert", txt("Esperta", "Expert"), txt("Simulazione · Gas diretto, nessun aiuto. Dosa i pedali per evitare pattinamenti e bloccaggi.", "Simulation · Direct throttle, no aids. Modulate both pedals to avoid wheelspin and lock-ups.")],
       ],
     ],
   ];
@@ -148,8 +148,13 @@
     const grid=phase==="grid";
     const names=[txt("Morbide","Soft"),txt("Dure","Hard"),txt("Bagnato","Wet")];
     const notes=[txt("Massima aderenza","Peak grip"),txt("Passo costante","Steady pace"),txt("Pioggia e ristagni","Standing water")];
+    if (run.qualifying) {
+      notes[0]=txt("1 giro al top","1 peak lap");
+      notes[1]=txt("2 giri al top","2 peak laps");
+      notes[2]=txt("3 giri sul bagnato","3 laps in the wet");
+    }
     const wet=run.water>0.25;
-    const title=grid ? txt("Gomme di partenza","Starting tyres") : txt("Cambio gomme","Change tyres");
+    const title=grid && run.qualifying ? txt("Qualifiche · 10 min","Qualifying · 10 min") : grid ? txt("Gomme di partenza","Starting tyres") : txt("Cambio gomme","Change tyres");
     $("inside").innerHTML='<div class="modalHead"><h2>'+title+'</h2>'+
       (grid ? btn(online ? "dismiss" : "menu","x",online ? txt("Chiudi","Close") : txt("Torna al menu","Back to menu")) : '<b class="stop-clock">0:00.000</b>')+
       '</div><div class="tyre-info">'+icon(wet ? "rain" : run.clouds>0.5 ? "variable" : "sun")+'<span>'+surfaceLabel()+'</span>'+
@@ -186,7 +191,7 @@
       '<button data-act="car">' + livery(d) + d.team.name + ' · ' + cfg.number + icon("down") + '</button>' +
       (cfg.mode ? '<button data-act="laps">' + cfg.laps + (cfg.laps === 1 ? txt(" giro", " lap") : txt(" giri", " laps")) +
         icon("down") + '</button>' +
-        toggle("qualifying", txt("Qualifiche", "Qualifying"), txt("Qualifiche senza degrado", "Qualifying without wear")) +
+        toggle("qualifying", txt("Qualifiche", "Qualifying"), txt("10 min · Partenza dai box", "10 min · Pit lane start")) +
         toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("La durata dipende dalla mescola", "Life depends on compound")) +
         '<button data-act="damage">' + icon(damageSetting()[2][cfg.damage][0]) + txt("Danni: ", "Damage: ") + damageSetting()[2][cfg.damage][1].toLowerCase() +
         icon("down") + '</button>' : "") +
@@ -332,7 +337,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + multi + '</p><p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Scorri verso l’alto per ridurre la pressione sul pedale. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. In prova parti dai box. Il primo giro serve a prepararti. Prenota la sosta prima di lasciare Piazza Arringo e scegli le gomme appena entra il limitatore con 1, 2 o 3. Il tempo continua a scorrere. Al segnale END 60 riprendi la guida. Resta a destra della linea bianca continua fino alla sua fine davanti alla statua di Cecco d’Ascoli. Con il degrado attivo, controlla la percentuale di gomma rimasta. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. La frenata chiude l’ala fino alla successiva linea bianca DRS. Alla chicane del Duomo l’ala si chiude anche se non freni. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. Il taglio costa 3 secondi solo quando tutte e quattro le gomme perdono il contatto con l’asfalto e la linea bianca. Tagli e riposizionamenti annullano il giro in prova e in qualifica.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. Slide upwards to ease off either pedal. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. Time trials begin with an out lap from the pits. Request a stop before leaving Piazza Arringo and pick tyres when the limiter engages with 1, 2 or 3. The clock keeps running. Take control at END 60. Stay to the right of the solid white line until it ends by the statue of Cecco d’Ascoli. With wear enabled, watch the tyre life indicator. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Braking closes the flap until the next white DRS line. The flap also closes at the cathedral chicane if you coast in. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. A cut costs 3 seconds only when all four tyres lose contact with the asphalt and white line. Cuts and resets invalidate time trial and qualifying laps.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + multi + '</p><p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Scorri verso l’alto per ridurre la pressione sul pedale. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. In prova parti dai box. Il primo giro serve a prepararti. Prenota la sosta prima di lasciare Piazza Arringo e scegli le gomme appena entra il limitatore con 1, 2 o 3. Il tempo continua a scorrere. Al segnale END 60 riprendi la guida. Resta a destra della linea bianca continua fino alla sua fine davanti alla statua di Cecco d’Ascoli. Con il degrado attivo, controlla la percentuale di gomma rimasta. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. La frenata chiude l’ala fino alla successiva linea bianca DRS. Alla chicane del Duomo l’ala si chiude anche se non freni. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. La linea bianca fa parte della pista. Se esci con tutte e quattro le gomme, il giro viene annullato. In gara un vantaggio al rientro può costare un avviso, 2 o 5 secondi. Ogni terzo avviso costa 5 secondi. In qualifica puoi continuare con le stesse gomme dopo il picco di aderenza o prenotare i box per un set nuovo. Nelle vie di fuga asfaltate hai meno aderenza. Anche il riposizionamento annulla il giro.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. Slide upwards to ease off either pedal. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. Time trials begin with an out lap from the pits. Request a stop before leaving Piazza Arringo and pick tyres when the limiter engages with 1, 2 or 3. The clock keeps running. Take control at END 60. Stay to the right of the solid white line until it ends by the statue of Cecco d’Ascoli. With wear enabled, watch the tyre life indicator. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Braking closes the flap until the next white DRS line. The flap also closes at the cathedral chicane if you coast in. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. The white line is part of the track. Going beyond it with all four tyres invalidates the lap. Keeping an advantage in a race can cost a warning, 2 or 5 seconds. Every third warning costs 5 seconds. In qualifying, keep pushing past peak grip or request a fresh set. Paved run-offs have less grip. Resetting also invalidates the lap.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -970,15 +975,10 @@
   document.addEventListener("pointerdown", (e) => {
     const act = e.button === 0 && (e.target.closest("[data-act=pit]") ? pit : e.target.closest("[data-act=drs]") ? drs :
       e.target.closest("[data-act=upshift]") ? () => shift(1) : e.target.closest("[data-act=downshift]") && (() => shift(-1)));
-    if (!act) return;
+    if (!act || !driving()) return;
     e.preventDefault();
     act();
   });
-  // Safari on iPhone starts its selection and its magnifier from the touch, whatever happens to the pointer event.
-  // The driving controls act on the pointer, so they lose nothing without the click that follows.
-  document.addEventListener("touchstart", (e) => {
-    if (e.cancelable && e.target.closest?.("#touch, [data-act=pit], [data-act=drs]")) e.preventDefault();
-  }, { passive: false });
   modal.addEventListener("cancel", (e) => {
     e.preventDefault();
     closePanel();
@@ -1049,85 +1049,138 @@
     key.tilt = sensor.steer(cfg.sensitivity);
     place(key.tilt);
   });
-  // A room race cannot wait for one driver: losing the focus only lets go of the controls.
-  addEventListener("blur", () => {
+  function interrupt() {
     release();
     if (!online) pause();
-  });
+  }
+  addEventListener("blur", interrupt);
+  addEventListener("pagehide", interrupt);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) return;
-    if (online) release();
-    else pause();
+    if (document.hidden) interrupt();
   });
-  // One thumb works both pedals: it slides from one to the other without leaving the glass.
+
+  // One owner for steering, independent contacts on the sliding pedals.
+  // Touch identifiers and numeric Pointer IDs are separate namespaces.
+  const game = $("game"), strip = $("strip"), knob = strip.firstElementChild;
   const pedalKeys = [...document.querySelectorAll("[data-key]")], thumbs = new Map();
-  function tread(id, pedal, origin) {
-    if (pedal) thumbs.set(id, {pedal, y:origin, amount:1});
-    else thumbs.delete(id);
-    syncPedals();
-  }
-  function syncPedals() {
-    for (const b of pedalKeys) {
-      const amount = Math.max(0,...[...thumbs.values()].map(t=>t.pedal===b ? t.amount : 0));
-      const on = amount>0;
-      key[b.dataset.key==="go" ? "throttle" : "pressure"]=amount||1;
-      key[b.dataset.key] = on;
-      b.classList.toggle("held", on);
-    }
-  }
-  for (let el of pedalKeys) {
-    el.onpointerdown = (e) => {
-      e.preventDefault();
-      el.setPointerCapture(e.pointerId);
-      tread(e.pointerId, el, e.clientY);
-    };
-    el.onpointermove = (e) => {
-      const under = pedalKeys.find((b) => {
-        const r = b.getBoundingClientRect();
-        return e.clientX >= r.left && e.clientX <= r.right;
-      });
-      const press=thumbs.get(e.pointerId);
-      if (!press) return;
-      if (under && under!==press.pedal) tread(e.pointerId,under,e.clientY);
-      else {
-        press.amount=clamp(1+(e.clientY-press.y)/clamp(innerHeight*0.23,72,112),0.05,1);
-        syncPedals();
-      }
-    };
-    el.onpointerup = el.onlostpointercapture = el.onpointercancel = (e) => tread(e.pointerId);
-    el.oncontextmenu = (e) => e.preventDefault();
-  }
-  // The steering strip: the distance of the thumb from the centre is the steering angle.
   let stripPointer = null;
-  const strip = $("strip"), knob = strip.firstElementChild;
-  // The knob is 30 px wide and stays inside the strip.
   const place = (at) => (knob.style.left = "calc(50% + " + at + " * (50% - 15px))");
-  function thumb(e) {
-    const r = strip.getBoundingClientRect(),
-      offset = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1);
+  const driving = () => state === "drive" && !picking && !modal.open;
+  function steerThumb(x) {
+    const r = strip.getBoundingClientRect();
+    if (!r.width) return;
+    const offset = clamp(((x - r.left) / r.width) * 2 - 1, -1, 1);
     key.tilt = AP.strip(offset);
     place(offset);
   }
-  strip.onpointerdown = (e) => {
-    e.preventDefault();
-    if (stripPointer !== null) return;
-    stripPointer = e.pointerId;
-    strip.setPointerCapture(e.pointerId);
-    strip.classList.add("held");
-    thumb(e);
-  };
-  strip.onpointermove = (e) => {
-    if (stripPointer === e.pointerId) thumb(e);
-  };
-  strip.onpointerup = strip.onlostpointercapture = strip.onpointercancel = (e) => {
-    if (e.pointerId !== stripPointer) return;
+  function syncPedals() {
+    for (const b of pedalKeys) {
+      let amount = 0;
+      for (const press of thumbs.values()) {
+        if (press.pedal === b) amount = Math.max(amount, press.amount);
+      }
+      key[b.dataset.key === "go" ? "throttle" : "pressure"] = amount || 1;
+      key[b.dataset.key] = amount > 0;
+      b.classList.toggle("held", amount > 0);
+    }
+  }
+  function hold(id, el, e) {
+    if (el === strip) {
+      if (stripPointer !== null) return;
+      stripPointer = id;
+      strip.classList.add("held");
+      steerThumb(e.clientX);
+    } else {
+      thumbs.set(id, {pedal: el, y: e.clientY, amount: 1});
+      syncPedals();
+    }
+  }
+  function move(id, e) {
+    if (id === stripPointer) return steerThumb(e.clientX);
+    const press = thumbs.get(id);
+    if (!press) return;
+    for (const b of pedalKeys) {
+      if (b === press.pedal) continue;
+      const r = b.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right) return hold(id, b, e);
+    }
+    press.amount = clamp(1 + (e.clientY - press.y) / clamp(innerHeight * 0.23, 72, 112), 0.05, 1);
+    syncPedals();
+  }
+  function lift(id) {
+    if (thumbs.delete(id)) syncPedals();
+    if (id !== stripPointer) return;
     stripPointer = null;
     // Still an analog input: the car keeps its countersteer.
     key.tilt = 0;
     strip.classList.remove("held");
     place(0);
-  };
-  strip.oncontextmenu = (e) => e.preventDefault();
+  }
+
+  // Native Touch events retain the original target outside its bounds. The
+  // live finger list also lets us recover if the OS swallowed an earlier end.
+  const nativeTouch = "ontouchstart" in window;
+  if (nativeTouch) {
+    const finger = touch => "touch-" + touch.identifier;
+    const target = touch => touch.target.nodeType === 3 ? touch.target.parentElement : touch.target;
+    function reconcile(e) {
+      if (!thumbs.size && stripPointer === null) return;
+      const active = new Set(Array.from(e.touches, finger));
+      if (typeof stripPointer === "string" && !active.has(stripPointer)) lift(stripPointer);
+      for (const id of thumbs.keys()) if (typeof id === "string" && !active.has(id)) lift(id);
+    }
+    game.addEventListener("touchstart", e => {
+      if (!driving()) return;
+      reconcile(e);
+      if (e.cancelable) e.preventDefault();
+      for (const touch of e.changedTouches) {
+        // The OS may reuse the ID of an interrupted contact immediately.
+        const id = finger(touch);
+        lift(id);
+        const el = target(touch)?.closest("#strip, [data-key]");
+        if (el) hold(id, el, touch);
+      }
+    }, {passive: false});
+    game.addEventListener("touchmove", e => {
+      if (!driving()) return;
+      if (e.cancelable) e.preventDefault();
+      for (const touch of e.changedTouches) move(finger(touch), touch);
+    }, {passive: false});
+    // A second finger may not generate a click. Activate the toolbar only
+    // when the finger lifts over the same button, never on a cancelled tap.
+    game.addEventListener("touchend", e => {
+      if (!driving()) return;
+      for (const touch of e.changedTouches) {
+        const button = target(touch)?.closest("#inTools .round");
+        if (button && button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) {
+          if (e.cancelable) e.preventDefault();
+          button.click();
+        }
+      }
+    }, {passive: false});
+    for (const name of ["touchend", "touchcancel"]) {
+      addEventListener(name, reconcile, {capture: true, passive: true});
+    }
+  }
+
+  // Mouse, pen and browsers exposing Pointer Events alone. Window listeners
+  // also cover capture failures when the pointer leaves the original button.
+  for (const el of [...pedalKeys, strip]) {
+    el.onpointerdown = e => {
+      if (!driving() || e.button !== 0 || (nativeTouch && e.pointerType === "touch")) return;
+      e.preventDefault();
+      hold(e.pointerId, el, e);
+      try { el.setPointerCapture(e.pointerId); } catch { /* The pointer may already be gone. */ }
+    };
+    el.onlostpointercapture = e => lift(e.pointerId);
+  }
+  addEventListener("pointermove", e => move(e.pointerId, e), true);
+  for (const name of ["pointerup", "pointercancel"]) addEventListener(name, e => lift(e.pointerId), true);
+  for (const name of ["selectstart", "dragstart", "contextmenu", "gesturestart"]) {
+    game.addEventListener(name, e => {
+      if (driving() && e.cancelable) e.preventDefault();
+    }, {passive: false});
+  }
   $("trackPos").oninput = (e) => {
     setFly(false);
     tour.overview = false;
@@ -1153,9 +1206,6 @@
     drag = [e.clientX, e.clientY];
   };
   $("world").onpointerup = $("world").onlostpointercapture = () => (drag = null);
-  $("game").oncontextmenu = (e) => {
-    if (state === "drive" && cfg.gearbox) e.preventDefault();
-  };
   $("world").onwheel = (e) => {
     if (state !== "tour") return;
     e.preventDefault();
@@ -1221,19 +1271,21 @@
     $("gapBox").hidden = run.t >= run.gapUntil;
     if (!$("gapBox").hidden) $("gap").textContent = "+" + run.sectorGap.toFixed(3) + " s";
     const elapsed = run.time - run.lapStart;
-    $("clock").textContent = fmt(run.qualifying ? 600 - run.t : run.race ? run.time : elapsed);
-    $("lap").textContent = (p.outLap ? "OUT LAP" : run.qualifying ? txt("QUALIFICHE", "QUALIFYING") :
+    $("clock").textContent = fmt(run.qualifying ? Math.max(0,600 - run.t) : run.race ? run.time : elapsed);
+    $("lap").textContent = (p.outLap ? "OUT LAP" : run.qualifying ? (run.t>=600 ? txt("ULTIMO GIRO","FINAL LAP") : "Q" + (p.completed+1)) :
       txt("GIRO ", "LAP ") + run.lap + (run.race ? "/" + run.laps : " / ∞")) +
       (run.cfg.mode ? "  ·  P" + run.position + "/" + run.cars.length : "");
     $("best").textContent = run.race ? txt("Giro  ", "Lap  ") + fmt(elapsed)
       : txt("Record  ", "Best  ") + fmt(run.qualifying ? p.best : personal());
     const tyre = AP.tyres[p.compound];
-    const life = Math.ceil(100 * clamp(1 - run.tyreAge(p) / tyre.life, 0, 1));
-    $("tyres").textContent = tyre.code + (run.wear ? " " + life + "%" : "") +
+    const life = Math.ceil(100 * clamp(1 - run.tyreAge(p) / (run.qualifying ? tyre.peak : tyre.life), 0, 1));
+    const condition = run.qualifying ? (life ? " " + txt("PICCO ","PEAK ") + life + "%" : " " + txt("IN CALO","FADING"))
+      : run.wear ? " " + life + "%" : "";
+    $("tyres").textContent = tyre.code + condition +
       (p.esc ? " ESC" : p.abs ? " ABS" : p.tc ? " TC" : p.lockup>0.3 ? " LOCK" : p.wheelspin>0.32 ? " SLIP" : " "+Math.round(p.heat)+"°");
     $("tyres").style.color = tyre.color;
     $("tyres").classList.toggle("worn", life <= 20);
-    $("tyreBar").hidden = !run.wear;
+    $("tyreBar").hidden = !run.wear && !run.qualifying;
     $("tyreBar").firstElementChild.style.background = tyre.color;
     $("tyreBar").firstElementChild.style.width = life + "%";
     $("damage").hidden = !run.damage;
@@ -1296,7 +1348,11 @@
       warn = txt("Ritiro · ", "Retired · ") + brokenPart(p.broken);
       danger = true;
     } else if (run.t - run.lastCut < 2.2) {
-      warn = txt("Taglio curva · +3 s", "Corner cut · +3 s");
+      const result = run.cutResult;
+      warn = txt("Giro annullato", "Lap invalid");
+      if (result?.seconds) warn += " · +" + result.seconds + " s";
+      else if (result?.warning) warn += txt(" · Avviso ", " · Warning ") + run.warnings%3 + "/3";
+      else if (result) warn += txt(" · Nessuna penalità"," · No penalty");
       danger = true;
     }
     $("notice").textContent = warn;

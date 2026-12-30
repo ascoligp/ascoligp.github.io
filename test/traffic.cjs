@@ -146,8 +146,22 @@ for (const wet of [0, 2]) {
     braking = false,
     order = false;
   assert.equal(s.position, 12);
-  for (let i = 0; i < 420 * 90 && !s.finished; i++) {
+  // Sample every physics tick. Sampling at 10 Hz hides brake chatter
+  // and instantaneous lateral velocity changes between road nodes.
+  const previous = s.rivals.map(()=>({brakes:false, speed:0}));
+  let brakeStarts=0, jumps=0;
+  const timeout = wet ? 405 : 380;
+  for (let i = 0; i < timeout * 90 && !s.finished; i++) {
     s.step(1 / 90, { go: true });
+    for (let j=0; j<s.rivals.length; j++) {
+      const r=s.rivals[j], last=previous[j];
+      if (r.pit>=0 || r.finish) continue;
+      assert(Number.isFinite(r.ax+r.ay+r.delta+r.lateralSpeed));
+      if (r.brakes && !last.brakes) brakeStarts++;
+      if (Math.abs(r.lateralSpeed-last.speed)>1) jumps++;
+      last.brakes=r.brakes;
+      last.speed=r.lateralSpeed;
+    }
     if (i % 9) continue;
     const cars = [...s.rivals.filter((r) => !r.finish), s.player];
     for (const [j, a] of cars.entries()) {
@@ -164,6 +178,8 @@ for (const wet of [0, 2]) {
     order ||= s.rivals.some((r, i) => i && r.s > s.rivals[i - 1].s);
   }
   assert(s.finished && passing && braking && order);
+  // Allow for emergency stops and side impacts across the whole field.
+  assert(brakeStarts < 2200 && jumps < 100, JSON.stringify({wet,brakeStarts,jumps}));
   assert.equal(s.position, 1 + s.rivals.filter((d) => d.finish).length);
   console.log("Race finished", wet ? "wet" : "dry", s.position, "of 12");
 }
@@ -180,9 +196,45 @@ assert(stale.rivals.every((r) => r.finish));
 const cfg = { mode: 1, assist: 0, weather: 0, qualifying: true, wear: true, car: 7, laps: 6 };
 const quali = new AP.Session(tr, cfg);
 assert(!quali.wear && quali.qualifying);
-for (let i = 0; i <= 600 * 90 && !quali.finished; i++) quali.step(1 / 90, { go: true });
-assert.equal(quali.t, 600);
-assert(quali.finished && quali.cars.every((r) => Number.isFinite(r.best) && !r.pitVisits));
+assert(quali.cars.every(p => p.outLap && p.pit===AP.pitRules.stop(p.id)));
+let traffic=false;
+for (let i = 0; i < 781 * 90 && !quali.finished; i++) {
+  if (quali.player.completed===1 && quali.player.pit<0 && !quali.pitVisits) quali.pitRequest=true;
+  quali.step(1 / 90, {go:true});
+  if (quali.player.choosing) quali.chooseTyre(0);
+  if (quali.cars.every(p=>p.pit<0 && quali.solid(p))) traffic=true;
+}
+assert(traffic && quali.t>=600 && quali.t<781);
+assert(quali.finished && quali.cars.every((r) => Number.isFinite(r.best) && r.pitVisits>=1 && r.completed>=2));
+assert(quali.player.lapStart>=600 || quali.player.finish===600);
+console.log("Qualifying",quali.lapTimes.map(x=>x.toFixed(2)),quali.pitVisits,"stop(s)");
+// A soft set can still post a legal time past its peak, even at the flag.
+const late=new AP.Session(tr,cfg), car=late.player;
+late.rivals.length=0;
+late.cars=[car];
+Object.assign(car,{s:tr.L,pit:-1,outLap:0});
+late.t=492;
+late.invalid=true;
+late.timing(car);
+assert.equal(car.best,Infinity);
+assert(!car.inLap && !late.pitRequest && late.treadGrip(car)===1);
+car.s=2*tr.L-1;
+late.t=600;
+assert(late.treadGrip(car)<1);
+late.qualifyingFlag();
+assert(!late.finished);
+late.t=602;
+car.s=2*tr.L;
+late.timing(car);
+late.qualifyingFlag();
+assert(late.finished && car.best===110);
+for(const [compound,laps] of [[0,1],[1,2],[2,3]]) {
+  car.compound=compound;
+  car.s=laps*tr.L;
+  assert.equal(late.treadGrip(car),1);
+  car.s+=tr.L/2;
+  assert(late.treadGrip(car)<0.95);
+}
 const order = quali.order().map((r) => r.id);
 const numbers = Object.fromEntries(quali.cars.map(p=>[p.id,p.number]));
 assert.equal(quali.player.number,1);

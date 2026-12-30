@@ -13,7 +13,6 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     halfLength: 2.3, halfWidth: 0.99,
   };
   const wheelbase = car.front + car.rear;
-  const peakSlip = 0.1; // rad, front slip angle where the grip stops growing
   // Steering rates in normalized travel/s. TC reserve controls how much
   // lateral capacity is protected when the driver asks for full power.
   const profiles = [
@@ -36,9 +35,8 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     p.pressure = key.stop ? clamp(key.pressure ?? 1, 0, 1) : 0;
     // A phone or a stick asks for a bend, not for a rack angle. Nobody feels the rear
     // step out through a screen: countersteer on the yaw error and ease the throttle.
-    // Expert has no traction or stability control, so its keyboard needs the same help.
     p.analog = !digital && key.tilt != null;
-    const ease = !p.reverse && (p.analog || !profile.stability);
+    const ease = p.analog && profile.stability>0 && !p.reverse;
     // Soften the first few ticks of a digital pedal, but never delay
     // lift-off or a brake input. Expert receives the raw trigger position.
     const gas = (key.go && !key.stop ? clamp(key.throttle ?? 1, 0, 1) : 0) *
@@ -46,10 +44,10 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     p.throttle = Math.min(gas,p.throttle+profile.pedal*dt);
     if (ease) {
       const k = p.steer * analogRange(p.v, traction);
-      const request = Math.atan(wheelbase*k) + 0.4*(k*p.v - p.yawRate);
-      // Beyond their peak the front tyres only skid: with locked wheels the car would turn the other way.
+      const request = Math.atan(wheelbase*k) + 0.4*profile.stability*(k*p.v - p.yawRate);
+      // Keep the front tyres near peak slip on assisted analog inputs.
       const travel = Math.atan2(p.vy + car.front*p.yawRate, Math.max(p.v,4));
-      p.delta = clamp(clamp(request, travel-peakSlip, travel+peakSlip), -car.lock, car.lock);
+      p.delta = clamp(clamp(request,travel-0.1,travel+0.1),-car.lock,car.lock);
     } else p.delta = steeringRange(p.v) * p.steer;
   }
 
@@ -79,7 +77,7 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     let demand = (now-ahead)/0.24 + (v-now)*3;
     // In arcade races, let a closing car lift before the queue reaches
     // a hairpin. A clear adjacent lane remains available for a pass.
-    if(run.race && run.solid(p) && p.pit<0) for(const b of run.rivals) {
+    if(run.solid(p) && p.pit<0) for(const b of run.rivals) {
       if(!run.solid(b) || b.pit>=0 || Math.abs(b.lat-p.lat)>2.02) continue;
       const gap=AP.gap(p,b,path.L), closing=v-b.v;
       if(gap<=0 || gap>42 || closing<=0) continue;
@@ -93,13 +91,12 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     p.throttle *= p.pressure ? 0 : clamp(-demand/3, 0, 1);
   }
 
-  // One short reverse manoeuvre per deliberate brake hold. Neither rack
-  // position nor the angle of a nearby wall determines gear selection.
+  // Latch reverse after a deliberate hold at rest, even with steering lock.
   function recover(p,key,dt) {
     const stopped = p.v<0.15 && Math.abs(p.vy)<0.25;
-    if (p.pressure && !key.go && (stopped || p.heldBrake>0.6)) p.heldBrake+=dt;
+    if (p.pressure && !key.go && (stopped || p.heldBrake>0.6)) p.heldBrake=Math.min(1,p.heldBrake+dt);
     else p.heldBrake=0;
-    const target = p.heldBrake>0.6 && p.heldBrake<2.1 ? 2.5*p.pressure : 0;
+    const target = p.heldBrake>0.6 ? 2.5*p.pressure : 0;
     p.reverse=approach(p.reverse,target,dt*(target ? 5 : 10));
     if (p.reverse) p.throttle=0;
   }
@@ -124,7 +121,7 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
   function wall(run, path, p, q, pit) {
     if (Math.abs(p.lat) < q.w-2.95) return;
     const side = Math.sign(p.lat);
-    const width = s => path.at(s).w + (pit ? 0 : AP.runoff(mod(s,path.L),side));
+    const width = s => path.wallDistance(s,side);
     // Local wall tangent includes tapers and paved openings.
     const slope = side*(width(q.s+0.5)-width(q.s-0.5))/Math.max(0.4,1-p.lat*q.k);
     const angle = p.yaw - Math.atan(slope);
@@ -139,7 +136,10 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     const arm = x*ny-y*nx;
     const closing = -((p.v-p.reverse)*nx + p.vy*ny + p.yawRate*arm);
     if (closing<=0) return;
-    const impulse = closing*(1+car.restitution)/(1+arm*arm/car.inertia);
+    // A deformable stack absorbs more energy and rebounds less than
+    // concrete. Keep the hit location on the front face in all cases.
+    const soft=!pit && AP.protection(mod(q.s,path.L),side)==="impact";
+    const impulse = closing*(1+(soft?0.02:car.restitution))/(1+arm*arm/car.inertia);
     // Include contact rotation and the angular response to the normal impulse.
     const tangent = -(p.v-p.reverse)*ny+p.vy*nx - extent*(p.yawRate+arm*impulse/car.inertia);
     const friction = line ? 0 : clamp(-tangent/(1+extent*extent/car.inertia), -car.friction*impulse, car.friction*impulse);
@@ -147,8 +147,9 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     p.vy += impulse*ny+friction*nx;
     p.yawRate += (arm*impulse-extent*friction)/car.inertia;
     if (line || closing<0.7) return;
-    run.contact(p,[y,0.3,-x],[ny,0,-nx],closing);
-    p.damage = clamp(p.damage + run.damage*Math.max(0,impulse-1)/30,0,1);
+    const transmitted=soft ? 0.78 : 1;
+    run.contact(p,[y,0.3,-x],[ny,0,-nx],closing*transmitted);
+    p.damage = clamp(p.damage + run.damage*transmitted*Math.max(0,impulse-1)/30,0,1);
     if (run.t-run.lastImpact>0.47) {
       run.lastImpact = run.t;
       run.hit = clamp(closing/8,0.15,1);
@@ -164,7 +165,7 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     commands(p,key,profile,grip*(1-car.wetLoss*run.water),dt);
     if (p.retired==null) recover(p,key,dt);
     const aero=car.downforce*p.v*p.v;
-    if (profile.pilot && !p.reverse) pilot(run,path,p,q,grip*AP.breakage.margin(p.broken,aero/(car.grip+aero)),dt);
+    if (profile.pilot && !p.reverse && p.retired==null) pilot(run,path,p,q,grip*AP.breakage.margin(p.broken,aero/(car.grip+aero)),dt);
     p.brakes = p.pressure>0;
     if (!pit && !p.finish) run.updateDrs(p);
     run.autoGear(p);

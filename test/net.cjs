@@ -485,10 +485,11 @@ function pair(a, b) {
 {
   const drive = (seed, fps, stall) => {
     const run = new AP.Session(tr, { weather: 3, laps: 12 }, [0], null, { players: [{ id: 0, name: "w", car: 0 }], you: 0, seed });
+    // Seed 5 starts dry and its first shower begins at 311 s. Include the next front as well.
     const rain = [];
-    for (let i = 0; i < 300 * fps; i++) {
+    for (let i = 0; i < 960 * fps; i++) {
       const t = i / fps;
-      if (stall && t > 60 && t < 64) continue;
+      if (stall && t > 340 && t < 344) continue;
       run.sync(t);
       run.frame(1 / fps, (dt) => run.step(dt, {}));
       if (i % (10 * fps) === 0) rain.push(run.rain, run.water);
@@ -496,6 +497,9 @@ function pair(a, b) {
     return rain;
   };
   const a = drive(5, 60), b = drive(5, 30, true), other = drive(6, 60);
+  assert.equal(a.length, 192);
+  assert.equal(a.length, b.length);
+  assert(Math.max(...a.slice(0, 62)) === 0 && a.at(-2) === 0);
   assert(Math.max(...a) > 0.3 && a.every((v, i) => Math.abs(v - b[i]) < 0.03), "weather differs");
   assert(a.some((v, i) => Math.abs(v - other[i]) > 0.1));
 }

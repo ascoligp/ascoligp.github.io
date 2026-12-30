@@ -42,7 +42,8 @@ console.log("Four wheel contacts, free fall, landing, weight transfer and Ackerm
 // to Porta Tufilla. Check solver contacts, not just wheel transforms.
 const lap=race(0);
 Object.assign(lap.player,{s:205,v:40});
-let extension=0,compression=0;
+let extension=0,compression=0, largestStep=0;
+const previous=new Map();
 for(let i=0;i<6500 && lap.player.s<1400;i++) {
   lap.step(dt,{go:true});
   const {wheels,body,world}=lap.chassis;
@@ -50,12 +51,15 @@ for(let i=0;i<6500 && lap.player.s<1400;i++) {
   for(const w of wheels) {
     assert(w.touching && w.gap===0 && w.normal>0);
     const stroke=body.shapeOffsets[w.index].z-(w.tyre.radius-AP.vehicle.car.height);
+    largestStep=Math.max(largestStep,Math.abs(stroke-(previous.get(w)??stroke)));
+    previous.set(w,stroke);
     extension=Math.min(extension,stroke);
     compression=Math.max(compression,stroke);
   }
 }
 assert(lap.player.s>=1400 && extension< -0.015 && compression>0.015);
-console.log("Loaded suspension travel (mm)",extension*1000,compression*1000);
+assert(largestStep<0.003,"Abrupt suspension motion across the downhill asphalt");
+console.log("Loaded suspension travel and peak step (mm)",extension*1000,compression*1000,largestStep*1000);
 
 // Move just the right front onto the bevel at the Duomo. The loaded
 // spring compresses while the diagonal pair reacts through the chassis.
@@ -70,3 +74,33 @@ assert(raised.travel>0.004 && raised.normal>corners[0].normal && corners[0].trav
 kerb.player.lat=0;
 for(let i=0;i<120;i++) kerb.step(dt,{});
 assert(corners.every(w=>w.touching && Math.abs(w.travel)<0.001 && Math.abs(w.speed)<0.005));
+
+// The right bevel ramps down into the short guard, while the opposite
+// apex stays raised. Measure ground independently at each road station.
+function shoulder(s,side) {
+  const p=tr.at(s), r=side*(p.w-0.18), hit={};
+  tr.ground(p.i,p.x-r*p.dz,p.z+r*p.dx,hit);
+  return hit.height-hit.base;
+}
+assert(shoulder(3296.9,1)<0.035 && shoulder(3312,1)<0.035);
+assert(shoulder(3297,-1)>0.14 && shoulder(3317,1)>0.14);
+
+// The road stays level up to the white line. Wheel-height samples follow
+// both ramps and the crown of the same kerb section used to build the mesh.
+function atEdge(p,side,d) {
+  const r=side*(p.w+d),hit={};
+  tr.ground(p.i,p.x-r*p.dz,p.z+r*p.dx,hit);
+  return hit;
+}
+for(const [station,side] of [[292,-1],[406,1],[1326,1],[1659,1],[1673,-1],[2358,1]]) {
+  const p=tr.point(tr.at(station).i), edge=p.edges[side>0?1:0];
+  assert(edge.width>0 && edge.width<=edge.space);
+  for(const [u,height] of [[0,0],[0.275,0.5],[0.66,1],[0.89,0.5],[1,0]]) {
+    const hit=atEdge(p,side,u*edge.width);
+    assert(Math.abs(hit.height-hit.base-height*edge.height)<0.0001);
+  }
+}
+const straight=tr.point(tr.at(3200).i);
+assert.equal(shoulder(3200,1),0);
+assert.equal(atEdge(straight,1,1.3).debris,1);
+assert.equal(atEdge(straight,1,-0.01).debris,0);

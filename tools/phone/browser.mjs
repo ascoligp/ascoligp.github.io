@@ -186,9 +186,43 @@ try {
     await up("left");
     assert(Math.abs((await knob()) - 50) < 0.5, "The strip does not let go");
 
-    // Tilt steering: an upright phone, held 8° off level during the countdown.
+    // Long presses must not start selection or steal the other contact.
+    await down("left", "#strip", 0.15);
+    await down("right", "[data-key=go]");
+    await sleep(700);
+    assert(await page(`(() => {
+      const gas = document.querySelector("[data-key=go]");
+      return !window.getSelection().toString() && ["contextmenu", "selectstart", "dragstart"].every(type =>
+        !gas.dispatchEvent(new Event(type, { bubbles: true, cancelable: true })));
+    })()`), "Long press can open a menu or select text");
+    assert(await held("go") && (await knob()) < 20);
+    await touch("touchCancel", []);
+    fingers.clear();
+    assert(!(await held("go")) && Math.abs((await knob()) - 50) < 0.5, "Cancelled touches remain active");
+
+    // Drop the end event entirely. The next live finger list must free the strip.
+    const orphan = x => page(`(() => {
+      const target = document.querySelector("#strip");
+      const t = new Touch({ identifier: 999, target, clientX: ${x} });
+      target.dispatchEvent(new TouchEvent("touchstart", {
+        bubbles: true, cancelable: true, touches: [t], changedTouches: [t]
+      }));
+    })()`);
+    await orphan(0);
+    assert((await knob()) < 1);
+    await orphan(800);
+    assert((await knob()) > 99, "A reused touch ID blocks steering");
+    await down("left", "#strip", 0.9);
+    assert(Math.abs((await knob()) - 90) < 1, "A missing touchend blocks steering");
+    await down("right", "[data-key=go]");
+    await up("left");
+    assert(await held("go"), "Releasing steering also releases GAS");
     await tap("[data-act=pause]");
+    assert(await page('document.querySelector("#modal").open') && !(await held("go")), "Pause while holding GAS");
+    await up("right");
     await tap("#inside [data-act=menu]");
+
+    // Tilt steering: an upright phone, held 8° off level during the countdown.
     await tap("[data-act=tilt]");
     assert(await page(`!!document.querySelector("[data-act=sensitivity]")`), "No sensitivity setting with tilt steering on");
     await shot("4-menu-tilt");

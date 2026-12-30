@@ -39,13 +39,13 @@
   // Distances in metres along the surveyed north face. Positive depth
   // projects towards the track. Keep the spire and facade on the same fit.
   const setback=1.04;
-  function churches(B,tr,{point,turn,block,panel,ring,windowArch,portal,pediment}) {
+  function churches(B,tr,{point,turn,block,panel,ring,windowArch,portal,pediment,oculus}) {
     const pale=0xfffaf0, shade=0xb3a99a, iron=0x46534c;
     const ashlar=(p,x,y,f,w,h,d,col=pale)=>block(p,x,y,f,w,h,d,col,"travertine");
     const wall=point(-232.5,157.4,20.63+setback,-pi/2-Math.atan(0.095));
     const bay=4.2, span=9*bay;
-    ashlar(wall,0,-0.6,-0.2,span,13.63,0.5,0xe4ddcf);
-    for(let i=-4;i<=4;i++) {
+    ashlar(wall,1.35,-0.6,-0.2,span+2.7,13.63,0.5,0xe4ddcf);
+    for(let i=-4;i<=2;i++) {
       const x=i*bay;
       AP.landmarks.arch(B,adj(wall,0,0,0.16),x,10.45,1.77,12.88,0.36,0.19,"travertine");
       if(i%2===0) {
@@ -54,7 +54,7 @@
         for(let j=1;j<5;j++) panel(slit,0,j*0.63,0.02,0.74,0.04,iron);
       }
     }
-    for(let i=0;i<=9;i++) {
+    for(let i=0;i<=7;i++) {
       const x=i*bay-span/2;
       ashlar(wall,x,0,0.09,0.66,12.88,0.49);
       for(const [h,w] of [[10.14,0.8],[10.3,1.02],[10.45,1.15]])
@@ -67,7 +67,12 @@
     }
     for(const [y,h,d,col] of [[-0.8,2.1,0.34,0xd3cabb],[1.3,0.14,0.4,pale],[1.51,0.08,0.36,pale],
       [12.69,0.14,0.46,shade],[12.83,0.24,0.54,pale],[13.07,0.12,0.69,pale]])
-      ashlar(wall,0,y,0,span+0.69,h,d*2,col);
+      if(y>12) ashlar(wall,1.2,y,0,span+3.09,h,d*2,col);
+      else {
+        // Stop the string courses at the door reveal.
+        ashlar(wall,-2.8,y,0,32.88,h,d*2,col);
+        ashlar(wall,19.36,y,0,3.8,h,d*2,col);
+      }
 
     // West front facing Piazza Arringo. Keep the four existing columns.
     const front=point(-251.93,157.7,38.38+setback,pi-Math.atan(0.095));
@@ -94,16 +99,42 @@
       panel(face,0,5.83,0,0.43,1.48,iron);
     }
 
-    // The survey has untextured cut faces beyond the portal. Return the
-    // plinth around the projecting chapel and dress its gable in stone.
-    ashlar(wall,20.18,0,-0.31,2.83,12.9,0.55);
+    // The last two arcade bays give way to a broad, flat portal bay.
+    // In the aerial view its centre is about 11 m past the Baptistery.
+    const musa=adj(wall,15.55,-0.04);
+    for(const side of [-1,1]) {
+      const strip=adj(musa,side*4.04);
+      ashlar(strip,0,0,0.09,0.74,12.65,0.35);
+      for(let j=-2;j<=2;j++) {
+        ashlar(strip,j*0.14,1.52,0.27,0.093,9.3,0.1);
+        ashlar(strip,j*0.14,10.82,0.29,0.135,0.26,0.18);
+      }
+      for(const [h,w] of [[10.66,0.84],[11.09,0.93],[11.26,1.02]])
+        ashlar(strip,0,h,0.26,w,0.17,0.31);
+    }
+    const pipe=adj(wall,21.08,0,0.24);
+    ring(pipe,-0.35,0.077,13.3,0.077,iron,"plain",8);
+
+    // Gabled transept beyond the steps, with a round light and two grilles.
     const chapel=point(-204.77,157.24,17.09,-pi/2-Math.atan(0.095));
     ashlar(chapel,0,-0.6,-1.34,13.07,11.06,2.96);
-    ashlar(chapel,0,1.29,-1.34,13.24,0.24,3.23);
-    ashlar(chapel,0,10.15,-0.21,13.4,0.36,1.13);
-    pediment(adj(chapel,0,10.48,0.18),12.86,2.32);
-    for(const x of [-4,0,4]) windowArch(adj(chapel,x,4.4,0.19),0.54,3.3);
-    // Paving over the old wider alignment and the side lane.
+    ashlar(chapel,0,-0.5,-1.34,13.24,0.78,3.23,shade);
+    B.push("travertine",[at(chapel,-6.535,10.46,0.14),at(chapel,6.535,10.46,0.14),
+      at(chapel,0,12.8,0.14)],pale,0.74,[0,0,2.18,0,1.09,0.39],[0,1,2]);
+    for(const side of [-1,1]) {
+      const line=(r,h,d)=>at(chapel,side*r,12.8-r*2.34/6.535+h,d);
+      B.quad("travertine",line(0,0,0.31),line(6.7,0,0.31),line(6.7,0.18,0.31),line(0,0.18,0.31),pale,0.93,1.1,0.03);
+      B.quad("coppi",line(0,0.18,0.31),line(6.7,0.18,0.31),line(6.7,0.18,-3),line(0,0.18,-3),0xffeadb,0.92,1.8,0.82);
+      const vent=adj(chapel,side*1.14,0.68,0.16);
+      panel(vent,0,0,0,1.42,1.04,0x231f1e);
+      for(let j=-3;j<=3;j++) {
+        panel(vent,j*0.17,0,0.02,0.033,1.04,iron);
+        panel(vent,0,0.51+j*0.14,0.025,1.42,0.032,iron);
+      }
+    }
+    oculus(adj(chapel,0,7.88,0.16),1.27,16);
+
+    // Level paving under the free-standing stairs and the widened exit.
     for(const p of tr.nodes) if(p.s>3294 && p.s<3325) {
       const q=tr.point(p.i+1);
       for(const side of [-1,1]) B.quad("lastricato",
@@ -111,68 +142,103 @@
         at(p,side*(p.w+8),-0.07),0xe6d9c6,0.9,tr.ds/8,1,p.s/8);
     }
 
-    // Porta della Musa. Recessed timber leaves, carved jambs, lunette,
-    // concentric archivolts and a projecting metal weather hood.
-    const door=adj(wall,3*bay,2,0.22);
-    ashlar(door,0,0,0,3.24,4.41,0.55);
-    panel(door,0,0,0.29,2.4,4.12,0x281e19);
+    // Porta della Musa. Square timber coffers surround the pedestrian leaf.
+    const rise=1.28, door=adj(musa,0,rise);
+    panel(door,0,0,0.14,2.54,3.96,0x271814);
+    for(let i=0;i<6;i++) for(let j=0;j<9;j++) {
+      if(i>0 && i<5 && j<6) continue;
+      const x=(i-2.5)*0.41,y=j*0.437;
+      block(door,x,y,0.16,0.39,0.42,0.06,0x69412a,"plain");
+      panel(door,x,y+0.052,0.195,0.29,0.32,0x362017);
+      panel(door,x,y+0.078,0.2,0.24,0.265,0x573220);
+    }
+    block(door,0,0,0.19,1.52,2.53,0.1,0x412519,"plain");
+    panel(door,0,0.035,0.245,1.38,2.39,0x69391f);
+    ring(adj(door,0.5,0.98,0.27),0,0.04,0.18,0.04,0xb28449,"plain",8);
     for(const side of [-1,1]) {
-      ashlar(door,side*1.38,0,0.34,0.37,4.13,0.29);
-      ashlar(door,side*1.38,0,0.38,0.52,0.53,0.39,shade);
-      ashlar(door,side*1.38,3.81,0.37,0.55,0.29,0.41);
-      for(let j=0;j<5;j++) {
-        const x=side*0.59, y=j*0.79+0.09;
-        block(door,x,y,0.32,1.08,0.72,0.07,0x70442c,"plain");
-        panel(door,x,y+0.075,0.36,0.89,0.56,0x503225);
-      }
-      ring(adj(door,side*0.19,1.43,0.41),0,0.05,0.23,0.05,0xb28449,"plain",8);
-    }
-    for(const [h,w] of [[4.1,3.43],[4.28,3.69]]) ashlar(door,0,h,0.27,w,0.18,0.81);
-    const arc=(i,r,f)=>at(door,r*Math.cos(i*pi/24),4.46+r*Math.sin(i*pi/24),f);
-    for(let i=0;i<24;i++) {
-      B.push("travertine",[arc(i,1.3,0.21),arc(i+1,1.3,0.21),arc(0,0,0.21)],
-        shade,0.83,[0,0,0.03,0,0,0.22],[0,1,2]);
-      for(const [r,t,f,col] of [[1.27,0.16,0.41,pale],[1.43,0.21,0.52,0xe4d5bb],[1.64,0.12,0.68,iron]]) {
-        B.quad("travertine",arc(i,r,f),arc(i+1,r,f),arc(i+1,r+t,f),arc(i,r+t,f),col,0.85+i%3*0.06,0.08,0.06);
-        for(const a of [r,r+t]) B.quad("plain",arc(i,a,0),arc(i+1,a,0),arc(i+1,a,f),arc(i,a,f),col,0.6);
+      const jamb=adj(door,side*1.54);
+      ashlar(jamb,0,0,0.19,0.58,4.35,0.5);
+      for(let j=-1;j<=1;j++) ashlar(jamb,j*0.145,0.23,0.44,0.095,3.29,0.11);
+      for(const [y,h,w] of [[0,0.25,0.65],[3.52,0.09,0.62],[3.61,0.25,0.68],[3.86,0.12,0.76]])
+        ashlar(jamb,0,y,0.32,w,h,0.47);
+      for(let j=0;j<8;j++) {
+        const bud=adj(jamb,side*0.34,0.23+j*0.47,0.31);
+        ring(bud,0,0.055,0.13,0.135,shade,"travertine",6);
+        ring(bud,0.13,0.135,0.17,0.035,pale,"travertine",6);
       }
     }
-    block(door,0,6.17,0.27,0.09,0.76,0.09,iron,"plain");
-    block(door,0,6.57,0.27,0.47,0.09,0.09,iron,"plain");
+    for(const [y,w,h,d] of [[3.94,3.72,0.11,0.54],[4.05,3.64,0.33,0.43],[4.38,3.96,0.1,0.57],[4.48,4.16,0.1,0.67]])
+      ashlar(door,0,y,d/2,w,h,d);
 
-    // Cut each tread against the actual outer barrier edge. Both flights
-    // meet the level landing, with no strip of sidewalk behind the wall.
-    const edge=tr.nodes.filter(p=>p.s>3296 && p.s<3328).map(p=>adj(p,p.w+0.32));
-    const section=x=>{
-      const i=edge.findIndex(q=>q.x>=x), a=edge[i-1], b=edge[i];
-      const z=AP.lerp(a.z,b.z,(x-a.x)/(b.x-a.x));
-      return (y,front)=>[x,wall.y+y,front ? z : wall.z-0.095*(x-wall.x)+0.4];
-    };
-    const flight=(start,end)=>{
-      for(let i=0;i<10;i++) {
-        const a=section(AP.lerp(start,end,i/10)), b=section(AP.lerp(start,end,(i+1)/10));
-        const y=0.38+i*0.18;
-        B.quad("travertine",a(-0.5,true),b(-0.5,true),b(y,true),a(y,true),shade,0.78,0.08,y/6);
-        B.quad("travertine",a(y-0.18,false),a(y-0.18,true),a(y,true),a(y,false),pale,0.65,0.5,0.04);
-        B.quad("travertine",a(y,false),a(y,true),b(y,true),b(y,false),pale,1,0.5,0.06);
+    // Rounded stone mouldings, a pale tympanum and a carved outer band.
+    const arc=(i,r,f)=>at(door,r*Math.cos(i*pi/32),4.58+r*Math.sin(i*pi/32),f);
+    const moulding=[[1.24,0.16],[1.3,0.38],[1.39,0.41],[1.44,0.33],
+      [1.51,0.47],[1.77,0.47],[1.86,0.59],[1.98,0.59],[1.98,0.04]];
+    for(let i=0;i<32;i++) {
+      B.push("plain",[arc(i,1.24,0.16),arc(i+1,1.24,0.16),arc(0,0,0.16)],
+        0xe7ded1,0.84,[0,0,1,0,0,1],[0,1,2]);
+      for(let j=1;j<moulding.length;j++) {
+        const a=moulding[j-1], b=moulding[j];
+        B.quad("travertine",arc(i,...a),arc(i+1,...a),arc(i+1,...b),arc(i,...b),
+          pale,[0,0.59,1,0.54,0.9,0.58,0.95,1,0.55][j],0.032,0.024);
       }
-    };
-    flight(-225.2,-221.65);
-    flight(-214.2,-218.15);
-    const left=section(-221.65), right=section(-218.15);
-    B.quad("travertine",left(2,false),left(2,true),right(2,true),right(2,false),pale,1,0.52,0.58);
-    B.quad("travertine",left(-0.5,true),right(-0.5,true),right(2,true),left(2,true),pale,0.75,0.66,0.42);
-
-    // Carry the stone base past the return flight, up to the pit opening.
-    const corners=[-214.2,...edge.filter(p=>p.x>-214.2 && p.s<3325).map(p=>p.x)];
-    for(let i=1;i<corners.length;i++) {
-      const a=section(corners[i-1]), b=section(corners[i]);
-      B.quad("travertine",a(-0.5,true),b(-0.5,true),b(1.13,true),a(1.13,true),shade,0.81,0.3,0.27);
-      B.quad("travertine",a(1.13,true),b(1.13,true),b(1.13,false),a(1.13,false),pale,0.92,0.3,0.68);
+      const bud=arc(i+0.5,1.64,0.48);
+      ring(point(...bud),-0.08,0.053,0.15,0.11,pale,"travertine",6);
     }
-    for(const x of [corners[0],corners.at(-1)]) {
-      const end=section(x);
-      B.quad("travertine",end(-0.5,true),end(-0.5,false),end(1.13,false),end(1.13,true),shade,0.83,0.8,0.27);
+
+    // Leaded bifora, central shaft and circular tracery above the keystone.
+    const light=adj(musa,0,8.05,0.075);
+    for(const side of [-1,1]) {
+      const pane=adj(light,side*0.47);
+      windowArch(pane,0.404,2.15,0x344452);
+      for(let j=1;j<=9;j++) panel(pane,0,j*0.235,0.01,0.81,0.018,0x161e23);
+      for(const x of [-0.2,0,0.2]) panel(pane,x,0,0.012,0.018,2.21,0x161e23);
+    }
+    ring(adj(light,0,0,0.17),0,0.106,2.03,0.082,pale,"travertine",10);
+    for(const y of [0,1.02,2.03]) ring(adj(light,0,0,0.17),y,0.136,0.1,0.151,pale,"travertine",10);
+    oculus(adj(light,0,2.77,0.085),0.29,6);
+    AP.landmarks.arch(B,adj(musa,0,0,0.19),0,10.36,1.53,12.69,0.29,0.105,"travertine");
+    for(const side of [-1,1]) ashlar(musa,side*1.77,8.02,0.19,0.48,2.34,0.29);
+
+    // Two straight flights parallel to the wall. Neither the treads nor the
+    // balustrade follow the racing line. All dimensions are local metres.
+    const landing=2.18, run=2.24, depth=1.56, rail=depth-0.135;
+    ashlar(musa,0,-0.38,depth/2,2*landing,rise+0.38,depth,0xd7cbb7);
+    function railSpan(a,b,low,high,count) {
+      const edge=(x,y,d)=>at(musa,x,y,rail+d);
+      for(const [base,top,w,col] of [[0,0.14,0.109,shade],[0.83,0.94,0.13,pale]]) {
+        const line=(h,d)=>[edge(a,low+h,d),edge(b,high+h,d)];
+        const [u,v]=line(base,w), [r,s]=line(top,w), [m,n]=line(top,-w), [f,g]=line(base,-w);
+        B.quad("travertine",u,v,s,r,col,0.8,Math.abs(b-a)/6,0.02);
+        B.quad("travertine",f,g,n,m,col,0.7,Math.abs(b-a)/6,0.02);
+        B.quad("travertine",r,s,n,m,col,1,Math.abs(b-a)/6,0.04);
+        B.quad("plain",u,v,g,f,shade,0.63);
+      }
+      for(let i=0;i<count;i++) {
+        const t=(i+0.5)/count;
+        const spindle=adj(musa,AP.lerp(a,b,t),AP.lerp(low,high,t),rail);
+        const profile=[[0.08,0.074],[0.22,0.093],[0.43,0.045],[0.59,0.092],[0.76,0.052],[0.89,0.076]];
+        for(let j=1;j<profile.length;j++) {
+          const [y,r]=profile[j-1], [top,r2]=profile[j];
+          ring(spindle,y,r,top-y,r2,pale,"travertine",6);
+        }
+      }
+    }
+    railSpan(-landing,landing,rise,rise,17);
+    for(const side of [-1,1]) {
+      for(let i=0;i<8;i++) {
+        const x=side*(landing+run*(i+0.5)/8), h=rise*(8-i)/8;
+        ashlar(musa,x,-0.38,0.71,run/8,h+0.334,1.42,0xd7cbb7);
+        ashlar(musa,x+side*0.015,h-0.046,0.71,run/8+0.03,0.046,1.42);
+      }
+      const a=side*landing, b=side*(landing+run);
+      const base=(x,y)=>at(musa,x,y,depth-0.03);
+      B.quad("travertine",base(a,-0.38),base(b,-0.38),base(b,0.1),base(a,rise+0.1),shade,0.84,run/6,rise/6);
+      railSpan(a,b,rise,0,8);
+      for(const [x,y] of [[a,rise],[b,0]]) {
+        ashlar(musa,x,-0.28,rail,0.24,y+1.23,0.262);
+        ashlar(musa,x,y+0.95,rail,0.3,0.075,0.27,shade);
+      }
     }
 
     // Closed San Giovanni shell. The furnished survey, photo cutouts and
@@ -225,11 +291,444 @@
     }
   }
 
+  function materials(mk) {
+    // Keep the fine ironwork in a cutout, shared by the bays and gate leaves.
+    mk("corsoIron",AP.geometry.tex(768,512,(c,w,h)=>{
+      c.strokeStyle=c.fillStyle="#22312c";
+      const line=(x,y,u,v,t)=>{
+        c.lineWidth=t;
+        c.beginPath(); c.moveTo(x,y); c.lineTo(u,v); c.stroke();
+      };
+      for(let x=0;x<=w;x+=32) {
+        const y=49-28*Math.sin(pi*x/w);
+        line(x,y,x,h,5);
+        c.beginPath(); c.moveTo(x,y-18); c.lineTo(x-7,y);
+        c.lineTo(x,y+9); c.lineTo(x+7,y); c.fill();
+        for(const v of [102,428]) for(const s of [-1,1]) {
+          c.beginPath(); c.arc(x+16,v+s*13,13,0,2*pi); c.lineWidth=4; c.stroke();
+        }
+      }
+      for(const y of [71,133,396,460,504]) line(0,y,w,y,7);
+      for(let x=0;x<w;x+=192) for(const s of [-1,1]) {
+        c.beginPath(); c.moveTo(x+96,268);
+        c.bezierCurveTo(x+96+s*90,262,x+96+s*115,149,x+96+s*60,160);
+        c.bezierCurveTo(x+96+s*30,168,x+96+s*58,213,x+96+s*74,184);
+        c.lineWidth=6; c.stroke();
+        line(x+96,268,x+96+s*19,290,5);
+        line(x+96+s*19,290,x+96,320,5);
+      }
+    },false),{alphaTest:0.31});
+
+    // Eight bands of glazed tile, one selected per riser.
+    mk("leopardi",AP.geometry.tex(256,512,c=>{
+      const glaze=["#204a82","#d69239","#1f8883","#b54c32","#4c729d"];
+      for(let j=0;j<8;j++) for(let i=0;i<4;i++) {
+        c.save(); c.translate(32+i*64,32+j*64);
+        c.fillStyle="#ddcfb3"; c.fillRect(-32,-32,64,64);
+        c.fillStyle=j%3 ? "#fff7e2" : glaze[j%5]; c.fillRect(-30,-30,60,60);
+        c.fillStyle=j%3 ? glaze[j%5] : "#fff3d4";
+        for(let k=0;k<4;k++) {
+          c.rotate(pi/2);
+          c.beginPath(); c.moveTo(0,0);
+          c.quadraticCurveTo(-22,-14,0,-29); c.quadraticCurveTo(22,-14,0,0); c.fill();
+          c.fillRect(19,19,10,10);
+        }
+        c.fillStyle=glaze[(j+1)%5]; c.rotate(pi/4); c.fillRect(-9,-9,18,18);
+        c.restore();
+      }
+    }));
+  }
+
+  function chamber(B,{point,turn,block,ring,pediment,triangle}) {
+    const p=point(-90.56,157.26,-3.63,pi/2-0.0447);
+    const cream=0xfffaeb, iron=0x293832;
+    const stone=(x,y,f,w,h,d,col=cream)=>block(p,x,y,f,w,h,d,col,"travertine");
+    const grille=(q,w,h)=>B.quad("corsoIron",at(q,-w/2),at(q,w/2),at(q,w/2,h),at(q,-w/2,h));
+    block(p,0,-2,-9,3.8,2,20.8,0xeadcc6,"lastricato");
+    AP.landmarks.arch(B,p,0,3.24,1.48,5.17,1.08,0.38,"travertine");
+    // Wrought-iron fanlight under the vaulted soffit.
+    const spoke=(a,r)=>at(p,r*Math.cos(a),3.24+r*Math.sin(a),0.17);
+    for(let j=0;j<18;j++) {
+      const t=pi*j/18, u=pi*(j+1)/18;
+      B.quad("plain",spoke(t,1.15),spoke(u,1.15),spoke(u,1.2),spoke(t,1.2),iron);
+      B.quad("plain",spoke(t,1.15),spoke(t+0.03,1.15),spoke(u,1.49),spoke(u-0.03,1.49),iron);
+    }
+    for(const s of [-1,1]) {
+      stone(s*2.08,-2,0,1.2,7.17,1.08);
+      block(p,s*4.3,-2,0,3.25,6.86,0.65,0xfffaec,"intonaco");
+      stone(s*4.3,-1,0,3.26,1.46,0.8);
+      stone(s*4.3,4.78,0,3.42,0.22,0.9);
+      const shaft=adj(p,s*2.04,0,0.57);
+      ring(shaft,0,0.44,0.49,0.33,cream);
+      ring(shaft,0.49,0.32,3.92,0.27,cream);
+      for(let j=0;j<7;j++) stone(s*2.04,0.67+j*0.52,0.5,1.03,0.32,0.92);
+      for(const x of [2.91,5.73]) for(let j=0;j<11;j++)
+        stone(s*x,j*0.427,0.32,j%2?0.46:0.67,0.402,0.17);
+      ring(shaft,4.34,0.28,0.26,0.45,cream);
+      stone(s*2.04,4.59,0.6,0.95,0.19,0.97);
+      for(const dx of [-0.31,0.31]) stone(s*2.04+dx,4.34,1,0.19,0.26,0.19);
+      grille(turn(adj(p,s*1.38,0,-0.79),s*1.51),1.51,3.25);
+      const span=((s>0?21.4:25.04)-6)/3;
+      for(let j=0;j<=3;j++) {
+        const x=s*(6+j*span);
+        if(j<3) {
+          const mid=x+s*span/2;
+          stone(mid,-2,0,span,2.52,0.52);
+          stone(mid,0.52,0,span,0.15,0.67);
+          grille(adj(p,mid,0.67),span-0.62,3.86);
+          for(const y of [0.71,3.99]) block(p,mid,y,0,span,0.055,0.09,iron,"plain");
+        }
+        if(j===3) continue;
+        stone(x,-1,0,0.69,5.52,0.72);
+        for(let k=0;k<10;k++) stone(x,0.49+0.4*k,0,0.76,0.365,0.79);
+        stone(x,4.49,0,0.96,0.18,0.99);
+        const urn=adj(p,x);
+        ring(urn,4.66,0.18,0.34,0.39,cream,"stone",10);
+        ring(urn,5,0.39,0.14,0.23,cream,"stone",10);
+      }
+    }
+    stone(-4.3,2.25,0.39,1.28,0.6,0.1,0xcbc4b8);
+    for(const x of [-2,0,2]) {
+      stone(x,4.78,0.79,0.4,0.34,0.75);
+      stone(x,5.04,0.92,0.52,0.21,1);
+    }
+    stone(0,5.17,0.48,5.56,0.32,2.04);
+    stone(0,5.49,0,5.18,1.42,0.72);
+    for(let i=-9;i<=9;i++) {
+      const q=adj(p,i*0.28,0,1.26);
+      ring(q,5.49,0.115,0.35,0.064,cream,"stone",6);
+      ring(q,5.84,0.064,0.24,0.11,cream,"stone",6);
+    }
+    stone(0,6.08,1.26,5.58,0.16,0.39);
+    stone(0,6.24,0.45,1.64,0.99,0.61);
+    for(const s of [-1,1]) {
+      triangle(at(p,s*0.38,7.14,0.79),at(p,s*0.32,6.59,0.79),at(p,0,6.38,0.79),0xb59d80);
+      triangle(at(p,s*0.38,7.14,0.79),at(p,0,6.38,0.79),at(p,0,7.14,0.79),0xb59d80);
+      stone(s*0.17,6.74,0.81,0.14,0.25,0.07);
+    }
+    pediment(adj(p,0,7.33,0.6),2.27,0.61);
+  }
+
+  function leopardi(B,{point,block,ring}) {
+    // OSM 54990921 runs south between the corner buildings. Preserve a
+    // service passage on the east and reconnect the top to Via Vecchi.
+    const p=point(2.42,156.16,7.06,Math.atan2(17.5,0.6));
+    const cream=0xfff7e5, rise=0.15, landing=1.04, tread=(Math.hypot(17.5,0.6)-3*landing)/52;
+    const half=1.46;
+    block(p,0,-2,1.1,4,2,2.21,cream,"lastricato");
+    function flight(a,b,y,h) {
+      for(const s of [-1,1]) {
+        const v=(x,t,d=0)=>at(p,s*x,(t?h:y)+d,t?b:a);
+        for(const x of [half,half+0.31])
+          B.quad("travertine",at(p,s*x,-2,a),at(p,s*x,-2,b),v(x,1,0.7),v(x,0,0.7),0xe7d9c0,0.89,(b-a)/4,2);
+        B.quad("travertine",v(half,0,0.7),v(half,1,0.7),v(half+0.31,1,0.7),v(half+0.31,0,0.7),cream);
+        B.quad("plain",v(half,0,0.7),v(half,1,0.7),v(half,1,0.75),v(half,0,0.75),0x554d47);
+        block(p,s*(half+0.15),-2,a,0.4,y+2.86,0.36,cream,"travertine");
+        block(p,s*(half+0.15),y+0.86,a,0.48,0.085,0.44,cream);
+      }
+    }
+    let f=0, y=0;
+    for(let j=0;j<52;j++) {
+      if(j%13===0) {
+        if(j) {
+          flight(f,f+landing,y,y);
+          block(p,0,y-0.16,f+landing/2,2*half,0.16,landing,cream,"lastricato");
+          f+=landing;
+        }
+        flight(f,f+13*tread,y,y+13*rise);
+      }
+      const row=j%8;
+      B.push("leopardi",[at(p,-half,y,f),at(p,half,y,f),at(p,half,y+rise,f),at(p,-half,y+rise,f)],
+        0xffffff,1,[0,(row+0.02)/8,4,(row+0.02)/8,4,(row+0.98)/8,0,(row+0.98)/8],[0,1,2,0,2,3]);
+      y+=rise;
+      B.quad("travertine",at(p,-half,y,f),at(p,half,y,f),at(p,half,y,f+tread),at(p,-half,y,f+tread),cream,1,1,0.11);
+      f+=tread;
+    }
+    // Side terrace on the west, open balustrade above its retaining wall.
+    block(p,3.44,-2,8.52,3.32,5.91,3.14,cream,"travertine");
+    block(p,3.44,4.69,7,3.37,0.13,0.31,cream);
+    for(let k=0;k<11;k++) {
+      const q=adj(p,1.92+k*0.305,3.91,7);
+      ring(q,0,0.095,0.35,0.05,cream,"stone",6);
+      ring(q,0.35,0.05,0.43,0.101,cream,"stone",6);
+    }
+    // Raised walk and its two retaining walls.
+    let prev=[at(p,-1.77,y,f),at(p,1.77,y,f)];
+    for(const [x,h,z] of [[3.09,163.96,26],[4.4,163.3,31.3],[6.7,162.2,38.7],[7,160.75,53.5]]) {
+      const next=[[x+1.77,h,z],[x-1.77,h,z]];
+      B.quad("lastricato",...prev,next[1],next[0],cream,1,1,(z-prev[0][2])/3);
+      for(const i of [0,1]) {
+        const low=([x,,z])=>[x,154,z];
+        B.quad("travertine",low(prev[i]),low(next[i]),next[i],prev[i],0xdbceb6,0.86,2,2);
+      }
+      prev=next;
+    }
+  }
+
+  // From the Via Dante turn to the west stand of the Campo dei Giochi.
+  // Local right is positive on the pit centreline. Use real wall edges
+  // for the buildings and sample the slope for each run of pavement.
+  function avenue(B,land,osm,tr,kit) {
+    const {point,turn,block,panel,ring,sign,windowArch,oculus,portal,cross,gable,facade}=kit;
+    const metal=0x343b3c, glass=0x35414a, cream=0xfff1d8, stone=0xefe3cd;
+    const pit=tr.pit;
+    function edge(id,i,y) {
+      const poly=osm.buildings[id][2], [x,z]=poly[i], [u,v]=poly[(i+1)%poly.length];
+      const p=point((x+u)/2,y,(z+v)/2,Math.atan2(v-z,u-x)+pi/2);
+      p.width=Math.hypot(u-x,v-z);
+      return p;
+    }
+    // Shaded loggias, railings and retractable striped awnings.
+    function balcony(p,w,awning) {
+      block(p,0,-0.16,0.42,w,0.16,1.08,cream,"plain");
+      B.quad("plain",at(p,-w/2,-0.16,0),at(p,w/2,-0.16,0),
+        at(p,w/2,-0.16,0.96),at(p,-w/2,-0.16,0.96),0x897565);
+      B.quad("grille",at(p,-w/2,0,0.9),at(p,w/2,0,0.9),
+        at(p,w/2,0.87,0.9),at(p,-w/2,0.87,0.9),metal,1,w);
+      block(p,0,0.87,0.9,w,0.065,0.08,metal,"plain");
+      for(const s of [-1,1]) {
+        block(p,s*w/2,0.87,0.45,0.06,0.065,0.94,metal,"plain");
+        block(p,s*w/2,0,0.9,0.06,0.9,0.06,metal,"plain");
+      }
+      if(awning) for(let j=0;j<9;j++) {
+        const a=w*(j/9-0.5), b=a+w/9;
+        B.quad("plain",at(p,a,2.38),at(p,b,2.38),at(p,b,1.69,1.07),at(p,a,1.69,1.07),
+          j%2 ? 0xb49769 : 0xf5ebca);
+      }
+    }
+    const dante=edge(147,3,155);
+    block(dante,0,-2.5,0.12,dante.width,18.55,0.38,0xffdb94,"intonaco");
+    for(let i=0;i<11;i++) {
+      const x=(i-5)*3.84, base=pit.at(70-x).y-155;
+      panel(dante,x,base,0.34,3.38,3.74-base,glass);
+      panel(dante,x,base,0.37,0.11,3.74-base,metal);
+      block(dante,x,3.73,0.53,3.56,0.16,0.56,cream,"plain");
+      for(let j=0;j<4;j++) {
+        const y=4.18+j*2.9;
+        panel(dante,x,y,0.34,1.68,2.19,cream);
+        panel(dante,x,y,0.36,1.39,2.04,glass);
+        panel(dante,x,y+1.55,0.38,1.39,0.49,0x76513b);
+        if((i+j)%3) balcony(adj(dante,x,y,0.38),2.52,(i+j)%4===1);
+      }
+    }
+    block(dante,0,15.92,0.31,dante.width+0.28,0.28,0.92,cream);
+    const corner=edge(147,0,155);
+    facade(adj(corner,0,4.24,0.12),corner.width-0.7,4,6,2.9,glass);
+    for(let i=-2;i<=2;i++) panel(corner,i*3.93,-1.23,0.12,3.54,4.8,glass);
+    for(const y of [3.71,15.92]) block(corner,0,y,0.17,corner.width,0.22,0.58,cream);
+    const palace=edge(107,14,155);
+    for(const x of [-4,0,4]) {
+      windowArch(adj(palace,x,4.28,0.14),0.56,1.56);
+      if(x) windowArch(adj(palace,x,0.75,0.14),0.54,1.58);
+    }
+    portal(adj(palace,0,-0.36,0.12),2.02,2.66);
+    block(palace,0,3.56,0.13,palace.width,0.13,0.33,cream);
+    for(const i of [0,1,2]) {
+      const w=edge(353,i,158.1);
+      facade(adj(w,0,0.57,0.08),w.width-0.4,3,4,3,glass);
+      for(let j=0;j<4;j++) block(w,0,j*3,0.11,w.width,0.31,0.34,cream);
+    }
+    const north=edge(353,2,158.1);
+    for(const j of [0,1,2]) balcony(adj(north,-4.1,j*3+0.46,0.26),4.4,false);
+    // Parking pavilion and poster frames facing the end of Via Dante.
+    const parking=edge(150,3,153.3);
+    block(parking,0,-2,0.5,11.44,5.45,2,cream,"intonaco");
+    block(parking,0,3.45,0.65,11.86,0.27,2.59,stone);
+    for(let i=-2;i<=2;i++) panel(parking,i*2.11,-0.1,1.53,1.84,3.26,glass);
+    sign(adj(parking,0,2.57,1.63),"P",1.14,1.08);
+    for(let j=0;j<6;j++) {
+      const f=adj(parking,6.52+j*1.52,0,1.4);
+      block(f,0,-5,0,1.54,8.17,0.21,metal,"plain");
+      panel(f,0,0.47,0.12,1.39,2.48,cream);
+      panel(f,0,1.28,0.14,1.32,1.51,[0x85352c,0x476471,0xd18d37][j%3]);
+      for(let i=0;i<3;i++) panel(f,0,0.73+i*0.16,0.14,1.03,0.05,metal);
+    }
+    // Opposite the apartment terraces, the former seminary looks
+    // through the cedars onto San Vittore.
+    const college=edge(532,9,155.55);
+    facade(adj(college,0,4.32,0.13),college.width-0.9,2,13,3.55,glass);
+    for(let i=-6;i<=6;i++) windowArch(adj(college,i*4.04,0.44,0.14),0.79,2.25);
+    for(const y of [0,3.76,10.96,11.47]) block(college,0,y,0.13,college.width+0.24,0.24,0.54,cream);
+    for(const i of [0,1,2]) {
+      const villa=edge(540,i,152.32);
+      facade(adj(villa,0,0.53,0.12),villa.width-0.18,2,3,3.38,0x51382b);
+      block(villa,0,6.85,0,villa.width+0.68,0.24,0.86,cream);
+    }
+    // West front of San Vittore. Its truncated campanile is on the
+    // viewer's left, with a square loggia open through to the sky.
+    const church=point(138.7,154.12,123.44,pi+0.097);
+    const ashlar=(p,x,y,f,w,h,d)=>block(p,x,y,f,w,h,d,0xfffaf3,"travertine");
+    ashlar(church,0,-8,0,18,19.74,28.6);
+    gable(church,18,28.6,11.74,3.22);
+    const face=adj(church,0,0,14.31);
+    block(face,0,-6.03,3.54,19.5,6,7.23,stone,"lastricato");
+    for(const s of [-1,1]) {
+      block(face,6.1*s,-0.04,5.88,6.37,0.52,1.36,stone);
+      block(face,6.1*s,0.48,5.88,6.49,0.09,1.48,cream);
+      block(face,6.1*s,0.57,5.88,6.07,0.69,1.23,0x597346,"plain");
+    }
+    ashlar(face,0,-3,0,18.18,3.48,0.21);
+    ashlar(face,0,7.61,0,18.12,0.18,0.31);
+    portal(adj(face,0,0.46,0.12),2.64,3.46);
+    oculus(adj(face,0,10.37,0.08),1.49,14);
+    for(let j=0;j<4;j++) ashlar(face,0,0.12*j,0.92-0.21*j,4.5-0.12*j,0.12,1.47-0.3*j);
+    const tower=adj(face,8.67,0,-2.44);
+    ashlar(tower,0,-7,0,5.31,20.86,5.38);
+    for(const s of [-1,1]) ashlar(tower,2.22*s,13.86,0,0.87,2.79,5.38);
+    block(tower,0,16.65,0,5.84,0.22,5.86,0x674832,"plain");
+    gable(tower,5.37,5.54,16.87,0.57);
+    cross(adj(tower,0,17.44));
+    for(const s of [-1,1]) {
+      const side=turn(adj(church,s*9.04),s*pi/2);
+      for(let j=-2;j<=2;j++) {
+        windowArch(adj(side,5*j,7.43,0.04),0.46,1.8);
+        ashlar(side,5*j+2.35,-4,0,0.48,15.69,0.49);
+      }
+      ashlar(side,0,11.4,0,28.8,0.32,0.6);
+    }
+    // The stand on the right of the descent was a solid apartment block.
+    // Open steel structure behind the boundary wall, seats facing east.
+    const stand=point(174.6,148,79,-0.024);
+    block(stand,0,-6,0,45,7.3,8.35,stone);
+    for(let i=0;i<9;i++) {
+      const row=adj(stand,0,1.3+0.49*i,3.8-0.91*i);
+      block(row,0,0,0,44.9,0.16,0.92,0xb7b9b7,"plain");
+      for(let j=-2;j<=2;j++) block(row,8.9*j,0.16,0,7.91,0.26,0.34,i%3 ? 0x617781:0x9ca8a3,"plain");
+      if(i) for(let j=-4;j<=4;j++) block(row,j*5.45,-i*0.49,0,0.16,i*0.49,0.16,metal,"plain");
+    }
+    const back=turn(adj(stand,0,5.38,-3.93),pi);
+    B.quad("grille",at(back,-22.4),at(back,22.4),at(back,22.4,1.64),at(back,-22.4,1.64),metal,1,37);
+    block(back,0,1.63,0,44.8,0.07,0.07,metal,"plain");
+    for(const x of [-18,18]) {
+      const post=adj(stand,x,0,-3.18);
+      ring(post,1.3,0.21,15,0.15,metal,"plain",6);
+      block(post,0,16.3,0,4.21,1.62,0.37,metal,"plain");
+      for(let j=-2;j<=2;j++) for(const y of [16.44,17.13])
+        block(post,j*0.78,y,0.21,0.66,0.54,0.11,0xd4d7cc,"plain");
+    }
+    // Continuous ribbons follow the grade, even on the downhill curve.
+    function verge(side,start,end,r,h,rail=false) {
+      const pos=(s,d,y)=>at(pit.at(s),side*d,y);
+      for(let s=start;s<end;s+=3) {
+        const t=Math.min(end,s+3);
+        const strip=(mat,a,b,u,v,tint,repeat=1)=>
+          B.quad(mat,pos(s,a,u),pos(t,a,u),pos(t,b,v),pos(s,b,v),tint,1,(t-s)/repeat,Math.hypot(a-b,u-v)/repeat);
+        strip("lastricato",4.03,r+0.38,0,0,stone,3);
+        strip("stone",r+0.38,r+0.38,0,-7,stone,5);
+        if(!h) continue;
+        strip("travertine",r,r,-4,h,stone,4);
+        strip("stone",r-0.07,r+0.48,h,h,cream,2);
+        strip("stone",r+0.48,r+0.48,h,-4,stone,5);
+        strip("plain",r-0.07,r-0.07,h-0.15,h,0xd5ccbc);
+        if(rail) {
+          strip("grille",r+0.18,r+0.18,h,h+1.54,metal,1.6);
+          strip("plain",r+0.18,r+0.18,h+1.45,h+1.55,metal);
+          block(pit.at(s),side*(r+0.18),h,0,0.095,1.63,0.095,metal,"plain");
+        }
+      }
+      if(h) for(const s of [start,end])
+        block(pit.at(s),side*(r+0.2),-4,0,0.58,4+h,0.18,cream);
+    }
+    verge(-1,46,99,7,0);
+    verge(1,63,118,6.8,0);
+    verge(-1,119,189,6.3,0);
+    verge(-1,189,273,6,1.18,true);
+    verge(-1,273,331,5.7,0);
+    verge(1,271,315,6.1,0.83,true);
+    verge(1,315,400,7.8,0);
+    verge(-1,333,382,6.2,0);
+    verge(-1,382,435,5.27,2.52,true);
+    verge(1,400,465,6.3,2.09,true);
+    verge(1,465,487,6.3,0.76);
+    const gate=turn(adj(pit.at(476),6.51),-pi/2);
+    for(const side of [-1,1]) {
+      block(gate,side*5,-1,0,0.81,5.17,0.81,cream,"travertine");
+      block(gate,side*5,4.17,0,1.02,0.22,1.02,cream);
+      ring(adj(gate,side*5),4.39,0.4,0.58,0.15,cream);
+    }
+    for(let j=-5;j<=5;j++) block(gate,j*0.84,0.64,0,0.82,2.14,0.12,0x964e31,"plain");
+    sign(adj(gate,0,1.15,0.12),"CAMPO SQUARCIA",6.2,0.91);
+    // Two suspended lanterns on a bent steel mast. Sweep a hexagonal
+    // section through the bend instead of stacking upright cylinders.
+    function lamp(s,side) {
+      const p=pit.at(s), x=side*5.02;
+      const path=[[0,-1.7],[0,0],[0.12,1.86],[0.48,3.61],[1.06,5.2],[1.81,6.57],[2.6,7.59]];
+      function vertex(i,j) {
+        const [u,h]=path[i], a=j*pi/3, r=0.094-0.006*i;
+        return at(p,x-side*u+r*Math.cos(a),h,r*Math.sin(a));
+      }
+      for(let i=1;i<path.length;i++) for(let j=0;j<6;j++)
+        B.quad("plain",vertex(i-1,j),vertex(i-1,j+1),vertex(i,j+1),vertex(i,j),metal,0.8+0.16*Math.sin(j));
+      for(const [u,y] of [[2.74,7.11],[-0.22,4.27]]) {
+        const shade=adj(p,x-side*u,y);
+        block(shade,side*(u>0?0.31:-0.48),0,0,1.21,0.075,0.08,metal,"plain");
+        ring(shade,-0.36,0.04,0.36,0.04,metal,"plain",6);
+        ring(shade,-0.56,0.41,0.24,0.14,metal,"plain",8);
+        ring(shade,-0.62,0.31,0.06,0.36,0xffedc4,"plain",8);
+      }
+    }
+    for(const s of [58,82,125,155,185,215,245,273,327,353,379,404,429,453,481]) lamp(s,-1);
+    for(const s of [103,289,342,368,396,419,444,464]) lamp(s,1);
+  }
+
   function build(B,land,osm,tr,kit) {
+    avenue(B,land,osm,tr,kit);
     churches(B,tr,kit);
+    chamber(B,kit);
+    leopardi(B,kit);
     const {point,turn,block,panel,hip,gable,ring,windowArch,cross,facade,sign,portal,oculus,pediment}=kit;
     const stone=0xfff1de, trim=0xfffbef, grey=0xb6a48e, bronze=0x48605a, glass=0x353942;
     const ground=(x,z,a=0)=>point(x,land.streetLevel(x,z),z,a);
+
+    // Close the private garden against both wings of the house on the
+    // left of Via Dino Angelini. The entrance is recessed between piers.
+    const garden=point(-1113.5,158.94,-74.9,pi/2+0.696);
+    const pier=(x,y,f,w,h,d,col=trim)=>block(garden,x,y,f,w,h,d,col,"travertine");
+    const gate=-1.52;
+    for(const [a,b] of [[-11.25,gate-0.85],[gate+0.85,11.38]]) {
+      const x=(a+b)/2;
+      block(garden,x,-3,-0.17,b-a,5.39,0.38,0xe5d6bd,"intonaco");
+      pier(x,-1,0,b-a,1.36,0.28,grey);
+      pier(x,2.39,-0.17,b-a,0.15,0.51);
+      for(let k=a+0.47;k<b-0.36;k+=0.89) {
+        const i=Math.round((k+12)*1.12);
+        if(i%5===1) continue;
+        panel(garden,k,0.5,0.04,0.81,1.63,0xe5dfcf);
+        panel(garden,k,0.92,0.05,0.71,1.12,[0x548695,0xa75548,0xb7a864,0x627384][i%4]);
+        for(let l=0;l<3;l++) panel(garden,k,0.59+l*0.09,0.06,0.54,0.025,0x555151);
+      }
+    }
+    for(const x of [-11.25,-6.8,gate-1,gate+1,4.6,8.1,11.38]) {
+      pier(x,-1,-0.11,0.33,4.5,0.43);
+      pier(x,3.5,-0.11,0.46,0.12,0.53,grey);
+    }
+    for(const [x,z,len,angle] of [[-1122.15,-83.58,3.28,0],[-1105.68,-67.69,3.34,pi/2]]) {
+      const end=point(x,158.94,z,angle);
+      block(end,0,-3,0,len,5.4,0.42,0xe5d6bd,"intonaco");
+      block(end,0,2.4,0,len,0.15,0.5,trim,"travertine");
+    }
+    block(garden,gate,-2,-0.25,1.73,4.52,0.13,0x243431,"plain");
+    for(let j=-5;j<=5;j++) panel(garden,gate+0.14*j,0,-0.17,0.018,2.41,0x526158);
+    pier(gate,2.49,-0.12,2.24,0.19,0.42);
+    pier(gate,-1,0,1.75,1.07,0.74,grey);
+    for(const x of [gate-1,gate+1]) {
+      const pot=adj(garden,x,3.61,-0.11);
+      ring(pot,0,0.11,0.22,0.2,0xbc8866,"plain",10);
+      ring(pot,0.22,0.21,0.1,0.21,stone,"travertine",10);
+    }
+    for(let i=0;i<5;i++) {
+      const y=2.58+i*0.19;
+      block(garden,0,y,-0.14,22.58,0.034,0.036,0x3c4538,"plain");
+    }
+    // Raised strips in the old survey crossed the tree at Santa Croce.
+    // Replace the unsupported slab with a low, solid garden edge.
+    const verge=point(-995.48,157.83,-13.93,-pi/2+0.138);
+    block(verge,0,-4,0,9.38,4.79,0.43,0xd2c1a4,"stone");
+    block(verge,0,0.79,0,9.52,0.14,0.57,trim,"travertine");
+    for(const side of [-1,1]) {
+      block(verge,side*4.52,-4,-1.92,0.34,4.79,3.82,stone,"stone");
+      block(verge,side*4.52,0.79,-2.01,0.46,0.14,3.48,trim,"travertine");
+    }
 
     // Low single nave and a bell gable above the theatre gardens.
     const croce=point(-1009.6,157.35,-4.68,pi-0.09);
@@ -437,6 +936,7 @@
     frontage(398,0,1,158.17,5);
     frontage(398,1,2,158.17,5);
     frontage(398,2,3,158.17,5);
+    frontage(398,3,4,158.17,5);
     const fountain=ground(79.9,109.2);
     ring(fountain,-1,2.55,1.64,2.55,stone);
     ring(fountain,0.64,2.17,0.05,0,0x75b7b2,"plain");
@@ -459,5 +959,5 @@
       for(const f of [-2,2]) block(shelter,0,-0.5,f,0.48,1.04,0.13,bronze,"plain");
     }
   }
-  AP.arringo={setback,buildings,shops,build};
+  AP.arringo={setback,buildings,shops,build,materials};
 })();

@@ -13,6 +13,20 @@
     }
     // Keep the rear edge of the barrier from folding across tight apexes.
     const cap = p => Math.abs(p.k) > 0.12 ? 0.1 : 0.34;
+    // Use segment midpoints at the two stone passages, including the
+    // adjacent fence posts. The rest of the circuit uses survey stations.
+    const wallStation=s=>s>1070 && s<1160 ? s+tr.ds/2 : s;
+    function fenced(s,side) {
+      if(!AP.hasBarrier(wallStation(s),side) || side>0 && (s>tr.entry-4 && s<tr.entry+AP.pitRules.fork ||
+         s>=tr.exit-44 && s<tr.exit-9)) return false;
+      return AP.protection(s,side)==="impact" || s<245 || s>tr.L-120 ||
+        s>510 && s<1140 || s>2490 && s<2890 || s>1840 && s<2320;
+    }
+    function fencePost(p,r,side) {
+      const post=adj(p,r+0.12*side,1.01);
+      box(post,0.082,2.56,0.082,0x444c50);
+      if(p.i%12===0) box(adj(post,0,1.88),0.106,0.35,0.11,0xff7615);
+    }
     function paintRoad(path, pit = false) {
       const count = path.n - (pit ? 1 : 0);
       for (let i = 0; i < count; i++) {
@@ -22,9 +36,29 @@
           t = q.s;
         let aw = p.w,
           bw = q.w;
-        const shade = pit ? 0.9 : s > 1077 && s < 1093 ? 0.49 : s > 1250 && s < 2300 ? 0.86 : 0.99;
+        const bridgeDistance=Math.abs(s-tr.tufilla.crossing);
+        const shade = pit ? 0.9 : bridgeDistance<9 ? lerp(0.35,0.99,AP.smooth((bridgeDistance-4)/5))
+          : s > 1250 && s < 2300 ? 0.86 : 0.99;
         const h = path.pavement;
-        stripe(p, q, -aw, aw, -bw, bw, h, 0xffffff, "tarmac", 1, path.ds / 13, s / 13, shade);
+        // A single diagonal across a steep bend creates a ridge on the
+        // racing line. Sample the suspension surface for the interior too.
+        const bend=Math.abs(p.dx*q.dz-p.dz*q.dx)*Math.abs(q.y-p.y);
+        const cols=clamp(Math.ceil(bend*aw/0.009),1,12);
+        const rows=cols>1 || Math.abs(q.grade-p.grade)>0.003 ? 3 : 1;
+        const points=[], uv=[], indices=[];
+        for(let j=0;j<=rows;j++) {
+          const u=j/rows;
+          for(let k=0;k<=cols;k++) {
+            const v=k/cols, side=2*v-1, r=side*lerp(aw,bw,u);
+            const x=lerp(p.x-p.dz*side*aw,q.x-q.dz*side*bw,u);
+            const z=lerp(p.z+p.dx*side*aw,q.z+q.dx*side*bw,u);
+            const a=points.length, b=a+cols+1;
+            points.push([x,path.roadY(p,q,u,r)+h,z]);
+            uv.push(v,(s+u*path.ds)/13);
+            if(j<rows && k<cols) indices.push(a,a+1,b+1,a,b+1,b);
+          }
+        }
+        push("tarmac",points,0xffffff,shade,uv,indices);
         for (let side of [-1, 1]) {
           let a = aw * side,
             b = bw * side;
@@ -36,52 +70,52 @@
             // Continue over the main asphalt until the driver is free to merge.
             stripe(p,q,a,a+0.22,b,b+0.22,0.066,0xffffff);
           }
-          const runA = pit ? 0 : AP.runoff(s, side), runB = pit ? 0 : AP.runoff(t, side);
+          const k=side>0?1:0;
+          const first=p.edges?.[k],last=q.edges?.[k];
+          const runA=first?.space||0,runB=last?.space||0;
           const outer = a+side*runA, end = b+side*runB;
           if ((runA || runB) && !(s>=3268 && s<3325)) {
-            stripe(p,q,a,outer,b,end,h,0xd3c4ac,"lastricato");
-            stripe(p,q,a,a+side*Math.min(1.05,runA),b,b+side*Math.min(1.05,runB),
-              h+0.028,i%2 ? 0xcd3030 : 0xfff8ec);
+            // The verge continues at road level, even under the kerb.
+            // Keep the texture scale constant through both tapers.
+            const v=s/13, u=(s+path.ds)/13;
+            push("tarmac",[at(p,a),at(p,outer),at(q,end),at(q,b)],0xf2eee6,shade,
+              [0.1,v,0.1+runA/12,v,0.1+runB/12,u,0.1,u],[0,1,2,0,2,3]);
+            if (first.width || last.width) {
+              const lip=(v,e,[r,y])=>at(v,side*(v.w+e.width*r),0.004+e.height*y);
+              for(let j=1;j<AP.bevel.length;j++) {
+                const l=AP.bevel[j-1],r=AP.bevel[j];
+                quad("plain",lip(p,first,l),lip(q,last,l),lip(q,last,r),lip(p,first,r),
+                  i%2 ? 0xd42822 : 0xfffcf4,[0,0.96,1,0.73][j]);
+              }
+            }
+            // Diagonal hatching along the wall leaves the re-entry side clear.
+            if (Math.min(runA,runB)>2.35 && first.height<0.03 && i%2===0) {
+              const start=outer-0.24*side, finish=end-side*Math.min(runB-1.42,1.65);
+              stripe(p,q,start,start-side*0.19,finish,finish-side*0.19,0.012,0xf5ecd1);
+            }
           }
-          const curbing = Math.abs(p.k) > 0.012;
-          const curb = curbing && Math.sign(p.k) === side && !pit && !runA && !runB;
-          let color = Math.floor(i / 2) % 2 ? 0xe52b29 : 0xe9e9df;
           if (!open) {
             // Wide, bevelled kerbing at Arringo. Keep the two lines of
             // stone unobstructed, with protection only against the steps.
             if (!pit && s>=3268 && s<3325 && !AP.hasBarrier(s,side)) {
               const lip=(v,r,y)=>at(v,side*(v.w-r),y);
               const red=i%2 ? 0xd52d27 : 0xfff9ed;
-              const width=AP.kerbWidth(s);
-              const next=AP.kerbWidth(t);
-              quad("plain",lip(p,width,0.015),lip(q,next,0.015),lip(q,0.23,0.145),lip(p,0.23,0.145),red);
+              const {width,height:y}=AP.arringoKerb(s,side);
+              const {width:next,height:z}=AP.arringoKerb(t,side);
+              quad("plain",lip(p,width,0.015),lip(q,next,0.015),lip(q,0.23,z),lip(p,0.23,y),red);
               const backA=-0.16-runA, backB=-0.16-runB;
-              quad("plain",lip(p,0.23,0.145),lip(q,0.23,0.145),lip(q,backB,0.145),lip(p,backA,0.145),red,0.76);
-              quad("plain",lip(p,backA,0.145),lip(q,backB,0.145),lip(q,backB,-0.5),lip(p,backA,-0.5),red,0.64);
+              quad("plain",lip(p,0.23,y),lip(q,0.23,z),lip(q,backB,z),lip(p,backA,y),red,0.76);
+              quad("plain",lip(p,backA,y),lip(q,backB,z),lip(q,backB,-0.5),lip(p,backA,-0.5),red,0.64);
               stripe(p,q,a-side*width,a-side*(width+0.13),b-side*next,b-side*(next+0.13),0.018,0xfffcf4);
               stripe(p,q,a,a+side*2,b,b+side*2,-0.04,0xd3cabb,"lastricato",0.31,0.28);
               continue;
             }
-            if (!runA && !runB) stripe(
-              p,
-              q,
-              a,
-              a - side * (curb ? 0.73 : 0.45),
-              b,
-              b - side * (curb ? 0.73 : 0.45),
-              h + 0.018,
-              curb ? color : 0x666364,
-            );
-            stripe(
-              p,
-              q,
-              a - (runA ? 0 : 0.18) * side,
-              a - (runA ? 0.16 : 0.34) * side,
-              b - (runB ? 0 : 0.18) * side,
-              b - (runB ? 0.16 : 0.34) * side,
-              h + 0.024,
-              0xf5f2e4,
-            );
+            // The outer edge of the white line is the timing limit.
+            // Leave no artificial raised strip down the straights.
+            if(pit) stripe(p,q,a,a-side*0.45,b,b-side*0.45,h+0.018,0x666364);
+            const inset=pit?0.18:0;
+            stripe(p,q,a-inset*side,a-(inset+0.16)*side,
+              b-inset*side,b-(inset+0.16)*side,h+(pit?0.024:0.009),0xf5f2e4);
 
             if (pit && side<0 && s>=110 && s<278) {
               // Close the ground between the service road and the facades.
@@ -101,51 +135,42 @@
             } else {
               quad("plain", at(p, outer, h), at(q, end, h), at(q, end, -16), at(p, outer, -16), 0x6b655a);
             }
-            if (!pit && !AP.hasBarrier(s, side)) continue;
+            if (!pit && !AP.hasBarrier(wallStation(s), side)) continue;
             a = outer; b = end;
-            let ad =
-              (s < 245 ||
-                s > tr.L - 120 ||
-                (s > 1910 && s < 2200) ||
-                (s > 560 && s < 970) ||
-                (s > 2490 && s < 2890)) &&
-              !pit;
-            let material = ad ? (Math.floor(i / 16) % 2 ? "wallAd" : "redAd") : "plain";
-            let faceCol = ad ? 0xffffff : pit ? 0xc2c5c6 : color;
+            const type=pit?"concrete":AP.protection(s,side);
+            const ad=!pit && type==="concrete" && (s<245 || s>tr.L-120 ||
+              (s>1910 && s<2200) || (s>560 && s<970) || (s>2490 && s<2890));
+            const faceCol=type==="impact" && Math.floor(i/2)%2 ? 0xe42922 : 0xffffff;
             if (!pit || side < 0 || s < 119 || s > 267) {
-              quad(
-                material,
-                at(p, a, -0.08),
-                at(q, b, -0.08),
-                at(q, b, 1.04),
-                at(p, a, 1.04),
-                faceCol,
-                side < 0 ? 0.84 : 0.99,
-                -side / 4,
-                1,
-                (-side * i) / 4,
-              );
-              quad(
-                "plain",
-                at(p, a, 1.04),
-                at(q, b, 1.04),
-                at(q, b + cap(q) * side, 1.04),
-                at(p, a + cap(p) * side, 1.04),
-                ad ? 0xf9f6ec : faceCol,
-              );
+              const front=[at(p,a,-0.08),at(q,b,-0.08),at(q,b,1.04),at(p,a,1.04)];
+              const light=side<0 ? 0.84 : 0.99;
+              if(ad) {
+                quad(Math.floor(i/16)%2 ? "wallAd" : "redAd",...front,faceCol,light,-side/4,1,-side*i/4);
+              } else {
+                const row=type==="impact"?0:type==="rail"?1:2;
+                const y=(row+0.02)/3, top=(row+0.98)/3;
+                const u=i/2, v=u+0.5;
+                push("barriers",front,faceCol,light,[u,y,v,y,v,top,u,top],[0,1,2,0,2,3]);
+              }
+              // Adjacent materials share the rear top vertex at a joint.
+              const back=v=>side*(!pit && AP.protection(v.s,side)==="rail"?0.15:cap(v));
+              quad("plain",front[3],front[2],at(q,b+back(q),1.04),at(p,a+back(p),1.04),
+                type==="impact"?faceCol:type==="rail"?0x9ca6aa:0xd9d8d1);
+              // The two ends and back of the short guard are visible from the steps.
+              if (!pit && side>0 && s>=3268 && s<3325) {
+                const endFace=(v,r)=>quad("plain",at(v,r,-0.18),at(v,r+cap(v),-0.18),
+                  at(v,r+cap(v),1.04),at(v,r,1.04),faceCol,0.69);
+                if(!AP.hasBarrier(path.point(i-1).s,side)) endFace(p,a);
+                if(!AP.hasBarrier(t,side)) endFace(q,b);
+                quad("plain",at(p,a+cap(p),-0.18),at(q,b+cap(q),-0.18),
+                  at(q,b+cap(q),1.04),at(p,a+cap(p),1.04),faceCol,0.72);
+              }
               // The pit lane looks onto the back of the advertising boards.
               if (ad && side > 0 && s < 245) {
                 const u = a + cap(p), v = b + cap(q);
                 quad("plain",at(p,u,-0.36),at(q,v,-0.36),at(q,v,1.04),at(p,u,1.04),0xbcbec1);
               }
-              if (
-                !pit &&
-                (s < 245 ||
-                  s > tr.L - 120 ||
-                  (s > 510 && s < 1140) ||
-                  (s > 2490 && s < 2890) ||
-                  (s > 1840 && s < 2320))
-              ) {
+              if (!pit && fenced(s,side)) {
                 quad(
                   "mesh",
                   at(p, a, 1.03),
@@ -154,10 +179,12 @@
                   at(p, a + 0.28 * side, 3.55),
                   0xffffff,
                   1,
-                  0.6,
+                  0.75,
                   1,
+                  i*0.75,
                 );
-                if (i % 3 === 0) box(adj(p, a + 0.12 * side, 1.01), 0.075, 2.56, 0.075, 0x444c50);
+                if(i%3===0 || !fenced(path.point(i-1).s,side)) fencePost(p,a,side);
+                if(!fenced(t,side)) fencePost(q,b,side);
               }
             }
           }
@@ -182,6 +209,21 @@
     }
     paintRoad(tr);
     paintRoad(tr.pit, true);
+    // Place distance boards behind the wall on the approach side,
+    // clear of the pit merge and the gate at Porta Tufilla.
+    for(const [turn,side,count] of [[282,-1,3],[1171,1,2],[1325,1,1],[1706,1,1],
+      [1844,-1,1],[2327,1,3],[3293,-1,3]]) {
+      for(let j=0;j<count;j++) {
+        const p=tr.at(turn-50*(j+1)), r=side*(tr.wallDistance(p.s,side)+0.13);
+        const base=adj(p,r,1.03);
+        box(base,0.07,1.06,0.08,0x43484d);
+        // Keep the full face above a car, with the pole behind the wall.
+        const panel=adj(base,-side*0.47,1.04);
+        const v=(j+0.02)/3, top=(j+0.98)/3;
+        push("braking",[at(panel,-0.65),at(panel,0.65),at(panel,0.65,0.65),at(panel,-0.65,0.65)],
+          0xffffff,1,[0,v,1,v,1,top,0,top],[0,1,2,0,2,3]);
+      }
+    }
     for (const s of AP.drsLines) {
       const p = tr.at(s);
       stripe(tr.at(s-0.18), tr.at(s+0.18), -p.w,p.w,-p.w,p.w,0.038,0xffffff);
@@ -312,7 +354,7 @@
     }
     for (let s = 4; s < 211; s += 19.5) flag(s, -1);
     for (let s of [
-      872, 1080, 1210, 1325, 1470, 1490, 1520, 1910, 2055, 2283, 2448, 2670, 2860, 3015, 3130,
+      872, 1062, 1210, 1325, 1470, 1490, 1520, 1910, 2055, 2283, 2448, 2670, 2860, 3015, 3130,
       3420, 3470, 3500,
     ])
       if (AP.hasBarrier(s, 1) && !AP.runoff(s,1)) flag(s, 1);

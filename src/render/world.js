@@ -87,7 +87,7 @@
     const lamps = roads(B, tr, scene);
     B.flush(scene);
     const shadow = AP.sector.sunlight(renderer, scene, sky);
-    const service=AP.pitCrew(scene), debris=AP.debris(scene,tr);
+    const debris=AP.debris(scene,tr);
     const users = new Map(), bots = AP.grid.map(makeRival);
     const ghost = makeRival({ number: "", team: { color: "#82f6ff", accent: "#fff", name: "Ghost" } });
     const glass = new T.MeshBasicMaterial({ color: 0x7deeff, transparent: true, opacity: 0.26,
@@ -121,6 +121,7 @@
       curWeather = -1;
     let fog = new T.FogExp2(0xe4e9e9, 0.00109);
     scene.fog = fog;
+    const service=AP.pitCrew(scene,renderer,camera);
     function size() {
       const w = innerWidth,
         h = innerHeight;
@@ -182,7 +183,6 @@
       const touring = view.type === "tour",
         s = view.run,
         d = cfg.camera || 0;
-      service(touring ? null : s);
       debris.update(touring ? null : s);
       marker.visible = touring;
       traces[0].visible = touring && view.overview;
@@ -268,6 +268,8 @@
           eye.z += distance*Math.sin(forward);
           return eye;
         };
+        const cameraSide=-Math.sign(Math.sin(yaw));
+        const room=(r.pit>=0?p.w:tr.wallDistance(p.s,cameraSide))-cameraSide*r.lat;
         if (d === 0) {
           // Rotate a rigid offset with the road grade about the chassis.
           // Clip foreground masonry during a spin instead of moving the eye.
@@ -278,11 +280,9 @@
           camera.position.z -= back*Math.sin(forward);
           camera.position.y += (2.755 - 7.85*grade)*scale;
           const lateral = Math.sin(yaw);
-          const room = p.w + Math.sign(lateral)*r.lat;
           camera.near = clamp(back - (room-0.4)/Math.max(0.01,Math.abs(lateral)),0.1,4.8);
           camera.fov = 61;
         } else {
-          const room = p.w + Math.sign(Math.sin(yaw))*r.lat;
           const back = clamp((room-0.4)/Math.max(0.01,Math.abs(Math.sin(yaw))),3.5,11.8);
           camera.position.copy(cockpit ? point(0.37,1.34+r.heave) : point(-back,5.22+0.4*r.heave));
           if (s.hit) {
@@ -309,6 +309,7 @@
         );
       }
       camera.updateProjectionMatrix();
+      service(touring ? null : s);
       sky.position.copy(camera.position);
       for (let mesh of chunks) {
         let b = mesh.geometry.boundingSphere;

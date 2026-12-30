@@ -141,6 +141,8 @@
       if (x > 303 && x < 470 && z > -265 && z < -160 && !grove) return;
       if (x > 233 && x < 258 && z > -1 && z < 17 && Math.hypot(x-247,z-8)<6) return;
       if (!avenue && x > -1204 && x < -1128 && z > -113 && z < -80) return;
+      // Keep the open belfry and west front of San Vittore clear of crowns.
+      if (x > 118 && x < 158 && z > 101 && z < 140) return;
       const { d, p } = land.nearest(x, z);
       const h = (8 + 5.2 * rand()) * scale, width = widths[type] * h;
       if (p && p.s > 864 && p.s < 1170 && d < 20 + 12 * AP.smooth((930 - p.s) / 60) && z > p.z) return;
@@ -327,6 +329,16 @@
     }
     // Reuse the placement grid for the touring camera. Fade the required
     // clearance at the edge of a crown to avoid a jump when orbiting.
+    tree(5.18,15.2,1,0.63);
+    for (const x of [-104,-96,-85,-76]) tree(x,-18,0,1.06);
+    // Shaded walk from the parking pavilion to the Campo Squarcia.
+    for(const [side,stations] of [[-1,[194,208,223,242,256,269,342,360,382,399,437,449,464,478]],
+      [1,[92,106,291,304,318,346,361,375,392,407,422,437,451,486]]]) {
+      for(const s of stations) {
+        const [x,,z]=at(tr.pit.at(s),side*(s<270 && s>120 ? 17 : 10.1));
+        tree(x,z,s%3,1.12);
+      }
+    }
     for (const cell of cells.values()) cell.buildings = null;
     return (x,z) => {
       const ground = land.high(x,z);

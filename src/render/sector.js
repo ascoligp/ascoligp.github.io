@@ -7,12 +7,11 @@
   const { arch, bridge } = AP.landmarks;
   // Trimmed survey outlines by Via Carducci, Via Ariosto and the lower road.
   const descent = [718, 723, 732, 753, 755, 769, 770];
-  const buildings = new Set([...AP.centro.buildings, ...AP.arringo.buildings, ...descent, 215, 564, 636, 675, 702, 725, 791, 798, 854, 870, 1073, 1083]);
+  const buildings = new Set([...AP.centro.buildings, ...AP.arringo.buildings, ...descent, 564, 614, 636, 675, 702, 725, 791, 798, 854, 870, 1073, 1083]);
   // The packed faces have no outline IDs. Test their centroids in the
   // corresponding blocks, including the cornices outside the wall lines.
   function replaced(x, z, osm) {
     if (x < -90 && AP.centro.replaced(osm,x,z)) return true;
-    if (x < -400) return x > -446 && x < -403 && z > -352 && z < -324;
     if (x < 119 || x > 447 || z < -231 || z > 145) return false;
     if (osm && x > 221 && x < 270 && z > -155 && z < -47 && descent.some(id => {
       const poly = osm.buildings[id][2];
@@ -24,6 +23,7 @@
       });
     })) return true;
     return (x > 183 && x < 251 && z > 37 && z < 62) ||
+      (x > 169 && x < 180 && z > 52 && z < 103) ||
       (x > 120 && x < 156 && z > 108 && z < 139) ||
       (x > 292 && x < 344 && z > 69 && z < 144) ||
       (x > 275 && x < 291 && z > 4 && z < 21) ||
@@ -52,8 +52,10 @@
     [5045525297, "RISTORANTE", -254.8, -327.3, -252, -329.65, -1.59, 6.4],
     [4454831591, "ANIMALI", 428.2, -205.2, 424, -198.4, 1.57, 11],
   ];
-  const labels = [...new Set([...shops.map(s => s[1]), "TRIBUNALE", "TEATRO", "MOLINO", "MARKET", "CECCO D'ASCOLI"])];
+  const labels = [...new Set([...shops.map(s => s[1]), "TRIBUNALE", "TEATRO", "MOLINO", "MARKET", "CECCO D'ASCOLI", "CAMPO SQUARCIA", "P"])];
   function materials(mk) {
+    AP.arringo.materials(mk);
+    AP.centro.materials(mk);
     mk("shopSigns", tex(768, 96 * labels.length, c => {
       c.scale(0.75,0.75);
       labels.forEach((s, i) => {
@@ -430,7 +432,7 @@
     }
 
     // Campo Squarcia: sand track, white rails, grass infield, six seating
-    // sections around the curved north stand. Keep the two long stands.
+    // sections around the curved north stand. The west stand faces the pit exit.
     const arena = point(220.5,148.12,111.7);
     function oval(angle, ratio, h) {
       return at(arena, Math.cos(angle)*51*ratio,h,Math.sin(angle)*35*ratio);
@@ -491,7 +493,7 @@
 
     // Romanesque churches. The tall nave has its own ridge above the
     // side aisles. The spire of Intervineas is built by landmarks.js.
-    function basilica(p, width, length, rose) {
+    function basilica(p, width, length) {
       const w=width/2, half=length/2;
       block(p,0,-9,0,width,17.4,length);
       block(p,0,8.4,0,width*0.58,4.78,length);
@@ -499,33 +501,44 @@
       for(const s of [-1,1]) {
         quad("coppi",at(p,s*w,8.4,-half),at(p,s*w,8.4,half),at(p,s*w*0.56,10.4,half),
           at(p,s*w*0.56,10.4,-half),tile,s===1?1:0.79,length/4,1.5);
+        for(const end of [-half,half])
+          triangle(at(p,s*w,8.4,end),at(p,s*w*0.56,8.4,end),at(p,s*w*0.56,10.4,end),limestone);
         const flank=turn(adj(p,s*w),s*Math.PI/2);
         for(let x=-half+3;x<half;x+=5.2) windowArch(adj(flank,x,5,0.06),0.38,1.3);
       }
       const face=adj(p,0,0,half+0.1);
       windowArch(adj(face,0,0),1.42,3.68,0x584536);
       block(face,0,8.12,0,width+0.3,0.3,0.49);
-      if (rose) {
-        const disk=(i,r,z)=>at(face,r*Math.cos(i*Math.PI/8),11+r*Math.sin(i*Math.PI/8),z);
-        for (let i=0;i<16;i++) {
-          triangle(disk(i,1.83,0.03),disk(i+1,1.83,0.03),at(face,0,11,0.03),dark,"plain");
-          quad("stone",disk(i,1.81,0.09),disk(i+1,1.81,0.09),disk(i+1,2.03,0.09),disk(i,2.03,0.09),limestone);
-          quad("stone",disk(i,1.85,0.1),disk(i+0.22,1.85,0.1),disk(i+0.7,0.27,0.1),disk(i,0.27,0.1),limestone);
-        }
-        const tower=adj(face,-w+2.35,0,-3);
-        block(tower,0,-5,0,4.8,18.42,5);
-        for (const x of [-1.97,1.97]) block(tower,x,13.42,0,0.86,3.44,5);
-        block(tower,0,16.86,0,5.26,0.22,5.48,0x694e40);
-      } else {
-        windowArch(adj(face,0,9.7),0.88,1.72);
-        const apse=adj(p,0,0,-half+2.8);
-        ring(apse,-13,6.8,24,6.8,limestone,"stone",8);
-        ring(apse,11,7.05,2.2,0,tile,"coppi",8);
+      windowArch(adj(face,0,9.7),0.88,1.72);
+      const apse=adj(p,0,0,-half+2.8);
+      ring(apse,-13,6.8,24,6.8,limestone,"stone",8);
+      ring(apse,11,7.05,2.2,0,tile,"coppi",8);
+    }
+    const intervineas=point(-424.6,tr.tufilla.deck-0.2,-337.3,Math.PI+0.22);
+    basilica(intervineas,18.1,33.5);
+    // The house attached to the apse shares two edges with the church.
+    // Rebuild its whole perimeter, including the re-entrant corner above
+    // the river. Culling individual faces here left a hole up to the eave.
+    const houseRing=osm.buildings[218][2], base=tr.tufilla.deck-0.18, eave=base+11.46;
+    for(let i=0;i<houseRing.length;i++) {
+      const [x,z]=houseRing[i], [u,v]=houseRing[(i+1)%houseRing.length];
+      const width=Math.hypot(u-x,v-z);
+      const wall=point((x+u)/2,base,(z+v)/2,Math.atan2(v-z,u-x)+Math.PI/2);
+      const light=0.81+0.12*wall.dx-0.09*wall.dz;
+      for(const [lo,hi,mat,unit] of [[land.waterLevel-3,base+1.23,"rubble",4],[base+1.23,eave,"stone",6]])
+        quad(mat,[x,lo,z],[u,lo,v],[u,hi,v],[x,hi,z],limestone,light,width/unit,(hi-lo)/unit);
+      block(wall,0,11.21,0,width+0.08,0.25,0.34,0x76513b,"plain");
+      quad("plain",at(wall,-width/2,11.21),at(wall,width/2,11.21),
+        at(wall,width/2,11.21,0.17),at(wall,-width/2,11.21,0.17),0x503b2e);
+      block(wall,0,1.18,0,width,0.2,0.24);
+      if(width<2.6 || i>=4 && i<=7) continue;
+      const bays=Math.max(1,Math.floor(width/3.3));
+      for(let j=0;j<bays;j++) {
+        const a=width*((j+0.5)/bays-0.5);
+        for(const y of [2.54,7.23]) windowArch(adj(wall,a,y,0.04),0.57,1.66,0x302d2c);
       }
     }
-    basilica(point(139,154.6,123,Math.PI-0.095),19,26,true);
-    const intervineas=point(-424.6,tr.tufilla.deck-0.2,-337.3,Math.PI+0.22);
-    basilica(intervineas,18.1,33.5,false);
+    AP.city.hipRoof(B,houseRing,eave,tile,null,"coppi",osm.roofs[218]);
     const door=turn(adj(intervineas,-9.17,0,4.2),-Math.PI/2);
     windowArch(door,1.16,2.87,0x513224);
     for (const side of [-1,1]) {

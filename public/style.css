@@ -36,6 +36,10 @@
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
+/* The viewport, not just body, owns horizontal history gestures. */
+html {
+  overscroll-behavior-x: none;
+}
 body {
   margin: 0;
   color: white;
@@ -539,8 +543,20 @@ progress::-webkit-progress-value {
 #loadText {
   color: #bec6cf;
 }
-#world {
+#game, #game * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+}
+#world, #race, #race * {
   touch-action: none;
+}
+#race {
+  --drive-left: max(28px, 3vw, calc(env(safe-area-inset-left, 0px) + 10px));
+  --drive-right: max(28px, 3vw, calc(env(safe-area-inset-right, 0px) + 10px));
+  --drive-bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) + 6px));
+  --pedal-height: 69px;
 }
 #weather,
 #race,
@@ -880,9 +896,10 @@ progress::-webkit-progress-value {
 #touch {
   display: none;
   position: absolute;
-  bottom: max(15px, env(safe-area-inset-bottom));
-  left: 3%;
-  right: 3%;
+  bottom: var(--drive-bottom);
+  left: var(--drive-left);
+  right: var(--drive-right);
+  gap: 12px;
   justify-content: space-between;
 }
 #touch div {
@@ -891,14 +908,24 @@ progress::-webkit-progress-value {
 }
 #touch button {
   width: clamp(65px, 9vw, 102px);
-  height: 69px;
-  touch-action: none;
+  height: var(--pedal-height);
   font: italic 800 21px Race;
   border-radius: 12px;
   background: #0a0c15a8;
   border: 1px solid #fffa;
 }
+#touch button:active {
+  transform: none;
+}
+#touch > div:last-of-type {
+  order: 2;
+  flex: none;
+}
+#strip span {
+  pointer-events: none;
+}
 #strip {
+  min-width: 0;
   position: relative;
   width: calc(2 * clamp(65px, 9vw, 102px) + 10px);
   justify-content: space-between;
@@ -946,38 +973,33 @@ progress::-webkit-progress-value {
   background: white;
   color: #101825;
 }
-/* Shift paddles of the sequential gearbox. The telemetry panel fills the space above the pedals,
-   so in landscape they sit beside the inner ends of the strip and of the pedals. */
+/* Keep the paddles beside their controls, including on narrow landscape
+   screens where the strip has to shrink to make room. */
 #touch .paddle {
   display: none;
-  position: absolute;
-  bottom: 0;
-  width: 58px;
-  height: 100%;
+  order: 1;
+  flex: none;
+  width: clamp(44px, 7vw, 58px);
   font: 500 34px/1 Arial;
 }
 #touch.sequential .paddle {
-  display: block;
+  display: flex;
 }
 #touch [data-act="downshift"] {
-  left: calc(36vw + 26px);
+  margin-right: auto;
 }
-#touch [data-act="upshift"] {
-  right: calc(2 * clamp(65px, 9vw, 102px) + 26px);
-}
-/* No room between the strip and the pedals: the paddles go to the edges, under the timing and BOX. */
 @media (max-aspect-ratio: 1/1), (max-width: 460px) {
   #touch .paddle {
     position: fixed;
     top: max(170px, 22vh);
-    bottom: auto;
     height: 52px;
+    width: 58px;
   }
   #touch [data-act="downshift"] {
-    left: 3%;
+    left: var(--drive-left);
   }
   #touch [data-act="upshift"] {
-    right: 3%;
+    right: var(--drive-right);
   }
 }
 #explore {
@@ -1091,9 +1113,10 @@ progress::-webkit-progress-value {
   #strip {
     width: calc(36vw + 10px);
   }
-  #speedo,
-  #hudLeft {
-    bottom: 100px;
+  #raceTop, #hudLeft { left: var(--drive-left); }
+  #raceTop, #speedo { right: var(--drive-right); }
+  #speedo, #hudLeft {
+    bottom: calc(var(--drive-bottom) + var(--pedal-height) + 8px);
   }
   #speedo {
     font-size: 8px;
@@ -1366,12 +1389,8 @@ progress::-webkit-progress-value {
     width: auto;
     height: 11vh;
   }
-  #touch button {
-    height: 55px;
-  }
-  #hudLeft,
-  #speedo {
-    bottom: 78px;
+  #race {
+    --pedal-height: 55px;
   }
   #timing b {
     font-size: 26px;
@@ -1561,8 +1580,8 @@ progress::-webkit-progress-value {
 @media (pointer: coarse), (max-width: 680px) {
   .pit-call {
     position: fixed;
-    right: 3%;
-    top: max(65px, 12vh);
+    right: var(--drive-right);
+    top: max(65px, 12vh, calc(env(safe-area-inset-top, 0px) + 43px));
     min-width: 78px;
     height: 52px;
   }
@@ -1571,7 +1590,6 @@ progress::-webkit-progress-value {
   .pit-call { top: 52px; height: 40px; }
   #hudLeft .local { display: none; }
   #hudLeft #liveMap { max-width: 115px; }
-  #speedo, #hudLeft { bottom: max(75px, calc(60px + env(safe-area-inset-bottom))); }
 }
 @media (max-height: 660px) and (orientation: portrait) {
   #speedo { font-size: 7px; padding: 5px; }
@@ -1581,6 +1599,9 @@ progress::-webkit-progress-value {
   #notice { top: 123px; }
 }
 @media (max-width: 360px) and (orientation: portrait) {
+  #raceTop { gap: 5px; }
+  #timing { min-width: 0; padding-inline: 8px; }
+  #inTools { flex: none; flex-wrap: nowrap; gap: 5px; }
   #hudLeft { width: 25vw; }
   #speedo { width: 25vw; padding: 4px; }
   .dial { width: 100%; }
