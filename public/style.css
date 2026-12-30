@@ -540,6 +540,27 @@ progress::-webkit-progress-value {
 #loadText {
   color: #bec6cf;
 }
+#game.retired #world, #game.retired #weather {
+  filter: grayscale(1);
+}
+#retirement {
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:linear-gradient(#0009, transparent 24%, transparent 58%, #000d);
+}
+#retirement div {
+  position:absolute;
+  bottom:max(10%,env(safe-area-inset-bottom));
+  left:50%;
+  transform:translateX(-50%);
+  text-align:center;
+  text-shadow:0 2px 6px #000;
+  animation:radioIn 0.35s 0.42s both;
+}
+#retirement small { font:700 13px Barlow; letter-spacing:0.22em; }
+#retirement strong { display:block; font:italic 800 clamp(24px,5vw,46px) Race; white-space:nowrap; }
+@keyframes radioIn { from { opacity:0; } to { opacity:1; } }
 #game, #game * {
   -webkit-user-select: none;
   user-select: none;
@@ -623,6 +644,20 @@ progress::-webkit-progress-value {
 }
 #notice.danger {
   background: #e72d23;
+}
+#notice[data-flag="yellow"] { background:#ffdb34; color:#161710; text-shadow:none; }
+#notice[data-flag="red"] { background:#d71d19; }
+#notice[data-flag="blue"] { background:#094fc5; }
+#notice[data-flag="green"] { background:#007549; }
+#notice[data-flag]:not([data-flag=""])::before {
+  content:"";
+  display:inline-block;
+  vertical-align:-0.1em;
+  width:1em;
+  height:1em;
+  margin-right:0.45em;
+  background:currentColor;
+  clip-path:polygon(10% 100%,10% 2%,23% 2%,23% 9%,95% 9%,74% 34%,95% 59%,23% 59%,23% 100%);
 }
 #center {
   position: absolute;

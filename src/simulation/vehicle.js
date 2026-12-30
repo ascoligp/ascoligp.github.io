@@ -1,7 +1,7 @@
 // CT27. Body axes forward/right, positive yaw to the right. SI throughout.
 // Forces and inertia are divided by mass (N/kg and kg m²/kg).
 if (typeof require==="function") { require("./breakage.js"); require("./chassis.js"); }
-(function ({ clamp, lerp, smooth, mod, pitExit }) {
+(function ({ clamp, lerp, smooth, mod }) {
   const car = {
     front: 1.658, rear: 1.682, height: 0.27, inertia: 2.45,
     grip: 19.8, downforce: 0.0048, drag: 0.0008, rolling: 1.6,
@@ -128,9 +128,7 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     const nx = -side*Math.sin(angle), ny = -side*Math.cos(angle);
     const x = -Math.sign(nx)*car.halfLength, y = -Math.sign(ny)*car.halfWidth;
     const extent = -(nx*x + ny*y);
-    const line = pit && side<0 && q.s>=pitExit.line;
-    const edge = width(q.s) - (line ? Math.max(extent,1.25+1.76*Math.abs(Math.sin(p.yaw))) :
-      extent*Math.hypot(1,slope));
+    const edge = width(q.s) - extent*Math.hypot(1,slope);
     if (Math.abs(p.lat)<=edge) return;
     p.lat = side*Math.max(0,edge);
     const arm = x*ny-y*nx;
@@ -142,11 +140,11 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     const impulse = closing*(1+(soft?0.02:car.restitution))/(1+arm*arm/car.inertia);
     // Include contact rotation and the angular response to the normal impulse.
     const tangent = -(p.v-p.reverse)*ny+p.vy*nx - extent*(p.yawRate+arm*impulse/car.inertia);
-    const friction = line ? 0 : clamp(-tangent/(1+extent*extent/car.inertia), -car.friction*impulse, car.friction*impulse);
+    const friction = clamp(-tangent/(1+extent*extent/car.inertia), -car.friction*impulse, car.friction*impulse);
     p.v = Math.max(0,p.v + impulse*nx-friction*ny);
     p.vy += impulse*ny+friction*nx;
     p.yawRate += (arm*impulse-extent*friction)/car.inertia;
-    if (line || closing<0.7) return;
+    if (closing<0.7) return;
     const transmitted=soft ? 0.78 : 1;
     run.contact(p,[y,0.3,-x],[ny,0,-nx],closing*transmitted);
     p.damage = clamp(p.damage + run.damage*transmitted*Math.max(0,impulse-1)/30,0,1);
@@ -166,6 +164,13 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     if (p.retired==null) recover(p,key,dt);
     const aero=car.downforce*p.v*p.v;
     if (profile.pilot && !p.reverse && p.retired==null) pilot(run,path,p,q,grip*AP.breakage.margin(p.broken,aero/(car.grip+aero)),dt);
+    if (p.yellow && p.retired==null) {
+      const cap=AP.flags.cautionSpeed(p.yellow,run.speedLimit[q.i]);
+      if (p.v>cap) {
+        p.throttle=0;
+        p.pressure=Math.max(p.pressure,clamp((p.v-cap)*0.12,0,0.62));
+      }
+    }
     p.brakes = p.pressure>0;
     if (!pit && !p.finish) run.updateDrs(p);
     run.autoGear(p);

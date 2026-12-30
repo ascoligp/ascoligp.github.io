@@ -59,7 +59,7 @@ global.document = {
   fonts: { ready: Promise.resolve() },
   addEventListener: global.addEventListener,
 };
-let f = null;
+let f = null, live;
 global.requestAnimationFrame = (fn) => {
   f = fn;
   return 1;
@@ -111,6 +111,7 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   await act("language");
   assert.equal(document.documentElement.lang, "en");
   assert(els.setters.innerHTML.includes("Time trial"));
+  assert(els.setup.innerHTML.includes('data-act="damage"'));
   await act("guide");
   assert(els.inside.innerHTML.includes("Controls"));
   await act("info");
@@ -133,7 +134,7 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   AP.model.load = async () => ({});
   global.makeWorld = async (...args) => {
     assert.equal(args.at(-1),gl);
-    return { render() {}, scale() {} };
+    return { render(view) { live=view.run; }, scale() {} };
   };
   await act("retry3D");
 })().then(async () => {
@@ -249,5 +250,32 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   assert(els.modal.open && els.inside.innerHTML.includes("Finish"));
   assert.equal(els.inside.innerHTML.match(/<li /g).length, 12);
   assert.equal(els.inside.innerHTML.match(/\+\d+\.\d{3} s<\/b>/g).length, 11);
+  await act("menu");
+  await act("choice",{keyname:"damage",val:2});
+  await act("start");
+  await ready();
+  frames(35);
+  const wreck=live.rivals[0];
+  live.contact(wreck,[1,0.3,1.5],[-1,0,0],70,2);
+  frames(16);
+  assert(els.modal.open && els.inside.innerHTML.includes("Red flag"));
+  await act("tyre",{val:1});
+  frames(60);
+  assert(live.red.staged && live.player.compound===1 && !els.modal.open);
+  frames(20);
+  assert.equal(live.flag,"green");
+  live.classify=()=>assert.fail("Do not advance the field after a DNF");
+  live.player.v=38;
+  live.contact(live.player,[1,0.3,1.5],[-1,0,0],70,2);
+  frames(1);
+  const atCrash=live.t;
+  frames(22);
+  assert(!els.retirement.hidden && els.race.hidden && !els.modal.open);
+  assert(live.t-atCrash>0.45 && live.t-atCrash<0.6);
+  frames(16);
+  assert(els.modal.open && els.inside.innerHTML.includes("Retired"));
+  await act("start");
+  await ready();
+  assert(els.retirement.hidden && !els.race.hidden && !live.player.out);
   console.log("Controls, tour, time trial and 12-car race OK");
 });

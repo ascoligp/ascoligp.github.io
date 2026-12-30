@@ -4,7 +4,7 @@ This is a mixed collection. Keep the original credits with exported assets. No g
 
 ## Local software and art
 
-- The game is credited to [Fabio Mariani](https://fabiomariani.github.io/) and [Giulio Bonelli](https://github.com/g95g95).
+- The game is credited to [Fabio Mariani](https://fabiomariani.github.io/), [Giulio Bonelli](https://github.com/g95g95) and [Andrea Libbi](https://github.com/andlll).
 - [cannon-es 0.20.0](https://www.npmjs.com/package/cannon-es/v/0.20.0) is bundled in `public/vendor/cannon-es.min.js` under the [MIT license](../public/vendor/cannon-es.LICENSE.txt). The browser and Node tests use the same local build. Its entry point exports World, Body, Sphere, Plane and Vec3. It was bundled as an IIFE with esbuild 0.25.12, global name CANNON, with a CommonJS export for tests.
 - [Three.js r160](https://github.com/mrdoob/three.js/tree/r160) is vendored in public/vendor/three.min.js. MIT, © 2010–2023 Three.js authors. Keep [the license](../public/vendor/three.LICENSE.txt) with the library.
 - [Barlow and Barlow Condensed](https://github.com/jpt/barlow) are local TrueType fonts by the Barlow Project Authors, [SIL Open Font License 1.1](../public/assets/fonts/OFL.txt).
@@ -68,3 +68,11 @@ The bridge locations use the bundled OpenStreetMap ways. The models interpret th
 ### Piazza Arringo and the Porta della Musa
 
 The side entrance and street-facing masonry follow the supplied aerial view and street views at 11 and 19 Piazza Arringo and 2 Corso Vittorio Emanuele and the existing monument models credited in STREETVIEW.md. Additional visual references were the simplified views of the [cathedral](https://github.com/g95g95/Gioco_Oca_AScoli/blob/develop/docs/img/caselle/c51.jpg) and [Baptistery](https://github.com/g95g95/Gioco_Oca_AScoli/blob/develop/docs/img/caselle/c56.jpg). The new stone courses and architectural details are generated locally. No reference images were added to the build.
+
+## Team radio
+
+The “Are you OK?” clip is original synthetic speech generated with Piper and
+[LibriTTS-R medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/libritts_r/medium)
+(speaker 0, length scale 1.15). The [LibriTTS-R corpus](https://www.openslr.org/141/)
+by Koizumi et al. is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The clip is resampled to mono 24 kHz with compression, radio filtering and synthetic static.

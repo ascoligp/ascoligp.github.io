@@ -29,6 +29,7 @@
     }
     function paintRoad(path, pit = false) {
       const count = path.n - (pit ? 1 : 0);
+      const kerbLength = [0,0];
       for (let i = 0; i < count; i++) {
         const p = path.point(i),
           q = path.point(i + 1),
@@ -81,12 +82,23 @@
             push("tarmac",[at(p,a),at(p,outer),at(q,end),at(q,b)],0xf2eee6,shade,
               [0.1,v,0.1+runA/12,v,0.1+runB/12,u,0.1,u],[0,1,2,0,2,3]);
             if (first.width || last.width) {
-              const lip=(v,e,[r,y])=>at(v,side*(v.w+e.width*r),0.004+e.height*y);
-              for(let j=1;j<AP.bevel.length;j++) {
-                const l=AP.bevel[j-1],r=AP.bevel[j];
-                quad("plain",lip(p,first,l),lip(q,last,l),lip(q,last,r),lip(p,first,r),
-                  i%2 ? 0xd42822 : 0xfffcf4,[0,0.96,1,0.73][j]);
+              // Measure paint along the kerb, not along the much longer
+              // centreline of a hairpin. Cut only where a colour changes.
+              if (!first.width) kerbLength[k]=0;
+              const lip=(v,e,[r,y])=>at(v,side*(v.w+e.width*r),0.003+e.height*y);
+              const left=AP.bevel.map(r=>lip(p,first,r)), right=AP.bevel.map(r=>lip(q,last,r));
+              const length=Math.hypot(right[1][0]-left[1][0],right[1][2]-left[1][2]);
+              const pitch=1.5, start=kerbLength[k], finish=start+length;
+              let row=left;
+              for(let n=Math.floor(start/pitch); n*pitch<finish; n++) {
+                const f=((n+1)*pitch-start)/length;
+                const next=f>=1 ? right : left.map((v,j)=>v.map((x,l)=>lerp(x,right[j][l],f)));
+                for(let j=1;j<row.length;j++)
+                  quad("plain",row[j-1],next[j-1],next[j],row[j],
+                    n%2 ? 0xf6f3e8 : 0xcd2920,[0,0.94,1,0.74][j]);
+                row=next;
               }
+              kerbLength[k]=finish;
             }
             // Diagonal hatching along the wall leaves the re-entry side clear.
             if (Math.min(runA,runB)>2.35 && first.height<0.03 && i%2===0) {
