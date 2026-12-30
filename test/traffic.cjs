@@ -112,33 +112,33 @@ pass(driver, tr.L * 2 + 1200, 211);
 assert.deepEqual(colors(), [neutral, neutral, neutral]);
 assert.equal(clock.fastestSectors[0], 29000);
 
-// Brake, steering and sequential shifting become live at the limiter line.
-const exit = new AP.Session(tr, { mode: 1, assist: 2, gearbox: 1 });
-Object.assign(exit.player, { pit: AP.pitRules.release - 0.1, origin: tr.entry,
-  served: true, entryLat: 0, v: AP.pitRules.limit });
-assert(!exit.shift(1));
-exit.step(1 / 90, { stop: true });
-assert(exit.shift(1));
-exit.step(1 / 90, { stop: true, right: true });
-assert(exit.player.v < AP.pitRules.limit && exit.player.steer > 0 && exit.player.pit >= AP.pitRules.release);
-// Try to turn across the white line throughout the manual pit exit.
-const merge = new AP.Session(tr, { mode: 1, assist: 2, laps: 3 });
-const m = merge.player;
-Object.assign(m,{pit: AP.pitExit.line+1, origin: tr.entry, served: true, v: 19,
-  lat: -1.08, yaw: -0.07, s: tr.L+215, completed: 1});
-let lastLat;
-for (let i=0; i<400 && m.pit>=0; i++) {
-  lastLat=m.lat;
-  merge.step(1/90,{left:true,go:true});
-  if (m.pit>=0) {
-    const inner=m.lat-1.02-1.76*Math.abs(Math.sin(m.yaw));
-    assert(inner >= -tr.pit.at(m.pit).w+0.22-1e-6);
+// END 60 lifts the speed limit. Brakes, steering and gears stay on
+// autopilot until the very end of the white line, in every driving mode.
+for (const assist of [0,1,2]) for (const weather of [0,2]) {
+  const exit = new AP.Session(tr, { mode: 0, assist, weather, gearbox: 1 });
+  const m=exit.player, counts=new Set(), footprint=AP.chassis.footprint();
+  Object.assign(m,{pit:AP.pitRules.release-0.1,lat:0,v:AP.pitRules.limit});
+  let peak=0, y, pitch;
+  for(let i=0;i<1800 && exit.pitPilot;i++) {
+    assert(!exit.shift(1));
+    exit.step(1/90,{left:true,stop:true});
+    assert(!exit.onLimiter && m.steer===0 && !exit.hit);
+    peak=Math.max(peak,m.v);
+    if(exit.exitCountdown) counts.add(exit.exitCountdown);
+    if(m.pit>tr.pit.L-5 || m.pit<0) {
+      const road=AP.chassis.sample(m.pit<0?tr:tr.pit,exit.sample,m,footprint);
+      if(y!==undefined) {
+        assert(Math.abs(road.y-y-m.v/90*Math.sin(pitch))<0.003);
+        assert(Math.abs(road.pitch-pitch)<0.002);
+      }
+      y=road.y; pitch=road.pitch;
+    }
   }
+  assert.deepEqual([...counts],[3,2,1]);
+  assert(peak>37 && m.pit===-1 && m.merging && m.lat===AP.pitExit.offset);
+  assert(m.s>=tr.exit && m.s<tr.exit+0.5 && exit.shift(1));
+  assert.equal(exit.penalty,0);
 }
-assert.equal(m.pit,-1);
-assert(m.merging && Math.abs(m.lat-lastLat-AP.pitExit.offset)<0.1);
-assert(Math.abs(m.s-tr.L-tr.exit)<1e-5);
-assert.equal(merge.penalty,0);
 assert(Math.abs(AP.gap({ s: tr.L - 2 }, { s: 3 }, tr.L) - 5) < 0.001);
 for (const wet of [0, 2]) {
   let s = race(wet),

@@ -365,7 +365,7 @@ const braking = (lat) => {
   return session.player.v;
 };
 assert(braking(0) > braking() + 0.5);
-// Damage: a wall leaves none when off or outside a race, and more at each level.
+// Damage: a wall leaves none when off, and more at each level.
 const crash = (cfg) => {
   const session = onRoad({ assist: 2, laps: 3, ...cfg });
   for (const r of session.rivals) r.s = 1200;
@@ -374,7 +374,8 @@ const crash = (cfg) => {
   assert(session.hit);
   return session.player.damage;
 };
-assert.equal(crash({ mode: 0, damage: 2 }), 0);
+assert.equal(crash({ mode: 0, damage: 0 }), 0);
+assert(crash({ mode: 0, damage: 2 }) > 0);
 const hurt = [0, 1, 2].map((damage) => crash({ mode: 1, damage }));
 assert(hurt[0] === 0 && hurt[1] > 0 && hurt[1] < hurt[2]);
 // A damaged car loses more speed coasting (drag) and less under braking (grip).
