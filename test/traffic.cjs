@@ -146,8 +146,22 @@ for (const wet of [0, 2]) {
     braking = false,
     order = false;
   assert.equal(s.position, 12);
-  for (let i = 0; i < 380 * 90 && !s.finished; i++) {
+  // Sample every physics tick. Sampling at 10 Hz hides brake chatter
+  // and instantaneous lateral velocity changes between road nodes.
+  const previous = s.rivals.map(()=>({brakes:false, speed:0}));
+  let brakeStarts=0, jumps=0;
+  const timeout = wet ? 405 : 380;
+  for (let i = 0; i < timeout * 90 && !s.finished; i++) {
     s.step(1 / 90, { go: true });
+    for (let j=0; j<s.rivals.length; j++) {
+      const r=s.rivals[j], last=previous[j];
+      if (r.pit>=0 || r.finish) continue;
+      assert(Number.isFinite(r.ax+r.ay+r.delta+r.lateralSpeed));
+      if (r.brakes && !last.brakes) brakeStarts++;
+      if (Math.abs(r.lateralSpeed-last.speed)>1) jumps++;
+      last.brakes=r.brakes;
+      last.speed=r.lateralSpeed;
+    }
     if (i % 9) continue;
     const cars = [...s.rivals.filter((r) => !r.finish), s.player];
     for (const [j, a] of cars.entries()) {
@@ -164,6 +178,8 @@ for (const wet of [0, 2]) {
     order ||= s.rivals.some((r, i) => i && r.s > s.rivals[i - 1].s);
   }
   assert(s.finished && passing && braking && order);
+  // Allow for emergency stops and side impacts across the whole field.
+  assert(brakeStarts < 2200 && jumps < 100, JSON.stringify({wet,brakeStarts,jumps}));
   assert.equal(s.position, 1 + s.rivals.filter((d) => d.finish).length);
   console.log("Race finished", wet ? "wet" : "dry", s.position, "of 12");
 }

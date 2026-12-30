@@ -101,6 +101,10 @@ assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shop
 const sector = new THREE.Scene(), batches = AP.geometry.batches({});
 const risers = [], merli = [], spires = new Set();
 const schoolRows = new Map(), brickFronts = [];
+// Every edge of the Intervineas house needs a foundation and a wall,
+// even where the church replacement used to clip the re-entrant corner.
+const riverHouse = file("geo/osm.json").buildings[218][2];
+const walls = new Map();
 AP.sector.build({
   ...batches,
   push(mat, points, ...args) {
@@ -112,6 +116,13 @@ AP.sector.build({
     batches.push(mat, points, ...args);
   },
   quad(mat, a, b, c, d, ...args) {
+    if ((mat==="stone" || mat==="rubble") && a[0]>=-408 && a[0]<=-391 && a[2]>=-343 && a[2]<=-326) {
+      const i=riverHouse.findIndex(([x,z])=>x===a[0] && z===a[2]);
+      if (i>=0) {
+        const [u,v]=riverHouse[(i+1)%riverHouse.length];
+        if (b[0]===u && b[2]===v) walls.set(mat+i,[a,b,c,d]);
+      }
+    }
     if (mat==="brick" && Math.hypot(a[0]+646,a[2]+289)<50 && Math.hypot(a[0]-b[0],a[2]-b[2])>30)
       brickFronts.push([a,b,c,d]);
     batches.quad(mat,a,b,c,d,...args);
@@ -124,6 +135,13 @@ AP.sector.build({
     batches.box(p,w,h,d,...args);
   },
 }, land, file("geo/osm.json"), tr);
+for (const i of riverHouse.keys()) {
+  const lower=walls.get("rubble"+i), upper=walls.get("stone"+i);
+  assert(lower && upper, "Missing riverfront wall " + i);
+  assert.deepEqual(lower[3],upper[0]);
+  assert.deepEqual(lower[2],upper[1]);
+  assert(lower[0][1]<land.waterLevel && upper[3][1]>tr.tufilla.deck+10);
+}
 // Both street elevations meet at the corner and share sill heights.
 assert.equal(brickFronts.length,2);
 for (const [a,b] of [[0,1],[3,2]]) {
@@ -232,6 +250,21 @@ for (const [id,[nodes,faces]] of roofs.entries()) {
     covered += area(face.map(i => points[i]));
   }
   assert(Math.abs(covered-area(ring))<0.08, "Roof area for building " + id);
+  // Check the emitted triangles too. Double-sided materials can hide
+  // both a reversed face and a hole in a valley at driving height.
+  let tiled = 0;
+  AP.city.hipRoof({
+    box() {},
+    push(name, vertices, tint, light, uv, indices) {
+      for (let j=0; j<indices.length; j+=3) {
+        const a=vertices[indices[j]], b=vertices[indices[j+1]], c=vertices[indices[j+2]];
+        const ny=(b[2]-a[2])*(c[0]-a[0])-(b[0]-a[0])*(c[2]-a[2]);
+        assert(ny>0, "Inverted or collapsed roof on building " + id);
+        tiled += ny/2;
+      }
+    },
+  }, ring, buildings[id][0], 0xffffff, null, "coppi", roofs[id]);
+  assert(Math.abs(tiled-area(ring))<0.08, "Incomplete roof on building " + id);
 }
 const ruins = file("geo/osm.json").buildings.filter(([, , poly]) =>
   poly.length === 4 && poly.every(([x, z]) => AP.landmarks.inTheatre(x, z)));
@@ -396,6 +429,16 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   console.log("Wheel contacts measured",measured,"max error (mm)",largest*1000);
   world.render({ run, count: 2 }, { weather: 0, camera: 0 });
   const modelled = drawn.children.filter((o) => o.name.startsWith("city-"));
+  // Test actual packed walls at the edge of replacement landmarks.
+  // Cast from just outside a storey toward the centre of its OSM edge.
+  for (const [id,i,y] of [[31,1,168],[319,0,158],[362,6,162],[683,1,148]]) {
+    const poly=buildings[id][2], [x,z]=poly[i], [u,v]=poly[(i+1)%poly.length];
+    const inward=new THREE.Vector3(v-z,0,x-u).normalize();
+    const centre=new THREE.Vector3((x+u)/2,y,(z+v)/2);
+    const probe=new THREE.Raycaster(centre.addScaledVector(inward,-0.2),inward,0.17,0.23);
+    assert(probe.intersectObjects(modelled,false).length, "Missing party wall on building "+id);
+  }
+  assert(AP.sector.replaced(-404.69,-328.56,osm), "Detached eave above the Intervineas house");
   const maggiore = modelled.filter(o => o.name === "city-maggiore");
   assert(maggiore.length && maggiore.every(o => o.material.name === "stone"));
   assert(!modelled.some(o => /^city-@2[3456]$/.test(o.name)));

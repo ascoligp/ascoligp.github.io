@@ -333,7 +333,9 @@
       const dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
       if (points.length<3 || length<0.0001) return;
       const shape = points.map(([x,z]) => new T.Vector2(x,z));
-      const indices = T.ShapeUtils.triangulateShape(shape,[]).flat();
+      // Earcut returns CCW triangles in XY. On the XZ ground plane
+      // that winding faces down. Keep the UVs attached to their vertices.
+      const indices = T.ShapeUtils.triangulateShape(shape,[]).flat().reverse();
       if (!indices.length) return;
       const vertices = points.map(([x,z,d]) => [x,top+pitch*d,z]);
       if (land) for (const vertex of vertices) AP.model.fit(vertex, land);
