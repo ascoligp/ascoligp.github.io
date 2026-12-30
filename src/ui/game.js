@@ -974,6 +974,11 @@
     e.preventDefault();
     act();
   });
+  // Safari on iPhone starts its selection and its magnifier from the touch, whatever happens to the pointer event.
+  // The driving controls act on the pointer, so they lose nothing without the click that follows.
+  document.addEventListener("touchstart", (e) => {
+    if (e.cancelable && e.target.closest?.("#touch, [data-act=pit], [data-act=drs]")) e.preventDefault();
+  }, { passive: false });
   modal.addEventListener("cancel", (e) => {
     e.preventDefault();
     closePanel();

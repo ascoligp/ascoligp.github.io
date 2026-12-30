@@ -45,7 +45,10 @@ body {
     Arial,
     sans-serif;
   overflow: hidden;
+  /* Safari on iPhone knows only the prefixed names. */
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
   overscroll-behavior: none;
 }
 svg {
@@ -75,6 +78,11 @@ button {
     color 0.15s,
     border-color 0.2s;
   touch-action: manipulation;
+}
+/* Safari does not accept typing in a field that cannot be selected. */
+input {
+  -webkit-user-select: text;
+  user-select: text;
 }
 button:focus-visible,
 input:focus-visible {
@@ -1516,7 +1524,6 @@ progress::-webkit-progress-value {
   font: italic 800 17px Race;
   gap: 6px;
   touch-action: none;
-  -webkit-touch-callout: none;
 }
 @media (max-aspect-ratio: 1/1) {
   #setup {
@@ -1649,7 +1656,9 @@ progress::-webkit-progress-value {
   background: #0c111b;
   border: 1px solid #ffffff47;
   border-radius: 6px;
+  -webkit-user-select: text;
   user-select: text;
+  -webkit-touch-callout: default;
 }
 #mpCode {
   text-transform: uppercase;
@@ -1694,7 +1703,9 @@ dialog select:disabled {
   display: block;
   font: italic 900 52px/1.1 Race, Impact, sans-serif;
   letter-spacing: 0.1em;
+  -webkit-user-select: text;
   user-select: text;
+  -webkit-touch-callout: default;
 }
 #mpLink {
   font-size: 14px;
