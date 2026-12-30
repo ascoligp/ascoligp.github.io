@@ -871,7 +871,7 @@
   document.addEventListener("pointerdown", (e) => {
     const act = e.button === 0 && (e.target.closest("[data-act=pit]") ? pit : e.target.closest("[data-act=drs]") ? drs :
       e.target.closest("[data-act=upshift]") ? () => shift(1) : e.target.closest("[data-act=downshift]") && (() => shift(-1)));
-    if (!act) return;
+    if (!act || !driving()) return;
     e.preventDefault();
     act();
   });
@@ -944,81 +944,137 @@
     key.tilt = sensor.steer(cfg.sensitivity);
     place(key.tilt);
   });
-  addEventListener("blur", () => {
+  function interrupt() {
     release();
     pause();
-  });
+  }
+  addEventListener("blur", interrupt);
+  addEventListener("pagehide", interrupt);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) pause();
+    if (document.hidden) interrupt();
   });
-  // One thumb works both pedals: it slides from one to the other without leaving the glass.
+
+  // One owner for steering, independent contacts on the sliding pedals.
+  // Touch identifiers and numeric Pointer IDs are separate namespaces.
+  const game = $("game"), strip = $("strip"), knob = strip.firstElementChild;
   const pedalKeys = [...document.querySelectorAll("[data-key]")], thumbs = new Map();
-  function tread(id, pedal, origin) {
-    if (pedal) thumbs.set(id, {pedal, y:origin, amount:1});
-    else thumbs.delete(id);
-    syncPedals();
-  }
-  function syncPedals() {
-    for (const b of pedalKeys) {
-      const amount = Math.max(0,...[...thumbs.values()].map(t=>t.pedal===b ? t.amount : 0));
-      const on = amount>0;
-      key[b.dataset.key==="go" ? "throttle" : "pressure"]=amount||1;
-      key[b.dataset.key] = on;
-      b.classList.toggle("held", on);
-    }
-  }
-  for (let el of pedalKeys) {
-    el.onpointerdown = (e) => {
-      e.preventDefault();
-      el.setPointerCapture(e.pointerId);
-      tread(e.pointerId, el, e.clientY);
-    };
-    el.onpointermove = (e) => {
-      const under = pedalKeys.find((b) => {
-        const r = b.getBoundingClientRect();
-        return e.clientX >= r.left && e.clientX <= r.right;
-      });
-      const press=thumbs.get(e.pointerId);
-      if (!press) return;
-      if (under && under!==press.pedal) tread(e.pointerId,under,e.clientY);
-      else {
-        press.amount=clamp(1+(e.clientY-press.y)/clamp(innerHeight*0.23,72,112),0.05,1);
-        syncPedals();
-      }
-    };
-    el.onpointerup = el.onlostpointercapture = el.onpointercancel = (e) => tread(e.pointerId);
-    el.oncontextmenu = (e) => e.preventDefault();
-  }
-  // The steering strip: the distance of the thumb from the centre is the steering angle.
   let stripPointer = null;
-  const strip = $("strip"), knob = strip.firstElementChild;
-  // The knob is 30 px wide and stays inside the strip.
   const place = (at) => (knob.style.left = "calc(50% + " + at + " * (50% - 15px))");
-  function thumb(e) {
-    const r = strip.getBoundingClientRect(),
-      offset = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1);
+  const driving = () => state === "drive" && !picking && !modal.open;
+  function steerThumb(x) {
+    const r = strip.getBoundingClientRect();
+    if (!r.width) return;
+    const offset = clamp(((x - r.left) / r.width) * 2 - 1, -1, 1);
     key.tilt = AP.strip(offset);
     place(offset);
   }
-  strip.onpointerdown = (e) => {
-    e.preventDefault();
-    if (stripPointer !== null) return;
-    stripPointer = e.pointerId;
-    strip.setPointerCapture(e.pointerId);
-    strip.classList.add("held");
-    thumb(e);
-  };
-  strip.onpointermove = (e) => {
-    if (stripPointer === e.pointerId) thumb(e);
-  };
-  strip.onpointerup = strip.onlostpointercapture = strip.onpointercancel = (e) => {
-    if (e.pointerId !== stripPointer) return;
+  function syncPedals() {
+    for (const b of pedalKeys) {
+      let amount = 0;
+      for (const press of thumbs.values()) {
+        if (press.pedal === b) amount = Math.max(amount, press.amount);
+      }
+      key[b.dataset.key === "go" ? "throttle" : "pressure"] = amount || 1;
+      key[b.dataset.key] = amount > 0;
+      b.classList.toggle("held", amount > 0);
+    }
+  }
+  function hold(id, el, e) {
+    if (el === strip) {
+      if (stripPointer !== null) return;
+      stripPointer = id;
+      strip.classList.add("held");
+      steerThumb(e.clientX);
+    } else {
+      thumbs.set(id, {pedal: el, y: e.clientY, amount: 1});
+      syncPedals();
+    }
+  }
+  function move(id, e) {
+    if (id === stripPointer) return steerThumb(e.clientX);
+    const press = thumbs.get(id);
+    if (!press) return;
+    for (const b of pedalKeys) {
+      if (b === press.pedal) continue;
+      const r = b.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right) return hold(id, b, e);
+    }
+    press.amount = clamp(1 + (e.clientY - press.y) / clamp(innerHeight * 0.23, 72, 112), 0.05, 1);
+    syncPedals();
+  }
+  function lift(id) {
+    if (thumbs.delete(id)) syncPedals();
+    if (id !== stripPointer) return;
     stripPointer = null;
     delete key.tilt;
     strip.classList.remove("held");
     place(0);
-  };
-  strip.oncontextmenu = (e) => e.preventDefault();
+  }
+
+  // Native Touch events retain the original target outside its bounds. The
+  // live finger list also lets us recover if the OS swallowed an earlier end.
+  const nativeTouch = "ontouchstart" in window;
+  if (nativeTouch) {
+    const finger = touch => "touch-" + touch.identifier;
+    const target = touch => touch.target.nodeType === 3 ? touch.target.parentElement : touch.target;
+    function reconcile(e) {
+      if (!thumbs.size && stripPointer === null) return;
+      const active = new Set(Array.from(e.touches, finger));
+      if (typeof stripPointer === "string" && !active.has(stripPointer)) lift(stripPointer);
+      for (const id of thumbs.keys()) if (typeof id === "string" && !active.has(id)) lift(id);
+    }
+    game.addEventListener("touchstart", e => {
+      if (!driving()) return;
+      reconcile(e);
+      if (e.cancelable) e.preventDefault();
+      for (const touch of e.changedTouches) {
+        // The OS may reuse the ID of an interrupted contact immediately.
+        const id = finger(touch);
+        lift(id);
+        const el = target(touch)?.closest("#strip, [data-key]");
+        if (el) hold(id, el, touch);
+      }
+    }, {passive: false});
+    game.addEventListener("touchmove", e => {
+      if (!driving()) return;
+      if (e.cancelable) e.preventDefault();
+      for (const touch of e.changedTouches) move(finger(touch), touch);
+    }, {passive: false});
+    // A second finger may not generate a click. Activate the toolbar only
+    // when the finger lifts over the same button, never on a cancelled tap.
+    game.addEventListener("touchend", e => {
+      if (!driving()) return;
+      for (const touch of e.changedTouches) {
+        const button = target(touch)?.closest("#inTools .round");
+        if (button && button.contains(document.elementFromPoint(touch.clientX, touch.clientY))) {
+          if (e.cancelable) e.preventDefault();
+          button.click();
+        }
+      }
+    }, {passive: false});
+    for (const name of ["touchend", "touchcancel"]) {
+      addEventListener(name, reconcile, {capture: true, passive: true});
+    }
+  }
+
+  // Mouse, pen and browsers exposing Pointer Events alone. Window listeners
+  // also cover capture failures when the pointer leaves the original button.
+  for (const el of [...pedalKeys, strip]) {
+    el.onpointerdown = e => {
+      if (!driving() || e.button !== 0 || (nativeTouch && e.pointerType === "touch")) return;
+      e.preventDefault();
+      hold(e.pointerId, el, e);
+      try { el.setPointerCapture(e.pointerId); } catch { /* The pointer may already be gone. */ }
+    };
+    el.onlostpointercapture = e => lift(e.pointerId);
+  }
+  addEventListener("pointermove", e => move(e.pointerId, e), true);
+  for (const name of ["pointerup", "pointercancel"]) addEventListener(name, e => lift(e.pointerId), true);
+  for (const name of ["selectstart", "dragstart", "contextmenu", "gesturestart"]) {
+    game.addEventListener(name, e => {
+      if (driving() && e.cancelable) e.preventDefault();
+    }, {passive: false});
+  }
   $("trackPos").oninput = (e) => {
     setFly(false);
     tour.overview = false;
@@ -1044,9 +1100,6 @@
     drag = [e.clientX, e.clientY];
   };
   $("world").onpointerup = $("world").onlostpointercapture = () => (drag = null);
-  $("game").oncontextmenu = (e) => {
-    if (state === "drive" && cfg.gearbox) e.preventDefault();
-  };
   $("world").onwheel = (e) => {
     if (state !== "tour") return;
     e.preventDefault();
