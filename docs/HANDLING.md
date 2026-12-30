@@ -34,6 +34,20 @@ Use `45cfe45` as the comparison revision with the lab commands above. Each row g
 
 All 144 timed laps in the four-input test completed without penalties. There was one contact in dry Esperta using simulated 55° tilt at the cathedral approach. The full-power corner exit reached 0.023 rad of sideslip in Sport and 0.260 rad in Esperta. The chassis test also checks the static load, loss of all four contacts, landing, load transfer and front wheel angles. Physical phone testing is still needed.
 
+## Spin release
+
+Measured on flat open asphalt from `ff6ba31`, dry softs at 90 °C, Sport with keys. The slide is the peak body angle.
+
+| Manoeuvre | Before | After |
+| --- | ---: | ---: |
+| Full key while lifting, 200 km/h | 7° | spin |
+| Full key on power for 4 s, 150 km/h | 7° | spin |
+| Full key for 1 s on power, then released, 150 km/h | 7° | 9° |
+| 60% steering on power, 110 km/h | 3° | 3° |
+| Radius after 0.6 s of full brake and full key from 180 km/h | 67 m | 57 m |
+
+A front tyre force now acts at 40% of the front track (`scrub`), and Sport stability control yields to a key held at full lock. The simulated driver of the lab keeps its Sport lap times within 0.1 s in the dry, with no contacts or penalties. In Sport, touch, tilt and stick remain assisted and do not spin from full lock alone.
+
 ## Phone and stick steering
 
 For forward driving in Assistita and Sport, touch, tilt and stick request a curvature capped at 0.145 1/m and 26 m/s² times available grip. Yaw feedback uses 0.4 in Assistita and 0.256 in Sport. The throttle target fades between 0.08 and 0.22 rad of rear slip. In Assistita the strip moves the requested lane at 35% of key speed. Releasing it returns the analog request to zero.

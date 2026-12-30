@@ -153,10 +153,19 @@
       w.fx=fx*c-fy*s;
       w.fy=fy*c+fx*s*(1-w.lock);
       force.set(mass*w.fx,mass*w.fy,0);
-      arm.set(w.x,w.y,-car.height);
+      // The loaded outside front tyre drags more than the inside one. At the full
+      // track width that moment alone cancels the rotation of the car. A folded
+      // front wheel keeps the full lever on both sides and pulls the car.
+      const lever=w.front && !broken.arm[0] && !broken.arm[2] ? car.scrub : 1;
+      arm.set(w.x,w.y*lever,-car.height);
       body.applyForce(force,arm);
     }
-    const esc=profile.stability*smooth((Math.abs(p.slipR)-0.04)/0.08)*Math.sign(p.slipR);
+    // Stability control catches ordinary slides, then yields to a driver who keeps
+    // the rack near full lock into the slide. Easing the steering brings it back.
+    // Analog aids and the automatic driver ask for a bend, not for a rack angle.
+    const insist=profile.pilot || p.analog || p.steer*p.slipR<=0 ? 0 : smooth((Math.abs(p.steer)-0.75)/0.25);
+    const yielded=insist*smooth((Math.abs(p.slipR)-0.12)/0.08);
+    const esc=profile.stability*(1-yielded)*smooth((Math.abs(p.slipR)-0.04)/0.08)*Math.sign(p.slipR);
     p.esc=Math.abs(esc)>0.05;
     body.torque.z-=mass*car.escBrake*car.halfTrack*esc;
     body.force.x-=mass*(car.rolling+car.drag*run.drag(p)*broken.drag*speed2+9.81*Math.sin(ground.pitch)+car.escBrake*Math.abs(esc));

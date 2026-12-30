@@ -151,6 +151,32 @@ const sport=slide(1), expert=slide(2);
 assert(sport<0.08 && expert>0.25);
 console.log("Power slide (rad)",sport.toFixed(3),expert.toFixed(3));
 
+// Open asphalt, so a barrier cannot end the manoeuvre. Sport forgives a turn that
+// is released in time, but a key held at full lock takes the car round.
+const open={L:1e9,at:s=>({s,i:0,x:s,z:0,dx:1,dz:0,y:0,grade:0,k:0,w:1e8}),
+  ground:(i,x,z,hit)=>Object.assign(hit,{base:0,height:0,debris:0}),wallDistance:()=>1e8};
+function rotation(assist,kmh,seconds,key) {
+  const r=road(assist,kmh/3.6), p=r.player;
+  Object.assign(r,{tr:open,updateDrs(){}});
+  p.heat=90;
+  let peak=0;
+  for(let i=0;i<seconds/dt;i++) {
+    r.sample=open.at(p.s);
+    p.s=AP.vehicle.advance(r,p,dt,key(i*dt));
+    if(Math.hypot(p.v,p.vy)>8) peak=Math.max(peak,Math.abs(p.slide));
+  }
+  return [peak,Math.abs(p.slide)];
+}
+for(const kmh of [60,80,110,150,200]) {
+  const [caught,settled]=rotation(1,kmh,4,t=>({go:true,right:t<1}));
+  assert(caught<0.25 && settled<0.05,"Sport must recover a released turn at "+kmh);
+  assert(rotation(1,kmh,4,()=>({go:true,tilt:0.6}))[0]<0.1);
+  assert(rotation(1,kmh,4,()=>({go:true,tilt:1}))[0]<0.15,"Phone steering stays assisted at "+kmh);
+}
+const spun=rotation(1,200,4,()=>({right:true}))[0], power=rotation(1,150,4,()=>({go:true,right:true}))[0];
+assert(spun>1.2 && power>1.2);
+console.log("Full lock held (rad)",spun.toFixed(2),"lifting at 200 km/h",power.toFixed(2),"on power at 150 km/h");
+
 // A stationary car can back away from the wall without a reset.
 const trapped=road(1,0);
 Object.assign(trapped.player,{s:2600,lat:2.4,yaw:Math.PI/2});

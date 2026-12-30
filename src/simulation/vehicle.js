@@ -10,6 +10,7 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     restitution: 0.09, friction: 0.56, lock: 0.56,
     returnRate: 9.5, reversalRate: 12,
     wetLoss: 0.28, escBrake: 3, halfTrack: 0.8,
+    scrub: 0.4, // share of the front track that turns wheel drag into yaw
     halfLength: 2.3, halfWidth: 0.99,
   };
   const wheelbase = car.front + car.rear;
