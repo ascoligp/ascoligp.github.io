@@ -410,6 +410,7 @@
     });
   }
   let routePromise = track().catch(() => null);
+  let mapLayer, mapKey;
   function drawMap(live) {
     if (!tr) return;
     let can = $(live ? "liveMap" : "trace"),
@@ -442,21 +443,32 @@
         c.stroke();
       }
     }
+    // Only the dots move every frame. Repaint the route when a sector changes colour.
+    const colors = AP.sectors.map((_, i) => live ? run.sectorColor(i) : AP.sectorColors.neutral);
+    const key = colors.join("/") + "/" + w + "/" + h;
+    const screen = c;
     if (live) {
-      road(tr, "#101623cf", 14);
-      road(tr.pit, "#6be4fd", 4);
-    }
-    AP.sectors.forEach(({ start }, i) => {
-      const color = live ? run.sectorColor(i) : AP.sectorColors.neutral;
-      road(tr, color, live ? 8 : 7, start, AP.sectors[i + 1]?.start);
-      if (live) {
+      AP.sectors.forEach((_, i) => {
         const label = $("split" + i), time = run.player.splits[i];
-        label.style.color = color;
-        label.textContent = "S" + (i + 1) + "  " + (time == null ? "—" : time.toFixed(3));
+        const text = "S" + (i + 1) + "  " + (time == null ? "—" : time.toFixed(3));
+        if (key !== mapKey) label.style.color = colors[i];
+        if (text !== label.textContent) label.textContent = text;
+      });
+    }
+    if (!live || key !== mapKey) {
+      if (live) {
+        mapLayer ??= document.createElement("canvas");
+        mapLayer.width = w;
+        mapLayer.height = h;
+        c = mapLayer.getContext("2d");
+        c.lineJoin = c.lineCap = "round";
+        road(tr, "#101623cf", 14);
+        road(tr.pit, "#6be4fd", 4);
+        mapKey = key;
       }
-    });
-    for (const { start } of AP.sectors) dot(tr.at(start), 5, "#fff", "#101520");
-    if (live) for (const s of AP.drsLines) {
+      AP.sectors.forEach(({ start }, i) => road(tr, colors[i], live ? 8 : 7, start, AP.sectors[i + 1]?.start));
+      for (const { start } of AP.sectors) dot(tr.at(start), 5, "#fff", "#101520");
+      if (live) for (const s of AP.drsLines) {
         const p = tr.at(s), [x, y] = xy(p);
         c.beginPath();
         c.moveTo(x - p.dz * 11, y + p.dx * 11);
@@ -464,7 +476,10 @@
         c.strokeStyle = "#ffffff";
         c.lineWidth = 5;
         c.stroke();
+      }
+      c = screen;
     }
+    if (live) c.drawImage(mapLayer, 0, 0);
     if (live && run) {
       for (let b of run.rivals) if (!b.finish && !b.out) dot(run.sampleFor(b), 8, b.team.color, b.team.color === "#101116" ? "#ced3df" : "#101520");
       const replay = run.ghost;
@@ -479,37 +494,33 @@
     $("loadText").textContent = english ? txt(t, english) : t;
     return new Promise((r) => setTimeout(r, 15));
   }
-  // A canvas locked to 2D or a lost GPU context cannot switch renderers.
+  // A failed or lost context can leave the canvas unusable on the next attempt.
   function freshCanvas() {
     const canvas = document.createElement("canvas");
     canvas.id = "world";
     $("world").replaceWith(canvas);
     bindWorld(canvas);
   }
-  async function init(use2D) {
+  async function init() {
     if (world) return world;
     await loading(10, txt("Dati di Ascoli Piceno", "Loading Ascoli Piceno"));
     await routePromise;
     if (!tr) await track();
     const can = $("world");
-    const gl = use2D ? null : await AP.openGraphics(can);
-    if (!gl && !use2D) {
+    const gl = await AP.openGraphics(can);
+    if (!gl) {
       freshCanvas();
       return null;
     }
     const [osm] = await Promise.all([getJSON("osm"), document.fonts.ready]);
     await loading(29, txt("Costruzione del paesaggio", "Building the landscape"));
-    if (!gl) {
-      world = makeCanvasWorld(can, tr, osm);
-    } else {
-      const terrain = new Image();
-      terrain.src = "geo/satellite.jpg";
-      const [land, , model, roofs] = await Promise.all([
-        getJSON("land"), terrain.decode(), AP.model.load("geo/city.bin"), getJSON("roofs")
-      ]);
-      osm.roofs = roofs;
-      world = await makeWorld(can, tr, osm, land, terrain, loading, model, gl);
-    }
+    const terrain = new Image();
+    terrain.src = "geo/satellite.jpg";
+    const [land, , model, roofs] = await Promise.all([
+      getJSON("land"), terrain.decode(), AP.model.load("geo/city.bin"), getJSON("roofs")
+    ]);
+    osm.roofs = roofs;
+    world = await makeWorld(can, tr, osm, land, terrain, loading, model, gl);
     return world;
   }
   function message(txt, dur = 1400) {
@@ -536,7 +547,7 @@
     document.querySelectorAll(".held").forEach((e) => e.classList.remove("held"));
   }
   const { prepareAudio, quiet, tone, motor, radio } = AP.sound(cfg, () => state === "drive");
-  async function launch(isTour, order = null, use2D = false) {
+  async function launch(isTour, order = null) {
     if (state === "boot") return;
     if (modal.open) modal.close();
     release();
@@ -546,15 +557,13 @@
     state = "boot";
     $("loading").hidden = false;
     try {
-      if (!await init(use2D)) {
+      if (!await init()) {
         toMenu();
         graphicsRetry = { isTour, order };
         show(txt("3D non disponibile", "3D unavailable"),
-          "<p>" + txt("Il browser non ha avviato WebGL. Chiudi le altre schede e riprova, oppure usa la grafica semplificata per questa sessione.",
-            "The browser could not start WebGL. Close other tabs and retry, or use simplified graphics for this session.") +
-          '</p><div class="stack">' +
-          action("retry3D", txt("Riprova in 3D", "Retry 3D"), true) +
-          action("use2D", txt("Continua in 2D", "Continue in 2D")) + "</div>");
+          "<p>" + txt("Il gioco richiede WebGL. Chiudi le altre schede e riprova. Se il problema persiste, riavvia il browser o provane un altro.",
+            "The game requires WebGL. Close other tabs and retry. If the problem persists, restart the browser or try another one.") +
+          '</p><div class="stack">' + action("retry3D", txt("Riprova in 3D", "Retry 3D"), true) + "</div>");
         return;
       }
       await loading(96, txt("Griglia di partenza", "Starting grid"));
@@ -638,10 +647,6 @@
   }
   function toMenu() {
     graphicsRetry = null;
-    if (world?.software) {
-      freshCanvas();
-      world = null;
-    }
     picking = null;
     cancelAnimationFrame(frameId);
     state = "menu";
@@ -860,12 +865,11 @@
           );
         }
         break;
-      case "retry3D":
-      case "use2D": {
+      case "retry3D": {
         if (!graphicsRetry) break;
         const { isTour, order } = graphicsRetry;
         graphicsRetry = null;
-        launch(isTour, order, a === "use2D");
+        launch(isTour, order);
         break;
       }
       case "start":

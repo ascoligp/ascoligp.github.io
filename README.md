@@ -18,7 +18,7 @@ npm run build
 npm start
 ```
 
-Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because the game loads JSON with fetch. Ctrl+C stops the server. If the port is occupied, set PORT in your shell before starting. Use a current WebGL-capable browser for 3D. A simpler Canvas renderer is available without WebGL.
+Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because the game loads JSON with fetch. Ctrl+C stops the server. If the port is occupied, set PORT in your shell before starting. Racing and touring require a browser with WebGL enabled.
 
 ## Play
 

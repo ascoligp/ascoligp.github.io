@@ -17,11 +17,7 @@ let ctx = new Proxy(
   { createLinearGradient: () => ({ addColorStop() {} }) },
   { get: (t, p) => t[p] || (() => {}) },
 );
-global.Image = class {
-  decode() {
-    throw Error('The Canvas fallback should not load the terrain texture');
-  }
-};
+global.Image = class { async decode() {} };
 global.fetch = async (f) => ({ ok: true, json: async () => file(f) });
 const html = fs.readFileSync("public/index.html", "utf-8");
 const els = {},
@@ -77,12 +73,6 @@ const act = (act, kv = {}) => events.click({ target: { closest: () => ({ dataset
 let m = performance.now();
 async function ready() {
   for (let i = 0; !f && !els.modal.open && i < 200; i++) await new Promise((r) => setTimeout(r, 10));
-  if (els.modal.open && els.inside.innerHTML.includes('data-act="use2D"')) {
-    assert(els.inside.innerHTML.includes('data-act="retry3D"'));
-    assert.equal(f,null);
-    await act("use2D");
-    return ready();
-  }
   if (els.modal.open) {
     assert.equal(els.inside.innerHTML.match(/data-act="tyre"/g)?.length,3);
     assert.equal(f,null);
@@ -131,17 +121,28 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   await act("guide");
   assert(els.modal.open);
   await act("dismiss");
+  // Only a WebGL scene may start. A failed launch can recover without a page reload.
+  const oldCanvas = els.world;
   await act("tour");
+  for (let i=0; !els.modal.open && i<150; i++) await new Promise(resolve=>setTimeout(resolve,10));
+  assert(els.inside.innerHTML.includes('data-act="retry3D"') && !els.inside.innerHTML.includes("2D"));
+  assert.equal(f,null);
+  assert.notEqual(els.world,oldCanvas);
+  assert.equal(typeof els.world.onpointerdown,"function");
+  els.world.getContext = api => api === "webgl2" ? gl : null;
+  AP.model.load = async () => ({});
+  global.makeWorld = async (...args) => {
+    assert.equal(args.at(-1),gl);
+    return { render() {}, scale() {} };
+  };
+  await act("retry3D");
 })().then(async () => {
   await ready();
   frames(3);
   await act("fly");
   frames(6);
   assert(els.trackPos.value > 0);
-  const oldCanvas = els.world;
   await act("menu");
-  assert.notEqual(els.world, oldCanvas);
-  assert.equal(typeof els.world.onpointerdown, "function");
   await act("weather");
   assert(!els.inside.innerHTML.includes("Variabile"));
   assert(els.setters.innerHTML.includes("Sport"));

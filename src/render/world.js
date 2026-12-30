@@ -47,7 +47,7 @@
       request("webgl2", smooth) || request("webgl2", basic) ||
       request("webgl", smooth) || request("webgl", basic);
     if (gl) return gl;
-    // Allow a restarting GPU process to recover before offering the 2D renderer.
+    // Allow a restarting GPU process to recover before reporting a failure.
     await new Promise(resolve => setTimeout(resolve, 250));
     return request("webgl2", basic) || request("webgl", basic);
   };
@@ -182,7 +182,7 @@
     }
     const offset = (p, d, h, f) => new V(...at(p, d, h, f));
     const footprint=AP.chassis.footprint();
-    function align(car, p, r, lean = 0, steer = 0, rig = null) {
+    function align(car, p, r, lean = 0, steer = 0, rig = null, scatter = true) {
       const path=r.pit>=0 ? tr.pit : tr;
       const road=AP.chassis.sample(path,p,r,footprint);
       const lift=r.pitTime>0 ? AP.servicePose(r,0)?.lift || 0 : 0;
@@ -190,7 +190,7 @@
       car.rotation.set(road.pitch+(r.pitch||0), Math.atan2(-p.dx, -p.dz) - lean, road.roll+(r.roll||0), "YXZ");
       car.userData.setNumber?.(r.number);
       car.userData.deform(r.body);
-      const sag=car.userData.crack?.(r.broken,piece => debris.drop(piece,r,car,r.broke));
+      const sag=car.userData.crack?.(r.broken, scatter ? piece => debris.drop(piece,r,car,r.broke) : null);
       if (sag) {
         car.position.y+=sag.y;
         car.rotation.x+=sag.pitch;
@@ -200,6 +200,12 @@
       car.userData.seatWheels(path,p.i,rig,0.115*lift);
     }
     const chunks = scene.children.filter((m) => m.userData.chunk);
+    // Baked buildings and streets already use world coordinates. Keep their matrices fixed.
+    scene.matrixAutoUpdate = false;
+    for (const mesh of chunks) {
+      mesh.updateMatrix();
+      mesh.matrixAutoUpdate = false;
+    }
     function render(view, cfg) {
       size();
       condition(cfg.weather, view.run);
@@ -268,9 +274,14 @@
         for (const bot of s.rivals) {
           if (bot.finish || bot.out) continue;
           const b = bots[bot.id], sample = s.sampleFor(bot);
-          align(b, sample, bot, bot.yaw, bot.steer);
-          b.visible = b.position.distanceTo(user.position) < 280 &&
-            (bot.pit>=0 || r.pit>=0 || s.solid(bot) && s.solid(r) || b.position.distanceTo(user.position) > 4);
+          // Cull before sampling four tyres, deforming the shell or copying loose parts.
+          const x = sample.x + (sample.rx ?? -sample.dz) * bot.lat - user.position.x;
+          const z = sample.z + (sample.rz ?? sample.dx) * bot.lat - user.position.z;
+          const distance2 = x*x + z*z + (sample.y - user.position.y)**2;
+          if (distance2 >= 280**2) continue;
+          const recent = bot.broke?.t == null || s.t - bot.broke.t < 0.35;
+          align(b, sample, bot, bot.yaw, bot.steer, null, distance2 < 75**2 && recent);
+          b.visible = bot.pit>=0 || r.pit>=0 || s.solid(bot) && s.solid(r) || distance2 > 16;
         }
         const replay = s.ghost;
         if (replay) {
@@ -336,7 +347,7 @@
       sky.position.copy(camera.position);
       for (let mesh of chunks) {
         let b = mesh.geometry.boundingSphere;
-        mesh.visible = touring || camera.position.distanceTo(b.center) < b.radius + 540;
+        mesh.visible = touring || camera.position.distanceToSquared(b.center) < (b.radius + 540)**2;
       }
       renderer.render(scene, camera);
     }
