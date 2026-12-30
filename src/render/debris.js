@@ -3,8 +3,9 @@
 (function (AP) {
   "use strict";
   const T = THREE, { clamp, mod } = AP;
-  const pieces = 24, shards = 260, // most on the road at a time: the oldest make room
-    tick = 1 / 120, stay = 45, fade = 1.5; // seconds a piece stays, and shrinks before it goes
+  // Shared budget for the entire field, including pile-ups.
+  const pieces = 8, shards = 24, tick = 1 / 60, chipTick = 1 / 30;
+  const stay = 30, chipStay = 2.5, fade = 0.6;
   function makeDebris(scene, tr) {
     const width = (path, q, side) => q.w + (path === tr.pit ? 0 : AP.runoff(mod(q.s, path.L), side));
     const splinter = new T.BufferGeometry();
@@ -12,16 +13,18 @@
       [-0.5, 0, -0.32, 0.5, 0.06, -0.12, 0.1, 0, 0.5, -0.3, -0.05, 0.22], 3));
     splinter.setIndex([0, 1, 2, 0, 2, 3]);
     splinter.computeVertexNormals();
-    const cloud = new T.InstancedMesh(splinter, new T.MeshPhongMaterial({ side: T.DoubleSide, shininess: 40 }), shards);
+    const cloud = new T.InstancedMesh(splinter, new T.MeshBasicMaterial({ side: T.DoubleSide }), shards);
     cloud.name = "Carbon shards";
     cloud.frustumCulled = false;
-    cloud.castShadow = true;
+    cloud.visible = false;
+    cloud.instanceMatrix.setUsage(T.DynamicDrawUsage);
     cloud.count = 0;
     cloud.setColorAt(0, new T.Color()); // makes the colour attribute
     scene.add(cloud);
-    let big = [], small = [], clock = null, owner = null, rest = 0;
+    let big = [], small = [], clock = null, owner = null, rest = 0, chipRest = 0;
     const hit = {}, r = new T.Vector3(), a = new T.Vector3(), u = new T.Vector3(), f = new T.Vector3(),
       up = new T.Vector3(0, 1, 0), dq = new T.Quaternion(), m = new T.Matrix4(), tint = new T.Color(), size = new T.Vector3();
+    const axis = new T.Vector3(), down = new T.Vector3();
     const spread = (n) => (Math.random() * 2 - 1) * n;
     // Keep the station of a body along its path, so that the road below it is never the one of a bridge.
     function locate(o) {
@@ -69,9 +72,9 @@
       const q = fence(o, o.reach);
       let deep = 0, flat = 0;
       if (o.wheel) {
-        const axis = u.set(1, 0, 0).applyQuaternion(o.quat).clone();
+        axis.set(1, 0, 0).applyQuaternion(o.quat);
         flat = Math.abs(axis.y) ** 4;
-        const down = new T.Vector3(0, -1, 0).addScaledVector(axis, axis.y);
+        down.set(0, -1, 0).addScaledVector(axis, axis.y);
         if (down.lengthSq() < 1e-6) down.set(1, 0, 0);
         down.normalize().multiplyScalar(o.half[1]);
         for (const s of [-1, 1]) r.copy(down).addScaledVector(axis, s * o.half[0]), deep = Math.max(deep, touch(o, q));
@@ -81,27 +84,27 @@
       }
       o.pos.y += 0.6 * deep;
       if (deep) {
-        o.vel.multiplyScalar(0.9985);
+        o.vel.multiplyScalar(0.997);
         // Rolling resistance of a wheel with a torn tyre and bits of suspension, and the scrub of one that lies on its face.
         const turn = o.spin.length();
-        o.spin.multiplyScalar(o.wheel ? Math.max(0, 1 - ((18 + 25 * flat) * tick) / Math.max(turn, 1e-6)) : 0.993);
+        o.spin.multiplyScalar(o.wheel ? Math.max(0, 1 - ((18 + 25 * flat) * tick) / Math.max(turn, 1e-6)) : 0.986);
       }
       o.still = deep && o.vel.lengthSq() < 0.05 && o.spin.lengthSq() < 0.15 ? o.still + tick : 0;
       if (o.still > 0.4) o.asleep = true;
     }
     function fly(o) {
       if (o.asleep) return;
-      o.vel.y -= 9.81 * tick;
-      o.vel.multiplyScalar(1 - 0.01 * o.vel.length() * tick); // splinters lose more speed to the air
-      o.pos.addScaledVector(o.vel, tick);
-      o.angle += o.rate * tick;
+      o.vel.y -= 9.81 * chipTick;
+      o.vel.multiplyScalar(1 - 0.01 * o.vel.length() * chipTick); // splinters lose more speed to the air
+      o.pos.addScaledVector(o.vel, chipTick);
+      o.angle += o.rate * chipTick;
       const q = fence(o, 0.05), y = floor(o, q, o.pos.x, o.pos.z) + 0.012;
       if (o.pos.y > y) return;
       o.pos.y = y;
       // A bounce takes a share of the speed, sliding takes it at a steady rate.
-      const bounce = o.vel.y < -0.6, flat = Math.hypot(o.vel.x, o.vel.z), keep = bounce ? 0.88 : Math.max(0, 1 - 4.5 * tick / Math.max(flat, 1e-6));
+      const bounce = o.vel.y < -0.6, flat = Math.hypot(o.vel.x, o.vel.z), keep = bounce ? 0.88 : Math.max(0, 1 - 4.5 * chipTick / Math.max(flat, 1e-6));
       o.vel.set(o.vel.x * keep, bounce ? -0.38 * o.vel.y : 0, o.vel.z * keep);
-      o.rate *= bounce ? 0.8 : 0.97;
+      o.rate *= bounce ? 0.8 : 0.89;
       if (o.vel.lengthSq() < 0.02) o.asleep = true, o.axis.lerp(up, 0.9).normalize();
     }
     function remove(o) {
@@ -120,9 +123,9 @@
     // back part of the energy that it took to break: both grow with the closing speed.
     function drop(piece, car, mesh, hit) {
       const path = car.pit >= 0 ? tr.pit : tr, q = path.at(path === tr.pit ? car.pit : car.s), base = speed(car, q);
-      mesh.updateMatrixWorld();
+      mesh.updateMatrix();
       const centre = piece.centre.clone(), out = centre.clone().applyQuaternion(mesh.quaternion).setY(0).normalize();
-      const pos = centre.clone().applyMatrix4(mesh.matrixWorld), punch = clamp(hit?.speed ?? 8, 6, 40);
+      const pos = centre.clone().applyMatrix4(mesh.matrix), punch = clamp(hit?.speed ?? 8, 6, 40);
       const away = new T.Vector3(...(hit?.normal ?? [0, 0, 1])).applyQuaternion(mesh.quaternion).setY(0).normalize();
       const track = base.clone().addScaledVector(away, -base.dot(away)), square = track.length() < 6;
       // A square hit has no direction along the obstacle: the parts squeeze out to their own side.
@@ -145,7 +148,7 @@
         big.push(o);
         if (big.length > pieces) remove(big.shift());
       }
-      for (let i = 0; i < piece.shards; i++) {
+      for (let i = 0, n = Math.min(shards - small.length, piece.shards); i < n; i++) {
         const o = { ...common(car, pos.clone(), path), angle: spread(3), rate: spread(26) };
         o.pos.x += spread(0.3), o.pos.z += spread(0.3), o.pos.y += spread(0.12);
         o.vel = thrown(0.55 + 0.5 * Math.random(), 0.32).setY(0.8 + punch * (0.05 + 0.3 * Math.random()));
@@ -155,7 +158,6 @@
         o.color = Math.random() < 0.3 ? car.team.color : Math.random() < 0.5 ? 0x15181f : 0x2a2e37;
         small.push(o);
       }
-      if (small.length > shards) small.splice(0, small.length - shards);
     }
     // `run` is the session on screen. Its clock moves the pieces, so a pause stops them.
     function update(run) {
@@ -165,32 +167,53 @@
         small = [];
         owner = run;
         clock = run ? run.t : null;
-        rest = 0;
+        rest = chipRest = 0;
+        cloud.visible = false;
+        cloud.count = 0;
       }
-      if (run) {
-        rest = Math.min(rest + Math.max(0, run.t - clock), 0.15);
-        clock = run.t;
-        for (; rest >= tick; rest -= tick) {
-          for (const o of big) move(o);
-          for (const o of small) fly(o);
+      if (!run) return;
+      const elapsed = Math.min(Math.max(0, run.t - clock), 0.1);
+      clock = run.t;
+      if (!big.length && !small.length) return;
+      const eye = run.sample;
+      const far = o => eye && (o.pos.x-eye.x)**2 + (o.pos.z-eye.z)**2 > 130**2;
+      if (big.length) {
+        rest += elapsed;
+        for (; rest >= tick; rest -= tick) for (const o of big) move(o);
+        for (let i = big.length-1; i >= 0; i--) {
+          const o = big[i], life = stay + fade - clock + o.born;
+          if (life <= 0 || far(o)) {
+            remove(o);
+            big.splice(i, 1);
+            continue;
+          }
+          o.group.position.copy(o.pos);
+          o.group.quaternion.copy(o.quat);
+          o.group.scale.setScalar(Math.min(1, life / fade));
         }
-        big = big.filter((o) => clock - o.born < stay + fade || remove(o));
-        small = small.filter((o) => clock - o.born < stay + fade);
       }
-      const left = (o) => clamp((stay + fade - clock + o.born) / fade, 0.001, 1);
-      for (const o of big) {
-        o.group.position.copy(o.pos);
-        o.group.quaternion.copy(o.quat);
-        o.group.scale.setScalar(left(o));
+      if (!small.length) return;
+      chipRest += elapsed;
+      if (chipRest < chipTick && cloud.count === small.length) return;
+      for (; chipRest >= chipTick; chipRest -= chipTick) for (const o of small) fly(o);
+      // One instanced draw. Colours change only on a spawn or removal.
+      const oldCount = cloud.count;
+      let count = 0, changed = oldCount !== small.length;
+      for (const o of small) {
+        const life = chipStay + fade - clock + o.born;
+        if (life <= 0 || far(o)) {
+          changed = true;
+          continue;
+        }
+        m.compose(o.pos, dq.setFromAxisAngle(o.axis, o.angle), size.fromArray(o.size).multiplyScalar(Math.min(1, life / fade)));
+        cloud.setMatrixAt(count, m);
+        if (changed) cloud.setColorAt(count, tint.set(o.color));
+        small[count++] = o;
       }
-      cloud.count = small.length;
-      cloud.visible = small.length > 0;
-      small.forEach((o, i) => {
-        m.compose(o.pos, dq.setFromAxisAngle(o.axis, o.angle), size.fromArray(o.size).multiplyScalar(left(o)));
-        cloud.setMatrixAt(i, m);
-        cloud.setColorAt(i, tint.set(o.color));
-      });
-      cloud.instanceMatrix.needsUpdate = cloud.instanceColor.needsUpdate = small.length > 0;
+      small.length = cloud.count = count;
+      cloud.visible = count > 0;
+      if (count) cloud.instanceMatrix.needsUpdate = true;
+      if (changed && count) cloud.instanceColor.needsUpdate = true;
     }
     return { drop, update, get pieces() { return big; }, get shards() { return small; } };
   }
