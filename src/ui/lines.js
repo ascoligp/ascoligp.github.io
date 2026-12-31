@@ -132,6 +132,6 @@
     return all;
   }
   // True once all the clips of that voice are in public/assets/voice. Until then the device reads the text.
-  const recorded = { it: { tv: false }, en: { tv: false, radio: false } };
+  const recorded = { it: { tv: false }, en: { tv: false, radio: true } };
   AP.lines = { channels, variants, line, script, recorded };
 })();

@@ -55,6 +55,7 @@ global.window = global;
 global.speechSynthesis = { cancelled: 0, speak(words) { if (words.text) spoken.push(words); }, cancel() { this.cancelled++; } };
 global.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
 require("../src/ui/lines.js");
+Object.values(AP.lines.recorded).forEach((voices) => { for (const channel in voices) voices[channel] = false; });
 const cfg = { audio: true, teamRadio: true }, sound = AP.sound(cfg, () => true);
 let ended = 0;
 const say = (channel) => sound.say({ id: "x", channel, language: channel === "radio" ? "en" : "it", text: "Prova." }, () => ended++);
