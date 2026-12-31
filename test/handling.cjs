@@ -138,6 +138,19 @@ assert(hairpin.player.s>=310 && partial>15 && !hairpin.penalty && hairpin.lastIm
 assert(peakError<1);
 console.log("Matteotti", (ticks*dt).toFixed(2),"s",peakError.toFixed(2),"m peak error");
 
+// The understeer setting: a full key under braking turns tighter at each lower level.
+const braking = understeer => {
+  const r=new AP.Session(tr,{assist:1,weather:0,mode:0,understeer}), p=r.player;
+  Object.assign(p,{s:0,pit:-1,outLap:0,v:50,lat:0});
+  for(let i=0;i<40;i++) r.step(dt,{stop:true,right:true});
+  assert(r.lastImpact<0 && Math.abs(p.slide)<0.15);
+  return p.v/p.yawRate;
+};
+const radii=[0,1,2].map(braking);
+assert(radii[0]<radii[1]*0.95 && radii[1]<radii[2]*0.92);
+assert.equal(braking(undefined),radii[AP.vehicle.stockUndersteer]);
+console.log("Understeer levels, radius (m)",radii.map(x=>x.toFixed(0)).join(" "));
+
 // Full power after a turn: in Sport TC and stability braking arrest
 // the slide. Expert has neither: the car countersteers and eases the throttle instead.
 const slide = assist => {

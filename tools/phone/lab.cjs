@@ -1,5 +1,5 @@
 // Virtual phone lab. A simulated driver with human reaction time holds a simulated phone
-// and drives the real Session. Run: node tools/phone/lab.cjs [--laps 2] [--seeds 4]
+// and drives the real Session. Run: node tools/phone/lab.cjs [--laps 2] [--seeds 4] [--understeer 0|1|2]
 const root = process.env.LAB_SOURCE || require("node:path").resolve(__dirname, "../../src");
 for (const name of ["simulation/track", "simulation/field", "simulation/vehicle", "simulation/engine", "ui/steer"]) {
   const file = root + "/" + name + ".js";
@@ -12,6 +12,7 @@ const arg = (name, value) => {
   return i < 0 ? value : Number(process.argv[i + 1]);
 };
 const LAPS = arg("laps", 1), SEEDS = arg("seeds", 1), weather = process.argv.includes("--wet") ? 2 : 0;
+const understeer = arg("understeer", undefined);
 const orientation = require("./pose.cjs");
 
 function random(seed) {
@@ -64,7 +65,7 @@ const HUMAN = { delay: 0.16, lag: 0.06, preview: 0.65, line: 0.35, noise: 0.03, 
 // One session with one input device. Returns the measurements of the flying laps.
 function drive(device, assist, seed, human = HUMAN) {
   const rnd = random(seed * 7919 + assist * 104729 + 17);
-  const run = new AP.Session(tr, { mode: 0, weather, assist, gearbox: +(assist===2) });
+  const run = new AP.Session(tr, { mode: 0, weather, assist, gearbox: +(assist===2), understeer });
   const line = AP.racingLine(tr), p = run.player, key = {};
   const input = device.create(rnd, key, p);
   const queue = [];

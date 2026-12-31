@@ -144,6 +144,35 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   frames(6);
   assert(els.trackPos.value > 0);
   await act("menu");
+  // The panel gathers every setting and stays open while they change.
+  await act("settings");
+  const saved = () => JSON.parse(storage.get("cento27-game"));
+  const panel = () => els.modal.open && els.inside.innerHTML.includes('class="config"');
+  const offers = (name) => els.inside.innerHTML.includes('data-keyname="' + name + '"');
+  for (const name of ["mode","weather","assist","damage","understeer","camera"]) assert(offers(name), name);
+  for (const name of ["gearbox","audio","car","language"]) assert(els.inside.innerHTML.includes('data-act="' + name + '"'), name);
+  assert(!els.inside.innerHTML.includes('data-act="lapStep"'));
+  await act("choice", { keyname: "mode", val: 1 });
+  await act("lapStep", { val: 1 });
+  assert(panel() && els.inside.innerHTML.includes("<output>4</output>"));
+  await act("lapStep", { val: -1 });
+  for (const name of ["wear","qualifying"]) {
+    await act(name);
+    assert(panel() && saved()[name]);
+    await act(name);
+  }
+  await act("choice", { keyname: "mode", val: 0 });
+  await act("car");
+  assert(!panel());
+  await act("dismiss");
+  assert(panel(), "A dialog opened from the panel returns to it");
+  await act("language", { val: "en" });
+  assert(panel() && els.inside.innerHTML.includes("Understeer"));
+  await act("language");
+  // The usual handling of the car is the starting point.
+  assert.equal(saved().understeer, AP.vehicle.stockUndersteer);
+  await act("dismiss");
+  assert(!els.modal.open);
   await act("weather");
   assert(!els.inside.innerHTML.includes("Variabile"));
   assert(els.setters.innerHTML.includes("Sport"));
@@ -167,6 +196,18 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   frames(2);
   press("Escape");
   assert(els.modal.open);
+  // Halfway through a session only the settings that can still change are offered.
+  await act("settings");
+  assert(panel() && offers("understeer") && !offers("assist") && !offers("mode") && !offers("damage"));
+  await act("choice", { keyname: "understeer", val: 0 });
+  assert(panel() && live.cfg.understeer === 0);
+  await act("choice", { keyname: "understeer", val: AP.vehicle.stockUndersteer });
+  await act("gearbox");
+  assert.equal(live.cfg.gearbox, 1);
+  await act("gearbox");
+  assert.equal(live.cfg.gearbox, 0);
+  await act("dismiss");
+  assert(els.modal.open && els.inside.innerHTML.includes('data-act="resume"'), "The panel returns to the pause menu");
   await act("resume");
   press("KeyW");
   frames(2650);
