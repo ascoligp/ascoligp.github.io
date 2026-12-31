@@ -196,6 +196,10 @@ for (const [s, side, width] of [[293, -1, 6], [1175, -1, 5], [1850, 1, 6], [2339
 assert(osm.buildings.some(([, , pts]) => pts.some(([x, z]) => x === -685.2 && z === -124.3)));
 for (let s = 1840; s <= 1867; s++) assert(AP.hasBarrier(s, 1));
 assert(AP.runoff(1850, 1) > 3);
+// During the race the closed part of Bartolomei has room to escape,
+// with the timing limit still at the white line.
+assert(AP.runoff(1177,-1)>3.5);
+assert(AP.offTrack(tr,{s:1177,lat:-tr.at(1177).w-2,yaw:0}));
 assert.equal(new AP.Session(tr, { mode: 1, laps: 99 }).laps, 12);
 assert.equal(new AP.Session(tr, { mode: 1, laps: -1 }).laps, 1);
 const cut = onRoad({ mode: 0, assist: 0 });

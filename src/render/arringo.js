@@ -426,7 +426,7 @@
   // Surveyed bends of Via Vecchi, with intermediate levels estimated
   // from the stair landing, the fall of Via Dante and the eastern junction.
   const vecchi=[
-    [-152,35.5,156.7],[-113.1,47.8,157.5],[-90.1,56.9,158.7],
+    [-167,30.73,156.98],[-142.6,38.46,159.1],[-113.1,47.8,159.65],[-90.1,56.9,160.05],
     [-71.1,63.2,160.4],[-52.8,60.9,161.5],[-22,55.3,163.5],
     [-9,53,landingLevel],[7,53.5,landingLevel],[25.3,55.5,landingLevel],
     [42.9,58.1,163.2],[87.6,60.5,159.6],[119,62,155.7],[148,62,149.5],
@@ -464,14 +464,25 @@
       const d=(lane-z)*dx;
       if(d<9) return y;
       const north=AP.smooth((z-12)/25);
-      const fade=AP.smooth((x+152)/36)*AP.smooth((148-x)/17);
+      const fade=AP.smooth((x+162)/42)*AP.smooth((148-x)/17);
       const t=AP.clamp((z-street-4)/Math.max(1,lane-street-4-16/dx),0,1);
       const bed=AP.lerp(height-0.09,lip-0.16,t);
       const level=AP.lerp(base-0.48,bed,AP.smooth((d-9)/7));
-      return AP.lerp(y,level,north*fade);
+      const ground=AP.lerp(y,level,north*fade);
+      // The first ramp is narrow. Its side streets and the pit apron
+      // must stay below it even where the DEM grid straddles the corner.
+      if(x>=-110) return ground;
+      const weight=AP.smooth((-110-x)/10)*AP.smooth((x+163)/9)*AP.smooth((11-Math.abs(z-street))/6);
+      return AP.lerp(ground,height-0.16,weight);
     }
     const upper=(x,z)=>x> -145 && x<143 && z>=28 && z<124 && z<section(x).lane-12;
-    return {grade,upper,section};
+    function streetLevel(x,z,y) {
+      if(x< -167 || x> -109 || z<24 || z>56) return y;
+      const {height,street}=section(x);
+      const ramp=AP.smooth((x+167)/1.5)*AP.smooth((-109-x)/7);
+      return AP.lerp(y,height,ramp*AP.smooth((7-Math.abs(z-street))/3));
+    }
+    return {grade,upper,section,streetLevel};
   }
 
   function leopardi(B,{point,block,ring}) {
@@ -581,6 +592,33 @@
     facade(adj(corner,0,4.24,0.12),corner.width-0.7,4,6,2.9,glass);
     for(let i=-2;i<=2;i++) panel(corner,i*3.93,-1.23,0.12,3.54,4.8,glass);
     for(const y of [3.71,15.92]) block(corner,0,y,0.17,corner.width,0.22,0.58,cream);
+    // Via Vecchi. The plinth follows the climb but windows, balconies
+    // and shutter boxes stay horizontal in each bay.
+    const sideWalls=[edge(149,1,157),edge(147,2,157)];
+    for(const [side,p] of sideWalls.entries()) {
+      const n=side ? 5 : 7;
+      const bay=p.width/n;
+      for(let j=0;j<n;j++) {
+        const q=adj(p,(j-(n-1)/2)*bay);
+        const base=land.terrace.section(q.x).height-q.y;
+        block(q,0,-2,0.07,bay,5.3,0.19,side?0xf9db99:cream,"travertine");
+        if(base<1.6) panel(q,0,base+0.38,0.19,1.81,1.64-base,glass);
+        for(let i=0;i<3;i++) {
+          const y=3.56+i*3.13;
+          panel(q,0,y,0.06,1.66,2.14,cream);
+          panel(q,0,y+0.09,0.09,1.46,1.92,glass);
+          panel(q,0,y+1.06,0.13,1.49,0.99,0x76513b);
+          if(j%3===1 || j===n-1) balcony(adj(q,0,y+0.13,0.13),2.72,(j+i)%3===0);
+        }
+      }
+      for(const y of [3.3,6.43,9.56,12.69]) block(p,0,y,0.14,p.width,0.13,0.33,cream);
+    }
+    // Red no-entry sign on the yellow corner, facing Via Dante.
+    const disc=adj(dante,21.33,4.78,0.89);
+    block(disc,0,-0.05,-0.39,0.09,0.09,0.83,metal,"plain");
+    const rim=i=>at(disc,0.39*Math.cos(i*pi/10),0.39*Math.sin(i*pi/10));
+    for(let i=0;i<20;i++) B.push("plain",[at(disc),rim(i),rim(i+1)],0xc93225,1,[0,0,0,0,0,0],[0,1,2]);
+    panel(disc,0,-0.07,0.016,0.59,0.14,0xffffff);
     const palace=edge(107,14,155);
     for(const x of [-4,0,4]) {
       windowArch(adj(palace,x,4.28,0.14),0.56,1.56);
@@ -650,26 +688,6 @@
         ashlar(side,5*j+2.35,-4,0,0.48,15.69,0.49);
       }
       ashlar(side,0,11.4,0,28.8,0.32,0.6);
-    }
-    // The stand on the right of the descent was a solid apartment block.
-    // Open steel structure behind the boundary wall, seats facing east.
-    const stand=point(174.6,148,79,-0.024);
-    block(stand,0,-6,0,45,7.3,8.35,stone);
-    for(let i=0;i<9;i++) {
-      const row=adj(stand,0,1.3+0.49*i,3.8-0.91*i);
-      block(row,0,0,0,44.9,0.16,0.92,0xb7b9b7,"plain");
-      for(let j=-2;j<=2;j++) block(row,8.9*j,0.16,0,7.91,0.26,0.34,i%3 ? 0x617781:0x9ca8a3,"plain");
-      if(i) for(let j=-4;j<=4;j++) block(row,j*5.45,-i*0.49,0,0.16,i*0.49,0.16,metal,"plain");
-    }
-    const back=turn(adj(stand,0,5.38,-3.93),pi);
-    B.quad("grille",at(back,-22.4),at(back,22.4),at(back,22.4,1.64),at(back,-22.4,1.64),metal,1,37);
-    block(back,0,1.63,0,44.8,0.07,0.07,metal,"plain");
-    for(const x of [-18,18]) {
-      const post=adj(stand,x,0,-3.18);
-      ring(post,1.3,0.21,15,0.15,metal,"plain",6);
-      block(post,0,16.3,0,4.21,1.62,0.37,metal,"plain");
-      for(let j=-2;j<=2;j++) for(const y of [16.44,17.13])
-        block(post,j*0.78,y,0.21,0.66,0.54,0.11,0xd4d7cc,"plain");
     }
     // Continuous ribbons follow the grade, even on the downhill curve.
     function verge(side,start,end,r,h,rail=false) {
@@ -750,14 +768,19 @@
     verge(-1,382,435,5.27,0);
     garden(382,435,5.27);
     verge(1,400,465,6.3,2.09,true);
-    verge(1,465,487,6.3,0.76);
+    verge(1,465,471,6.3,0.76,true);
+    verge(1,471,481,6.3,0);
+    verge(1,481,487,6.3,0.76,true);
     const gate=turn(adj(pit.at(476),6.51),-pi/2);
     for(const side of [-1,1]) {
       block(gate,side*5,-1,0,0.81,5.17,0.81,cream,"travertine");
       block(gate,side*5,4.17,0,1.02,0.22,1.02,cream);
       ring(adj(gate,side*5),4.39,0.4,0.58,0.15,cream);
     }
-    for(let j=-5;j<=5;j++) block(gate,j*0.84,0.64,0,0.82,2.14,0.12,0x964e31,"plain");
+    block(gate,0,-2,-3.3,9.3,1.98,7,stone,"lastricato");
+    for(let j=-5;j<=5;j++) block(gate,j*0.84,0.02,0,0.82,2.7,0.12,0x964e31,"plain");
+    B.quad("grille",at(gate,-4.6,2.72),at(gate,4.6,2.72),at(gate,4.6,3.8),at(gate,-4.6,3.8),metal,1,6);
+    for(const h of [0.07,2.68,3.8]) block(gate,0,h,0,9.32,0.09,0.18,metal,"plain");
     sign(adj(gate,0,1.15,0.12),"CAMPO SQUARCIA",6.2,0.91);
     // Two suspended lanterns on a bent steel mast. Sweep a hexagonal
     // section through the bend instead of stacking upright cylinders.

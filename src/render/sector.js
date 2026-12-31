@@ -7,11 +7,15 @@
   const { arch, bridge } = AP.landmarks;
   // Trimmed survey outlines by Via Carducci, Via Ariosto and the lower road.
   const descent = [718, 723, 732, 753, 755, 769, 770];
-  const buildings = new Set([...AP.centro.buildings, ...AP.arringo.buildings, ...descent, 564, 614, 636, 675, 702, 725, 791, 798, 854, 870, 1073, 1083]);
+  const buildings = new Set([...AP.centro.buildings, ...AP.arringo.buildings, ...descent, 564, 614, 636, 642, 675, 691, 702, 725, 748, 791, 792, 798, 854, 870, 1073, 1083]);
   // The packed faces have no outline IDs. Test their centroids in the
   // corresponding blocks, including the cornices outside the wall lines.
   function replaced(x, z, osm) {
     if (x < -90 && AP.centro.replaced(osm,x,z)) return true;
+    // Remove the apartment shells exported for the stadium stands.
+    if ((x>170 && x<182 && z>140 && z<169) ||
+        (x>187 && x<255 && z>159 && z<181) ||
+        (x>256 && x<276 && z>82 && z<177)) return true;
     if (x < 119 || x > 447 || z < -231 || z > 145) return false;
     if (osm && x > 221 && x < 270 && z > -155 && z < -47 && descent.some(id => {
       const poly = osm.buildings[id][2];
@@ -56,6 +60,17 @@
   function materials(mk) {
     AP.arringo.materials(mk);
     AP.centro.materials(mk);
+    mk("quintana",tex(512,1024,quintana,false));
+    mk("seating",tex(64,48,c=>{
+      c.fillStyle="#435356";
+      c.fillRect(0,0,64,48);
+      c.fillStyle="#a9b5b2";
+      c.fillRect(3,2,58,43);
+      c.fillStyle="#829693";
+      c.fillRect(6,5,52,36);
+      c.fillStyle="#687879";
+      c.fillRect(10,31,44,10);
+    }));
     mk("shopSigns", tex(768, 96 * labels.length, c => {
       c.scale(0.75,0.75);
       labels.forEach((s, i) => {
@@ -122,8 +137,8 @@
       }
       // Level the arena, transition to the scarp under the fort, and
       // preserve the narrow terrace of the former mill above Via Tufilla.
-      const arena = Math.hypot((x - 221) / 43, (z - 112) / 59);
-      if (arena < 1.3) H[index] = lerp(H[index], 147.8, smooth((1.3 - arena) / 0.32));
+      const arena = Math.hypot(x-219,Math.max(0,Math.abs(z-109.5)-25));
+      if (arena<49) H[index]=lerp(H[index],147.99,smooth((49-arena)/8));
       if (x > 275 && x < 350 && z > 58 && z < 153)
         H[index] = lerp(H[index], 139.3, smooth(Math.min(x - 275, 350 - x, z - 58, 153 - z) / 15));
     }
@@ -185,6 +200,16 @@
     c.fillRect(42,-105,55,59);
     c.fillRect(58,8,90,42);
     c.fillRect(207,-1,50,31);
+    c.fillStyle="#748158";
+    c.fillRect(162,122,103,63);
+    c.fillStyle="#b6ad98";
+    c.fillRect(-219,-332,42,29);
+    c.save();
+    c.lineCap="round";
+    path([[218,82],[220,137]],106,"#737e54");
+    path([[175,54],[194,38],[220,33],[246,41],[254,67],[255,144],
+      [246,164],[222,177],[194,166],[185,146],[182,58],[175,54]],7,"#b6ad98");
+    c.restore();
     for (const [w, kind, line] of osm.roads) {
       if (!line.some(([x,z]) => x > -1260 && x < 560 && z > -580 && z < 185)) continue;
       if (w >= 4) path(line,w,"#8d8982");
@@ -211,6 +236,220 @@
   const limestone = 0xfff5e5, bronze = 0x374940, dark = 0x302f2e, tile = 0xf6d8cb;
   const point = (x, y, z, angle = 0) => ({ x, y, z, dx: Math.cos(angle), dz: Math.sin(angle) });
   const turn = (p, angle) => point(p.x, p.y, p.z, Math.atan2(p.dz, p.dx) + angle);
+  // Painted in metres in the same frame as the field. The two tangents
+  // cross at the Moor. One shared surface avoids coplanar sand at the X.
+  function quintana(c,w,h) {
+    c.scale(w/80,h/128);
+    c.translate(40,64);
+    for(let i=-16;i<16;i++) {
+      c.fillStyle=i%2 ? "#839647" : "#899e4f";
+      c.fillRect(-40,i*4,80,4);
+    }
+    const r=22, d=31, a=Math.asin(r/d);
+    c.beginPath();
+    c.arc(0,-d,r,Math.PI-a,2*Math.PI+a);
+    c.arc(0,d,r,Math.PI+a,-a,true);
+    c.closePath();
+    function stroke(width,color) {
+      c.lineWidth=width;
+      c.strokeStyle=color;
+      c.stroke();
+    }
+    stroke(7.1,"#73583555");
+    stroke(6.5,"#fcf1d8");
+    c.setLineDash([1.13,1.13]);
+    stroke(6.5,"#b73427");
+    c.setLineDash([]);
+    stroke(5.58,"#b9986a");
+    stroke(5.25,"#e2ca9c");
+    stroke(3.6,"#dac093");
+    // Hoof marks and turf, independent of the city's vegetation seed.
+    let seed=1932;
+    const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+    for(let j=0;j<32000;j++) {
+      c.fillStyle=j%2 ? "#fffecc26" : "#34291725";
+      c.fillRect(random()*80-40,random()*128-64,0.12+random()*0.22,0.16);
+    }
+  }
+
+  function squarcia(B,{block,ring,triangle}) {
+    const {box,quad,push}=B;
+    const steel=0x465059, concrete=0xdedbcf, rail=0xf5eddc;
+    const pitch=point(219,148.12,109.5,-0.024);
+    // Straight sides and two semicircular ends. A stone apron closes
+    // the space below the rails where the ground falls towards the fort.
+    const rim=[];
+    for(const s of [-1,1]) {
+      for(let j=0;j<=32;j++) {
+        const a=j*Math.PI/32;
+        rim.push([s*35*Math.cos(a),s*(24+35*Math.sin(a))]);
+      }
+      for(let j=1;j<16;j++) rim.push([-s*35,s*(24-3*j)]);
+    }
+    for(let i=0;i<rim.length;i++) {
+      const [x,z]=rim[i], [u,v]=rim[(i+1)%rim.length];
+      const edge=(x,z,h)=>at(pitch,z,h,x);
+      const a=edge(x,z,0),b=edge(u,v,0);
+      push("quintana",[at(pitch),a,b],0xffffff,1,
+        [0.5,0.5,0.5+x/80,0.5-z/128,0.5+u/80,0.5-v/128],[0,1,2]);
+      quad("stone",a,b,edge(u,v,-4),edge(x,z,-4),0xc7b99b,0.8,0.6,1);
+      const post=adj(pitch,z,0,x);
+      box(post,0.11,1.05,0.11,rail);
+      if(z>58 && Math.abs(x+u)<12) continue;
+      for(const h of [0.46,0.9])
+        quad("plain",edge(x,z,h),edge(u,v,h),edge(u,v,h+0.12),edge(x,z,h+0.12),rail);
+    }
+    // Pivot, armour, shield and the scoring target of the Quintana.
+    ring(pitch,0,0.64,0.46,0.55,dark,"plain",8);
+    ring(pitch,0.46,0.105,2.1,0.105,bronze,"plain",6);
+    ring(pitch,1.72,0.24,0.72,0.4,0x56372e,"plain",8);
+    ring(pitch,2.44,0.23,0.4,0.16,bronze,"plain",8);
+    block(pitch,0,2.2,0,1.36,0.16,0.21,bronze,"plain");
+    block(pitch,0.59,1.72,0,0.13,0.82,0.7,0xa1341d,"plain");
+    block(pitch,0.59,1.96,0,0.15,0.32,0.32,rail,"plain");
+
+    function pennant(p,index) {
+      const team=AP.teams[index%AP.teams.length];
+      box(p,0.069,4.35,0.069,steel);
+      for(const [side,color] of [[-1,team.color],[1,team.accent]]) {
+        triangle(at(p,0,4.21,0.05),at(p,side*0.65,4.21,0.05),at(p,0,1.38,0.26),
+          parseInt(color.slice(1),16),"plain");
+      }
+    }
+    // Build radial and straight bays with the same stepped section.
+    // The treads and risers are strips, not thousands of seat meshes.
+    function bay(left,right,rows,aisle,base=0.76,masonry=false) {
+      const a=(d,y)=>at(left,0,y,-d), b=(d,y)=>at(right,0,y,-d);
+      const length=Math.hypot(left.x-right.x,left.z-right.z);
+      const run=0.82, rise=0.47, depth=rows*run, top=base+rows*rise;
+      for(let j=0;j<rows;j++) {
+        const y=base+(j+1)*rise, d=j*run;
+        quad("plain",a(d,y),b(d,y),b(d+run,y),a(d+run,y),aisle?0xe2c383:concrete);
+        quad("plain",a(d,y),b(d,y),b(d,j?y-rise:0),a(d,j?y-rise:0),aisle?0xb1976c:0x9a9992);
+        if(!aisle) quad("seating",a(d+0.42,y),b(d+0.42,y),b(d+0.62,y+0.36),
+          a(d+0.62,y+0.36),0xffffff,1,Math.round(length/0.49),1);
+      }
+      const back=masonry?top:0;
+      quad("stone",a(depth,-6),b(depth,-6),b(depth,back),a(depth,back),concrete,0.8,length/5,2);
+      if(masonry) quad("stone",a(0,-6),b(0,-6),b(0,0),a(0,0),concrete);
+      quad("grille",a(depth,back),b(depth,back),b(depth,top+1.24),a(depth,top+1.24),steel,1,length,2);
+      quad("plain",a(depth,top+1.18),b(depth,top+1.18),b(depth,top+1.27),a(depth,top+1.27),steel);
+      box(adj(left,0,-0.1,-depth),0.14,top+1.37,0.14,steel);
+      quad("plain",a(0,base),b(0,base),b(depth,top-0.1),a(depth,top-0.1),0x595b59);
+      if(aisle) {
+        for(const m of [a,b]) quad("plain",m(0,0),m(depth,0),m(depth,top),m(0,base+rise),0xa7a498);
+      }
+    }
+    // Covered west grandstand between the two steel wings. Prato is
+    // on the east straight. The long axis follows Via Giovanni Pascoli.
+    const west=adj(pitch,11,0,-38.5);
+    for(const [p,width,n,rows,base] of [[west,39,5,11,1.75],
+      [adj(west,-42),44,6,9,0.8],[adj(west,33),25,3,9,0.8],
+      [turn(adj(pitch,8,0,38.5),Math.PI),76,10,12,0.75]]) {
+      for(let j=0;j<n;j++) {
+        const start=j*width/n-width/2, end=start+width/n;
+        bay(adj(p,start),adj(p,start+1.12),rows,true,base);
+        bay(adj(p,start+1.12),adj(p,end),rows,false,base);
+        if(j%2===0) pennant(adj(p,end,base+0.47*rows,-rows*0.82),j/2);
+      }
+      block(p,0,-5,-rows*0.41,width,5.08,rows*0.82,concrete);
+    }
+    block(west,0,0,-5,39,2.05,8,0xb5b3aa);
+    for(let j=-3;j<=3;j++) {
+      block(west,j*6.28,0,-8.2,0.54,10.64,0.94,concrete);
+      block(west,j*6.28,10.18,-2.36,0.4,0.56,14.18,concrete);
+    }
+    block(west,0,10.74,-2.36,40.5,0.37,14.85,0xf0ebdc,"plain");
+    block(west,0,10.49,5.03,40.5,0.68,0.18,0x929b99,"plain");
+    block(west,0,7.44,-8.05,16,2.54,2.88,concrete);
+    for(let j=-4;j<=4;j++) block(west,j*1.72,8.05,-6.59,1.57,1.56,0.09,0x344953,"plain");
+
+    // North hemicycle and split south steps with the procession gate.
+    for(const s of [-1,1]) {
+      const end=adj(pitch,s*30);
+      const radial=a=>adj(turn(end,-s*Math.PI/2+a),0,0,-34);
+      for(let i=-8;i<8;i++) {
+        if(s===1 && (i===-1 || i===0)) continue;
+        const a=i*0.128;
+        bay(radial(a),radial(a+0.026),8,true,0.76,true);
+        bay(radial(a+0.026),radial(a+0.128),8,false,0.76,true);
+        if(i%2===0) pennant(adj(radial(a),0,4.52,-6.56),(i+8)/2);
+      }
+    }
+    const entrance=adj(pitch,66);
+    block(entrance,0,-6,0,10,6.1,8,0xded9cb);
+    for(const s of [-1,1]) {
+      block(entrance,0,0,s*4.25,4,7.46,2.01,rail,"plain");
+      for(const k of [-1,1]) block(entrance,-2.04,0.29,s*4.25+0.39*k,0.12,6.24,0.77,
+        k<0?0xf9bb27:0xc52c28,"plain");
+    }
+    for(const [x,z] of [[-46,-51],[-46,44],[45,-26],[45,43]]) {
+      const p=turn(adj(pitch,z,0,x),x>0?Math.PI:0);
+      ring(p,-2,0.24,20.2,0.14,steel,"plain",6);
+      block(p,0,18.2,0,5.12,2.2,0.39,steel,"plain");
+      for(let j=-2;j<=2;j++) for(let i=0;i<2;i++)
+        block(p,0.99*j,18.36+i,0.21,0.86,0.84,0.09,0xefe9ce,"plain");
+    }
+  }
+
+  // OSM 10288200051. Cordivani's seated bronze on the stone bench.
+  function rozzi(B,land,{block,triangle}) {
+    const p=point(145.6,land.high(145.6,9.8)+0.15,9.8,-Math.PI/2-0.05);
+    block(p,0,-1.2,0.3,4.6,1.2,2.52,0xd4c3a4,"lastricato");
+    block(p,0,0,0,3.54,0.52,0.66,0xe3be8c,"travertine");
+    block(p,0,0.52,0,3.62,0.06,0.7,0xf5d9ae,"travertine");
+    block(p,0,-0.5,-0.85,4.4,1.93,0.75,0x697f49,"lawn");
+    p.rx=p.dz; p.rz=-p.dx;
+    const suit=0x5b5048, coat=0x766553, skin=0x87725c, hair=0x473e35, socks=0xa53727;
+    // Tapered bronze sections in bench-local coordinates, baked into
+    // the static city batch. Depth can vary independently of width.
+    function cast(from,to,r,t,color,depth=1) {
+      const a=new THREE.Vector3(...from), b=new THREE.Vector3(...to);
+      const axis=b.clone().sub(a).normalize();
+      const u=axis.clone().cross(Math.abs(axis.z)<0.9 ? new THREE.Vector3(0,0,1) : new THREE.Vector3(0,1,0)).normalize();
+      const v=axis.clone().cross(u).multiplyScalar(depth);
+      function vertex(c,i,radius) {
+        const angle=i*Math.PI/4;
+        const q=c.clone().addScaledVector(u,radius*Math.cos(angle)).addScaledVector(v,radius*Math.sin(angle));
+        return at(p,q.x,q.y,q.z);
+      }
+      for(let j=0;j<8;j++) {
+        const x=vertex(b,j,t), y=vertex(b,j+1,t);
+        B.quad("plain",vertex(a,j,r),vertex(a,j+1,r),y,x,color,0.78+0.29*Math.sin(j*Math.PI/4));
+        triangle(x,y,at(p,...to),color,"plain");
+      }
+    }
+    const ankle=[-0.11,0.115,0.72], knee=[-0.13,0.64,0.62], raised=[0.255,0.87,0.49];
+    cast([0,0.65,0.06],[0,0.94,0.12],0.223,0.19,suit,0.71);
+    cast([0,0.87,0.11],[0,1.275,0.17],0.205,0.281,coat,0.6);
+    cast([0,1.275,0.17],[0,1.36,0.19],0.28,0.1,coat,0.6);
+    cast([-0.095,0.689,0.04],knee,0.133,0.105,suit);
+    cast(knee,[-0.112,0.335,0.68],0.107,0.082,suit);
+    cast([-0.112,0.344,0.68],ankle,0.062,0.046,socks);
+    cast([-0.103,0.074,0.665],[-0.166,0.058,0.93],0.074,0.056,hair);
+    cast([0.11,0.68,0.05],raised,0.134,0.12,suit);
+    cast(raised,[0.103,0.82,0.61],0.11,0.094,suit);
+    cast([0.12,0.83,0.61],[-0.264,0.735,0.7],0.077,0.057,socks);
+    cast([-0.246,0.74,0.64],[-0.396,0.805,0.834],0.084,0.054,hair);
+    for(const s of [-1,1]) {
+      const elbow=[s*0.367,1.008,0.23], hand=s<0 ? [-0.217,0.792,0.679] : [0.193,0.986,0.51];
+      cast([s*0.197,1.246,0.16],elbow,0.101,0.084,coat);
+      cast(elbow,hand,0.087,0.058,coat);
+      cast(hand,[hand[0]+s*0.042,hand[1]-0.077,hand[2]+0.066],0.063,0.046,skin);
+      triangle(at(p,s*0.157,1.31,0.287),at(p,s*0.038,1,0.27),at(p,s*0.043,1.26,0.35),suit,"plain");
+    }
+    cast([0,1.32,0.21],[0,1.48,0.233],0.081,0.076,suit);
+    cast([0,1.371,0.266],[0,1.53,0.246],0.064,0.12,skin,1.14);
+    cast([0,1.53,0.246],[0,1.645,0.216],0.12,0.106,skin,1.13);
+    cast([0,1.616,0.218],[0.012,1.683,0.21],0.133,0.089,hair,1.16);
+    cast([0,1.55,0.367],[0,1.484,0.394],0.012,0.024,skin);
+    for(const s of [-1,1]) {
+      cast([s*0.021,1.55,0.38],[s*0.082,1.555,0.341],0.01,0.007,hair);
+      cast([s*0.112,1.626,0.234],[s*0.114,1.509,0.201],0.036,0.012,hair);
+    }
+    cast([-0.038,1.45,0.362],[0.031,1.448,0.362],0.006,0.005,hair);
+  }
+
   function build(B, land, osm, tr) {
     const { box, quad, push } = B;
     const block = (p, x, y, z, w, h, d, color = limestone, mat = "stone") =>
@@ -431,33 +670,7 @@
       }
     }
 
-    // Campo Squarcia: sand track, white rails, grass infield, six seating
-    // sections around the curved north stand. The west stand faces the pit exit.
-    const arena = point(220.5,148.12,111.7);
-    function oval(angle, ratio, h) {
-      return at(arena, Math.cos(angle)*51*ratio,h,Math.sin(angle)*35*ratio);
-    }
-    for (let i=0;i<80;i++) {
-      const a=i*Math.PI/40,b=(i+1)*Math.PI/40;
-      triangle(oval(a,0.72,0),oval(b,0.72,0),at(arena),0x92a363,"plain");
-      for (const [r,t,h,col] of [[0.72,0.755,0,0xe6ded0],[0.755,1,0,0xd1ae82],[1,1.08,0,0x809253]])
-        quad("plain",oval(a,r,h),oval(b,r,h),oval(b,t,h),oval(a,t,h),col);
-      for (const r of [0.75,1]) {
-        quad("plain",oval(a,r,0.67),oval(b,r,0.67),oval(b,r,0.79),oval(a,r,0.79),0xeee7d7);
-        const [x,y,z] = oval(a,r,0);
-        box(point(x,y,z),0.09,0.8,0.09,0xebe6d9);
-      }
-    }
-    for (let i=0;i<36;i++) {
-      const edge = (j,k,y) => at(arena,-40-Math.cos((j-18)*0.064)*(18+k),y,Math.sin((j-18)*0.064)*(25+k));
-      for (let row=0; row<10; row++) {
-        const d=row*0.9,h=1+row*0.52;
-        const color = i%6===0 ? 0xdfc893 : [0x803839,0x545365,0xbdaa95][Math.floor(i/6)%3];
-        quad("plain",edge(i,d,h),edge(i+1,d,h),edge(i+1,d+0.9,h),edge(i,d+0.9,h),color);
-        quad("stone",edge(i,d,h),edge(i+1,d,h),edge(i+1,d,row?h-0.52:-4),edge(i,d,row?h-0.52:-4),limestone);
-      }
-      quad("stone",edge(i,9,5.68),edge(i+1,9,5.68),edge(i+1,9,-7),edge(i,9,-7),limestone,0.8,0.5,2);
-    }
+    squarcia(B,{block,ring,triangle});
     // Fort curtains use the actual irregular outline and battered bases.
     const keep = point(309,139.4,111.4);
     const plan = osm.buildings[870][2];
@@ -664,7 +877,7 @@
     }
     monument(246.9,7.8,1,true);
     monument(105.3,30.8,0.92);
-    monument(145.6,9.8,0.45);
+    rozzi(B,land,{block,triangle});
     // Paved paths and benches in the public gardens. Sample each end
     // separately so short ribbons remain seated on the sloping lawn.
     function path(nodes, width) {
