@@ -10,6 +10,7 @@ node tools/phone/lab.cjs --quick --laps 2 --seeds 3
 node tools/phone/lab.cjs --quick --laps 2 --seeds 3 --wet
 node tools/phone/lab.cjs --quick --pace 1
 node tools/phone/browser.mjs
+node tools/keyboard.cjs
 ```
 
 Omit --quick for more phone poses. For comparison, extract the previous simulation and control scripts outside the checkout and use the same measurement code.
@@ -38,7 +39,26 @@ All 144 timed laps in the four-input test completed without penalties. There was
 
 For forward driving in Assistita and Sport, touch, tilt and stick request a curvature capped at 0.145 1/m and 26 m/s² times available grip. Yaw feedback uses 0.4 in Assistita and 0.256 in Sport. The throttle target fades between 0.08 and 0.22 rad of rear slip. In Assistita the strip moves the requested lane at 35% of key speed. Releasing it returns the analog request to zero.
 
-Esperta retains direct steering and throttle even during a slide. Digital steering and reverse use the regular rack in all modes. The phone lab accounts for these different steering mappings.
+Esperta retains direct steering and throttle even during a slide. Reverse uses the regular rack in all modes. The phone lab accounts for these different steering mappings.
+
+## Keyboard steering
+
+A key is on or off. As a plain rack it reaches full lock in about 0.2 s, beyond what the front tyres hold, then snaps back. In Esperta the full throttle also spins the rear, and the full brake locks the front wheels so the car goes straight on. The understeer level barely changes this.
+
+In forward driving in Sport and Esperta, keys now request a curvature within the same limits as the strip. The front wheels stay within 0.14 rad of their direction of travel, the request builds in about 0.4 s and unwinds in a third of a second, and yaw feedback of 0.4 countersteers. The throttle eases in a rear slide as in Sport. In Esperta the brake eases by up to 60% while a wheel is locked. A released key only catches a slide, so a bent wheel still pulls to its side. Assistita, reverse, strip, tilt and stick are unchanged. In Esperta an analog input remains direct, without help.
+
+The settings panel has one row for each half of this help, on by default and available during a session. **Sterzo da tastiera** (`keySteer`): Diretto is the plain rack, Graduale the limited request with countersteer. **Gas e freno da tastiera** (`keyPedals`): Diretti keeps the pedals raw, Dosati eases them. With both on direct the car matches 9ef463a exactly. The rows are hidden on phones with a motion sensor.
+
+`node tools/keyboard.cjs` drives with on/off inputs, a 0.2 s delay and presses of at least 0.09 s. Four starts of 100 s for each pace (85% and 95% of the reference speed), Minimo, dry softs. Hits and spins are per km, compared with 9ef463a. Add `--steer 0` or `--pedals 0` to turn one setting off.
+
+| Profile | Hits | Spins | Average km/h |
+| --- | ---: | ---: | ---: |
+| Sport, 85% | 7.28 → 1.53 | 0 → 0 | 87 → 100 |
+| Sport, 95% | 6.25 → 2.02 | 0 → 0.08 | 98 → 107 |
+| Esperta, 85% | 26.16 → 1.99 | 7.81 → 0.09 | 53 → 100 |
+| Esperta, 95% | 27.21 → 2.86 | 9.42 → 0 | 52 → 107 |
+
+The phone lab driver taps keys faster and more precisely than a person. Its lap with keys is now slower, 115.9 to 117.9 s in Sport and 118.9 to 121.2 s in Esperta, with no contacts in either version. Analog laps are identical. A test on a real keyboard is still needed.
 
 ## Understeer setting
 
