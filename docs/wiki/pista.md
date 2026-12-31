@@ -16,7 +16,7 @@ Un punto della pista è un nodo con `x`, `z`, `y`, direzione `dx`/`dz`, pendenza
 - **Tracciato:** `tools/geo/route.py` e `public/geo/track.json`, poi le correzioni di `reshape`.
 - **Dopo aver allargato o spostato la strada:** `python tools/geo/rebuild.py` mostra le differenze, `--apply` le scrive, poi `node tools/geo/roofs.cjs`. Istruzioni e dipendenze in [GEOGRAPHY.md](../GEOGRAPHY.md).
 
-A Ponte Nuovo due strade passano alle stesse coordinate. Per Lungotronto e piazza Giacomini usa `tr.tufilla.upper(s)` e le sezioni di `promenade` in `src/render/landmarks.js`. Per via Porta Tufilla usa `tr.at(s).y`. La larghezza della via di fuga determina anche dove finisce la strada superiore.
+A Ponte Nuovo due strade passano alle stesse coordinate. Per Lungotronto e piazza Giacomini usa `tr.tufilla.deck` e le sezioni di `promenade` in `src/render/landmarks.js`. Per via Porta Tufilla usa `tr.at(s).y`. La rampa termina a `tr.tufilla.junction`. Il Lungotronto resta in piano fino a `tr.tufilla.bankEnd`. La larghezza della via di fuga determina anche dove finisce la strada superiore.
 
 ## Trappole
 
