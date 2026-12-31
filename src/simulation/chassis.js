@@ -153,7 +153,11 @@
       w.fx=fx*c-fy*s;
       w.fy=fy*c+fx*s*(1-w.lock);
       force.set(mass*w.fx,mass*w.fy,0);
-      arm.set(w.x,w.y,-car.height);
+      // The loaded outside front tyre drags more than the inside one. At the full
+      // track width that moment alone cancels the rotation of the car. A folded
+      // front wheel keeps the full lever on both sides and pulls the car.
+      const lever=w.front && !broken.arm[0] && !broken.arm[2] ? car.scrub : 1;
+      arm.set(w.x,w.y*lever,-car.height);
       body.applyForce(force,arm);
     }
     const esc=profile.stability*smooth((Math.abs(p.slipR)-0.04)/0.08)*Math.sign(p.slipR);

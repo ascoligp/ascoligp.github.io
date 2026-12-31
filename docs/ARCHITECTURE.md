@@ -38,6 +38,7 @@ The player uses **chassis.js** and the local cannon-es 0.20.0 bundle. One 798 kg
 | lock, returnRate, reversalRate | Rack limit in radians and normalized travel per second. steeringRange reduces lock with speed. |
 | halfLength, halfWidth, restitution, friction | Contact envelope in m, normal bounce and Coulomb friction coefficients. |
 | escBrake, halfTrack | Differential brake deceleration in m/s² and moment arm in m. |
+| scrub | Share of the front track used as the yaw lever of the front tyre forces. At 1 the loaded outside tyre holds the car straight. With a folded front wheel both sides use the full track. |
 
 The chassis responds to longitudinal and lateral weight transfer. Each wheel has its own Ackermann angle, slip and combined force limit. Pressure, tyre state, surface water and wake affect available grip. AI and the automatic pit path keep their lighter kinematic controllers. Lock and wheelspin are relaxed estimates of excess demand. This is a reduced model with one tread temperature per set and no separate wheel inertia solver. The barrier response uses the local taper including runoff, contact point velocity and rotational effective mass. Only penetration is removed positionally. The camera follows body yaw with bounded slip lead in chase views.
 
