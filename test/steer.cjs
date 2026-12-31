@@ -67,16 +67,22 @@ for (const [v, tilt] of [[17, 0.5], [22, 0.75], [28, 1]]) {
   // 0.51, 0.77 and 0.74 rad before the car countersteered.
   assert(turn > 0.2 && slide < 0.3, "at " + v + " m/s it slides " + slide.toFixed(2) + " rad");
 }
-// Even with the rear sliding, Expert must apply exactly the driver's
-// steering and throttle for both a stick and the steering strip.
-for (const tilt of [0,0.65,-0.65]) {
-  const expert = new AP.Session(tr,{mode:0,assist:2}), p = expert.player;
-  Object.assign(p,{s:2600,pit:-1,outLap:0,v:25,yawRate:0.6,slipR:0.24});
-  expert.step(1/90,{tilt,go:true,throttle:0.9});
-  assert.equal(p.delta,steeringRange(25)*p.steer);
-  assert.equal(p.throttle,0.9);
+// All inputs in Expert: no spin at full throttle, and with locked front wheels the car still turns the right way.
+for (const input of [{ right:true }, { tilt:1 }]) {
+  const spin = new AP.Session(tr, { mode:0, assist:2 });
+  Object.assign(spin.player, { s:2600, pit:-1, outLap:0, v:22, lat:-2 });
+  let slide = 0;
+  for (let i = 0; i < 150 && spin.lastImpact < 0; i++) {
+    spin.step(1/90, i < 45 ? { go:true, ...input } : { go:true });
+    slide = Math.max(slide, Math.abs(spin.player.slide));
+  }
+  assert(slide < 0.3, "Expert slides " + slide.toFixed(2) + " rad");
+  const run = new AP.Session(tr, { mode:0, assist:2 }), p = run.player;
+  Object.assign(p, { s:2600, pit:-1, outLap:0, v:35, lat:-2 });
+  for (let i = 0; i < 70; i++) run.step(1/90, { stop:true, ...input });
+  assert(p.lockup > 0.3 && p.yaw > 0.03, "steering right under braking turns the car by " + p.yaw.toFixed(2) + " rad");
 }
-const keyed = new AP.Session(tr, { mode:0, assist:2 });
+const keyed = new AP.Session(tr, { mode:0, assist:1 });
 Object.assign(keyed.player, { s:2600, pit:-1, outLap:0, v:40 });
 keyed.step(1/90, { right:true });
 assert(!keyed.player.analog && keyed.player.steer > 0);
