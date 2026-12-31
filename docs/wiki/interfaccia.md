@@ -1,0 +1,29 @@
+# Interfaccia, comandi, impostazioni e audio
+
+`game.js` gestisce menu, sessione e schermata di gara con una variabile `state`: `menu`, `boot`, `grid`, `drive`, `pause`, `flag`, `retiring`, `end`, `tour`.
+
+| File | Cosa contiene | Nomi da cercare |
+| --- | --- | --- |
+| `src/ui/game.js` | Menu, avvio, ciclo dei fotogrammi, telemetria, mappa, risultati, tasti e touch | `cfg`, `launch`, `frame`, `hud`, `drawMap`, `settingsPanel`, `setup`, `show`, `message`, `endRace`, `txt` |
+| `src/ui/settings.js` | Righe del pannello con la chiave inglese, solo HTML | `pick`, `toggle`, `step`, `link`, `section` |
+| `src/ui/audio.js` | Motore, gomme, toni, radio | `motor`, `radio`, `tone`, `prepareAudio`, `quiet` |
+| `src/ui/livery.js` | Colori dell'auto in copertina | `paintCover` |
+
+L'HTML è in `public/index.html`, lo stile in `public/style.css`. Lo sterzo analogico è in `ui/steer.js` ([fisica](fisica.md)).
+
+## Dove intervenire
+
+- **Nuova impostazione:** valore iniziale in `cfg`, funzione con titolo e scelte accanto a `understeerSetting`, riga in `settingsPanel`. Il caso `choice` del gestore dei clic salva e ridisegna già. Se deve valere anche a sessione avviata va copiata in `run.cfg`, che è una copia; l'audio invece legge `cfg` direttamente.
+- **Testo in gara:** elementi con `id` in `index.html`, riempiti da `hud`. La via attuale è già in `street`, i settori in `drawMap` e `split0`–`split2`.
+- **Mappa in gara:** `drawMap(true)` disegna su `liveMap`. Il percorso resta in cache in `mapLayer` e si ridisegna solo se cambiano colori o dimensioni; ciò che si muove va disegnato dopo.
+- **Tasto o pulsante:** attributo `data-act` e relativo `case` nel gestore dei clic; tasti nel gestore `keydown`; elenco dei comandi in `help`.
+
+## Trappole
+
+- Ogni testo passa da `txt(italiano, inglese)`; nell'HTML statico si usa `data-en`.
+- `localStorage` ha il prefisso `cento27-`: usa `get` e `save`. Un salvataggio vecchio non ha i campi nuovi.
+- Chi usa il telefono ha regole proprie in `style.css`, in fondo, nelle `@media`.
+
+## Test
+
+`controls` esegue `game.js` con un DOM finto che prende gli `id` da `index.html`, `sound` il motore, `steer` lo sterzo, `assets` gli `id` doppi e i file mancanti. Per il telefono: `node tools/phone/browser.mjs`.

@@ -17,6 +17,22 @@ Regole per chi lavora sul repository, inclusi gli agenti. Prima di modificare fi
 - Se il lavoro esiste già su `develop`, porta su un nuovo branch da `main` i soli commit autonomi con `git cherry-pick -x`. Per commit misti estrai solo la parte indipendente e cita il commit di origine. Controlla prima se il problema è già risolto su `main`.
 - Evita merge complessivi da `develop` verso `main`. Per sincronizzare nell'altro senso unisci `origin/main` sul branch di integrazione da `origin/develop`, risolvi i conflitti e proponi una PR verso `develop` con merge commit per conservare la storia comune. Non riscrivere la storia condivisa e non forzare i push.
 
+## Mappa del codice
+
+Prima di cercare nel codice apri la pagina che riguarda l'incarico: dice in quali file guardare, che cosa ne dipende e quali test eseguire. Poi leggi solo i file che servono.
+
+| Pagina | Quando aprirla |
+| --- | --- |
+| [gara](docs/wiki/gara.md) | Giri, tempi, gomme, meteo, DRS, soste, bandiere, avversari |
+| [fisica](docs/wiki/fisica.md) | Guida, sterzo, aiuti, urti e danni |
+| [pista](docs/wiki/pista.md) | Tracciato, larghezze, pendenze, cordoli, dati geografici |
+| [grafica](docs/wiki/grafica.md) | Auto, città, squadre ai box, telecamere, nuovi moduli e immagini |
+| [interfaccia](docs/wiki/interfaccia.md) | Menu, impostazioni, telemetria, mappa, comandi, audio |
+| [multigiocatore](docs/wiki/multigiocatore.md) | Stanze, server e rete, solo su `develop` |
+| [verifiche](docs/wiki/verifiche.md) | Test, build, pubblicazione, regole di questa mappa |
+
+**Prima di ogni merge** su `main` o `develop`, e prima di aprire una PR, esegui `node scripts/wiki.mjs --base origin/<branch di destinazione>` sul branch da unire. Se elenca pagine da rileggere, correggile nella stessa PR. Se sono ancora esatte scrivilo in un commit come spiega [verifiche](docs/wiki/verifiche.md).
+
 ## Verifica e consegna
 
 1. Controlla il diff rispetto alla base della PR, ad esempio `git diff --stat origin/main...HEAD`. Segnala eventuali sovrapposizioni con altri lavori, specialmente in fisica, UI e rendering.

@@ -1,0 +1,27 @@
+name: Wiki
+
+# On a pull request: the pages of docs/wiki match the code and were read again where it changed.
+# On a direct push: only that they still match.
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.base_ref }}
+        run: node scripts/wiki.mjs --base "origin/$BASE"
+      - if: github.event_name == 'push'
+        run: node scripts/wiki.mjs

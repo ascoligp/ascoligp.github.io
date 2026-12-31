@@ -80,3 +80,5 @@ for (const base of ["public", "src"]) {
   }
 }
 console.log("Game resources and footer OK");
+// The pages of docs/wiki still match the code.
+await import("./wiki.mjs");
