@@ -227,7 +227,7 @@
       if (z<12 || z>124) continue;
       for(let i=0;i<east.length;i++) {
         const x=east[i], index=j*east.length+i;
-        if (x> -152 && x<148) heights[index]=terrace.grade(x,z,heights[index]);
+        if (x> -163 && x<148) heights[index]=terrace.grade(x,z,heights[index]);
       }
     }
     X = east;
@@ -308,14 +308,16 @@
           : H[a + n + 1] * (u + v - 1) + H[a + n] * (1 - u) + H[a + 1] * (1 - v);
       return h;
     }
+    const promenade=AP.landmarks.promenade(tr);
+    const ground=(x,z)=>Math.max(surface(x,z),promenade.level(x,z));
     function streetLevel(x, z) {
-      const h = surface(x, z), q = nearest(x, z);
-      if (!q.p || terrace.upper(x,z)) return h + 0.09;
+      const h = ground(x, z), q = nearest(x, z);
+      if (!q.p || terrace.upper(x,z)) return terrace.streetLevel(x,z,h+0.09);
       const t = clamp((q.d - q.p.w - 5) / 19, 0, 1);
       const grade = q.p.grade * ((x - q.p.x) * q.p.dx + (z - q.p.z) * q.p.dz);
-      return lerp(q.p.y + grade - 0.25, h + 0.09, t * t * (3 - 2 * t));
+      return terrace.streetLevel(x,z,lerp(q.p.y + grade - 0.25, h + 0.09, t * t * (3 - 2 * t)));
     }
-    return { high: surface, nearest, streetLevel, waterLevel, terrace, lifts:foundations(osm,tr,surface,previous,nearest) };
+    return { high: ground, nearest, streetLevel, waterLevel, terrace, promenade, lifts:foundations(osm,tr,ground,previous,nearest) };
   }
   function neighbourhood(B, land, osm) {
     const palette = {

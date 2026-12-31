@@ -136,7 +136,8 @@
       if (x > 205 && x < 252 && z > -188 && z < -135) return;
       if (x > 66 && x < 148 && z > 0 && z < 44 &&
           (Math.hypot(x-105,z-31)<7 || Math.hypot(x-145,z-10)<6)) return;
-      if (Math.hypot((x-221)/46, (z-111)/65) < 1.07) return;
+      if (Math.hypot(x-219,Math.max(0,Math.abs(z-109.5)-31)) < 46) return;
+      if (x>168 && x<185 && z>51 && z<170) return;
       if (x > 339 && x < 404 && Math.abs(z-122-(x-344)*0.593) < 8) return;
       if (x > 303 && x < 470 && z > -265 && z < -160 && !grove) return;
       if (x > 233 && x < 258 && z > -1 && z < 17 && Math.hypot(x-247,z-8)<6) return;
@@ -177,7 +178,7 @@
       }
     }
     const street = tr.at(2339).y - 0.39;
-    for (const x of [-1169, -1177, -1185, -1192]) tree(x, -111.3 + (-1169 - x) * 0.18, 0, 1.18, street, true);
+    for (const x of [-1169, -1177, -1185, -1192]) tree(x, -122 + (-1169 - x) * 0.1, 0, 1.18, street, true);
     for (let i = 0; i < 5; i++) tree(-1206 - i * 8, -104 + i * 1.7, 0, 1.36, street - i * 1.44, true);
     for(const z of [-8.7,-0.6]) tree(-1022.7,z,3,1.3);
     for(const [x,z] of [[-494,9],[-482,9],[-494,19],[-482,19]]) tree(x,z,1,0.5);
