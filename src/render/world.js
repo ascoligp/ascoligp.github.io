@@ -109,7 +109,7 @@
     await loading(85, "Asfalto e corsia box", "Asphalt and pit lane");
     const lamps = roads(B, tr, scene);
     B.flush(scene);
-    const shadow = AP.sector.sunlight(renderer, scene, sky);
+    const shadow = AP.sector.sunlight(renderer, scene, sky, tr);
     const debris=AP.debris(scene,tr);
     const users = new Map(), bots = AP.grid.map(makeRival);
     const ghost = makeRival({ number: "", team: { color: "#82f6ff", accent: "#fff", name: "Ghost" } });

@@ -99,6 +99,36 @@ assert(surfaces >= 2 && surfaces === file("geo/osm.json").water.length);
 for (const [x,z] of [[-197,-390],[344,0],[180,-318]])
   assert(Math.abs(land.high(x,z) - (land.waterLevel-2.4)) < 0.001);
 assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shops.length);
+// The fine shadow map holds the whole lap, and its long side is the upright one.
+{
+  const sun = new THREE.OrthographicCamera(-800,800,1020,-1020,1,1700);
+  sun.position.set(130,974,-405);
+  sun.lookAt(-320,134,-165);
+  sun.updateMatrixWorld();
+  const nodes = [...tr.nodes,...tr.pit.nodes], strip = AP.sector.lapStrip(sun,nodes,60);
+  const width = strip.right-strip.left, height = strip.top-strip.bottom;
+  for (const p of nodes) {
+    const seen = new THREE.Vector3(p.x,p.y,p.z).project(strip);
+    assert(Math.abs(seen.x) <= 1-119/width && Math.abs(seen.y) <= 1-119/height && Math.abs(seen.z) < 1);
+  }
+  assert(width/2048 < 0.3 && height/4096 < 0.4, "Shadow texels are too coarse for the road");
+}
+// Drawing the shadows leaves every material in place and patches the lit ones.
+{
+  const box = new THREE.BoxGeometry(), lit = new THREE.MeshBasicMaterial(), cutout = new THREE.MeshBasicMaterial({ alphaTest: 0.4 });
+  const scene = new THREE.Scene(), sky = new THREE.Mesh(box,new THREE.ShaderMaterial());
+  const wall = new THREE.Mesh(box,lit), leaf = new THREE.Mesh(box,cutout);
+  scene.add(sky,wall,leaf);
+  let bakes = 0;
+  const renderer = { capabilities: { isWebGL2: true, maxTextureSize: 4096 }, setRenderTarget() {},
+    render() { bakes++; assert(!sky.visible && wall.material.isMeshDepthMaterial); } };
+  assert.equal(AP.sector.sunlight(renderer,scene,sky,tr).value, 0.46);
+  assert(bakes === 2 && sky.visible && wall.material === lit && leaf.material === cutout);
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.basic;
+  const shader = { uniforms: {}, vertexShader, fragmentShader };
+  lit.onBeforeCompile(shader);
+  assert(shader.vertexShader.includes("lapCoord =") && shader.fragmentShader.includes("shadeAmount * shade"));
+}
 const sector = new THREE.Scene(), batches = AP.geometry.batches({});
 const risers = [], merli = [], spires = new Set();
 const schoolRows = new Map(), brickFronts = [];

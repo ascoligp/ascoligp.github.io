@@ -705,16 +705,16 @@
   }
   // Bake the sun view once before adding moving cars. Only a depth lookup
   // runs while driving. Alpha-tested crowns keep their irregular silhouettes.
-  function sunlight(renderer, scene, sky) {
+  // The sun does not move, so its shadows are drawn once. A wide map covers the
+  // city. A finer one follows the lap, turned to the narrowest strip that holds it.
+  function sunlight(renderer, scene, sky, tr) {
     if (!renderer.capabilities?.isWebGL2) return;
-    const T = THREE, res = 2048;
-    const camera = new T.OrthographicCamera(-800,800,1020,-1020,1,1700);
-    camera.position.set(130,974,-405);
-    camera.lookAt(-320,134,-165);
-    const target = new T.WebGLRenderTarget(res,res,{
-      depthTexture: new T.DepthTexture(res,res,T.UnsignedIntType),
-      minFilter: T.NearestFilter, magFilter: T.NearestFilter
-    });
+    const T = THREE, limit = renderer.capabilities.maxTextureSize || 2048;
+    const wide = new T.OrthographicCamera(-800,800,1020,-1020,1,1700);
+    wide.position.set(130,974,-405);
+    wide.lookAt(-320,134,-165);
+    wide.updateMatrixWorld();
+    const strip = lapStrip(wide,[...tr.nodes,...tr.pit.nodes],60);
     const depth = new Map(), originals = new Map();
     sky.visible = false;
     scene.traverse(mesh => {
@@ -722,44 +722,97 @@
       const m = mesh.material, cutout = m.alphaTest ? m.map : null;
       originals.set(mesh, m);
       if (!depth.has(cutout)) depth.set(cutout, new T.MeshDepthMaterial({
-        side: T.DoubleSide, map: cutout, alphaTest: cutout ? m.alphaTest : 0
+        side: T.DoubleSide, map: cutout, alphaTest: cutout ? m.alphaTest : 0, colorWrite: false
       }));
       mesh.material = depth.get(cutout);
     });
-    renderer.setRenderTarget(target);
-    renderer.render(scene,camera);
+    function bake(camera, width, height) {
+      // The GPU compares and blends four texels per sample. 16 bits over
+      // 1.7 km resolve 3 cm, and the unused colour takes a single byte.
+      const depthTexture = new T.DepthTexture(width,height,T.UnsignedShortType);
+      depthTexture.compareFunction = T.LessEqualCompare;
+      depthTexture.minFilter = depthTexture.magFilter = T.LinearFilter;
+      const target = new T.WebGLRenderTarget(width,height,{ depthTexture, format: T.RedFormat,
+        minFilter: T.NearestFilter, magFilter: T.NearestFilter });
+      renderer.setRenderTarget(target);
+      renderer.render(scene,camera);
+      return {
+        map: { value: depthTexture },
+        texel: { value: new T.Vector2(1/width,1/height) },
+        matrix: { value: new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse) }
+      };
+    }
+    const city = bake(wide,2048,2048), lap = bake(strip,2048,Math.min(4096,limit));
     renderer.setRenderTarget(null);
     sky.visible = true;
     for (const [mesh, material] of originals) mesh.material = material;
     for (const m of depth.values()) m.dispose();
-    const matrix = new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     const strength = { value: 0.46 };
+    const size = { value: new T.Vector3(strip.right-strip.left,strip.top-strip.bottom,strip.far-strip.near) };
     for (const m of new Set(originals.values())) {
       if (m.alphaTest || m.isShaderMaterial) continue;
       m.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, {
-          fromSun: { value: matrix }, sectorDepth: { value: target.depthTexture }, shadeAmount: strength
+          citySun: city.matrix, cityDepth: city.map, cityTexel: city.texel,
+          lapSun: lap.matrix, lapDepth: lap.map, lapTexel: lap.texel,
+          lapSize: size, shadeAmount: strength
         });
-        shader.vertexShader = "uniform mat4 fromSun; varying vec3 sunCoord;\n" +
+        shader.vertexShader = "uniform mat4 citySun, lapSun; varying vec3 cityCoord, lapCoord;\n" +
           shader.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
-            sunCoord = (fromSun * modelMatrix * vec4(transformed, 1.)).xyz * .5 + .5;`);
-        shader.fragmentShader = "uniform sampler2D sectorDepth; uniform float shadeAmount; varying vec3 sunCoord;\n" +
-          shader.fragmentShader.replace("#include <opaque_fragment>", `
-            vec2 uvSun = sunCoord.xy;
-            float margin = max(abs(uvSun.x-.5),abs(uvSun.y-.5));
-            if (margin < .5) {
-              vec2 d = vec2(.00023,.00023);
-              float z = sunCoord.z - .0015;
-              float shade = step(texture2D(sectorDepth,uvSun+d).x,z)
-                          + step(texture2D(sectorDepth,uvSun-d).x,z)
-                          + step(texture2D(sectorDepth,uvSun+vec2(d.x,-d.y)).x,z)
-                          + step(texture2D(sectorDepth,uvSun+vec2(-d.x,d.y)).x,z);
-              outgoingLight *= 1. - shadeAmount * shade * .25 * (1.-smoothstep(.42,.50,margin)) * vec3(1.,.94,.76);
+            vec4 sunlit = modelMatrix * vec4(transformed, 1.);
+            cityCoord = (citySun * sunlit).xyz * .5 + .5;
+            lapCoord = (lapSun * sunlit).xyz * .5 + .5;`);
+        shader.fragmentShader = `uniform highp sampler2DShadow cityDepth, lapDepth;
+          uniform vec2 cityTexel, lapTexel; uniform highp vec3 lapSize; uniform float shadeAmount;
+          varying highp vec3 cityCoord, lapCoord;
+          float sunEdge(vec2 uv) { return max(abs(uv.x-.5),abs(uv.y-.5)); }
+          float sunShade(highp sampler2DShadow map, highp vec3 p, vec2 texel, float bias) {
+            vec2 d = texel*.75;
+            float z = p.z - bias;
+            return 1. - .25*(texture(map,vec3(p.xy+d,z)) + texture(map,vec3(p.xy-d,z)) +
+              texture(map,vec3(p.xy+vec2(d.x,-d.y),z)) + texture(map,vec3(p.xy+vec2(-d.x,d.y),z)));
+          }
+        ` + shader.fragmentShader.replace("#include <opaque_fragment>", `
+            // Seen from the sun, in metres: a face winds the other way on its far
+            // side. Those need no map, and a slope climbs across the filter.
+            highp vec3 across = dFdx(lapCoord)*lapSize, up = dFdy(lapCoord)*lapSize;
+            highp vec3 tilt = cross(across,up);
+            float facing = tilt.z/max(length(tilt),1e-12), shade = 1.;
+            if (facing > 0.) {
+              float climb = min(sqrt(1.-min(facing*facing,1.))/facing,5.);
+              float fine = 1.-smoothstep(.47,.495,sunEdge(lapCoord.xy));
+              float margin = sunEdge(cityCoord.xy), cover = 0.;
+              if (fine > 0.) cover = fine*sunShade(lapDepth,lapCoord,lapTexel,(.1+.45*climb)/lapSize.z);
+              if (fine < 1. && margin < .5)
+                cover += (1.-fine)*sunShade(cityDepth,cityCoord,cityTexel,(.1+1.3*climb)/lapSize.z);
+              shade = mix(1.,cover,smoothstep(0.,.12,facing));
             }
+            shade *= 1.-smoothstep(.42,.50,sunEdge(cityCoord.xy));
+            outgoingLight *= 1. - shadeAmount * shade * vec3(1.,.94,.76);
             #include <opaque_fragment>`);
       };
     }
     return strength;
   }
-  AP.sector = { buildings, shops, replaced, grade, materials, groundTexture, build, rivers, sunlight };
+  // Roll the sun's camera until the lap, plus a margin in metres, fits the
+  // smallest rectangle, with its long side upright.
+  function lapStrip(sun, nodes, margin) {
+    const points = nodes.map(p => new THREE.Vector3(p.x,p.y,p.z).applyMatrix4(sun.matrixWorldInverse));
+    let best;
+    for (let degree=0;degree<180;degree++) {
+      const roll = degree*Math.PI/180, c = Math.cos(roll), s = Math.sin(roll);
+      const xs = points.map(p => p.x*c+p.y*s), ys = points.map(p => p.y*c-p.x*s);
+      const left = Math.min(...xs)-margin, right = Math.max(...xs)+margin;
+      const bottom = Math.min(...ys)-margin, top = Math.max(...ys)+margin;
+      const area = (right-left)*(top-bottom);
+      if (right-left<=top-bottom && (!best || area<best.area)) best = { roll, left, right, bottom, top, area };
+    }
+    const { left, right, bottom, top } = best;
+    const camera = Object.assign(sun.clone(), { left, right, bottom, top });
+    camera.rotateZ(best.roll);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    return camera;
+  }
+  AP.sector = { buildings, shops, replaced, grade, materials, groundTexture, build, rivers, sunlight, lapStrip };
 })();
