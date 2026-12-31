@@ -40,7 +40,8 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     const reversing = target*p.steer < 0;
     // Assistita reads the keys as a lane change, reverse as a plain rack.
     // The help stays on while a released key unwinds, until an analog input takes over.
-    if (digital) p.keyed = true;
+    // Without an analog value the pedals are keys too, also before the first bend.
+    if (digital || (key.tilt == null && (key.go || key.stop))) p.keyed = true;
     else if (key.tilt != null) p.keyed = false;
     const keyed = p.keyed && !profile.pilot && !p.reverse;
     // Settings: 0 leaves the keys as they are, on a plain rack and raw pedals.
