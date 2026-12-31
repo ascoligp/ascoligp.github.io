@@ -109,13 +109,9 @@
   AP.engineSound = { levels, limiter, idle, note, motor };
 })(AP);
 AP.sound = function (cfg, isDriving) {
-  let audio = null, voice = null, call = 0, unlocked = false;
-  const speech = window.speechSynthesis;
+  let audio = null, voice = null, call = 0;
   function prepareAudio() {
     if (!cfg.audio) return;
-    // iPhone only reads aloud later on if the first sentence, even empty, starts inside a tap.
-    if (speech && !unlocked) speech.speak(new SpeechSynthesisUtterance(""));
-    unlocked = true;
     try {
       if (!audio) {
         const ctx = new (window.AudioContext || window.webkitAudioContext)(),
@@ -194,32 +190,9 @@ AP.sound = function (cfg, isDriving) {
       source.start();
     } catch { done(); }
   }
-  // The voice of the device reads the sentence, lower and slower for the engineer.
-  function read({ text, channel, language }, ended) {
-    const words = new SpeechSynthesisUtterance(text), engineer = channel === "radio";
-    words.lang = language === "it" ? "it-IT" : "en-GB";
-    words.rate = engineer ? 1.1 : 1.2;
-    words.pitch = engineer ? 0.8 : 1.1;
-    // Some browsers never report the end of a sentence.
-    const timer = setTimeout(() => finish(), 12000);
-    const holder = voice = { words, stop() { clearTimeout(timer); speech.cancel(); } };
-    const finish = () => {
-      clearTimeout(timer);
-      if (voice !== holder) return;
-      voice = null;
-      ended();
-    };
-    words.onend = words.onerror = finish;
-    speech.speak(words);
-  }
   function say(line, ended) {
     stopRadio();
-    if (!cfg.audio) return;
-    if (AP.lines.recorded[line.language][line.channel]) { if (audio) play(line, ended); }
-    else if (speech) {
-      if (line.channel === "radio") tone(1200);
-      read(line, ended);
-    }
+    if (cfg.audio && audio) play(line, ended);
   }
   const speaking = () => !!voice;
   function quiet(keepVoice) {

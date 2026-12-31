@@ -49,28 +49,36 @@ set(2, { gear: 5, rpm: 10300 }, 1, 50);
 assert(params.some((p) => p.owner === "filter" && p.calls.includes(-6)), "an upshift dulls the note");
 console.log("Engine note, gear changes and audio graph OK");
 
-// The voices of the commentary: read aloud by the device, stopped by silence, never by a voice that has already ended.
-const spoken = [];
-global.window = global;
-global.speechSynthesis = { cancelled: 0, speak(words) { if (words.text) spoken.push(words); }, cancel() { this.cancelled++; } };
-global.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
-require("../src/ui/lines.js");
-Object.values(AP.lines.recorded).forEach((voices) => { for (const channel in voices) voices[channel] = false; });
-const cfg = { audio: true, teamRadio: true }, sound = AP.sound(cfg, () => true);
-let ended = 0;
-const say = (channel) => sound.say({ id: "x", channel, language: channel === "radio" ? "en" : "it", text: "Prova." }, () => ended++);
-say("tv");
-assert(sound.speaking() && spoken[0].lang === "it-IT");
-spoken[0].onend();
-assert(!sound.speaking() && ended === 1);
-say("radio");
-assert(spoken[1].lang === "en-GB" && spoken[1].pitch < spoken[0].pitch, "the engineer sounds different");
-sound.quiet(true);
-assert(sound.speaking());
-sound.quiet();
-spoken[1].onend();
-assert(!sound.speaking() && ended === 1 && speechSynthesis.cancelled === 1);
-cfg.audio = false;
-say("tv");
-assert.equal(spoken.length, 2);
-console.log("Commentary voices OK");
+// The clips of the commentary: silence stops them, and a voice that was cut never reports its end.
+(async () => {
+  const sources = [], turn = () => new Promise(setImmediate);
+  global.window = global;
+  global.fetch = async (url) => ({ arrayBuffer: async () => { if (url.includes("lost")) throw Error("404"); return url; } });
+  global.AudioContext = class {
+    constructor() {
+      Object.assign(this, ctx, { destination: node("out"), resume: async () => {}, decodeAudioData: async (url) => url,
+        createDynamicsCompressor: () => ({ ...node("level"), threshold: {}, ratio: {} }),
+        createBufferSource: () => { const s = { ...node("source"), stop() { this.stopped = true; } }; sources.push(s); return s; } });
+    }
+  };
+  const cfg = { audio: true, teamRadio: true }, sound = AP.sound(cfg, () => true);
+  let ended = 0;
+  const say = async (id, channel = "tv") => { sound.say({ id, channel, language: "it" }, () => ended++); await turn(); return sources.at(-1); };
+  sound.prepareAudio();
+  const first = await say("a");
+  assert(sound.speaking() && first.buffer === "assets/voice/it/a.mp3");
+  first.onended();
+  assert(!sound.speaking() && ended === 1);
+  const second = await say("b", "radio");
+  sound.quiet(true);
+  assert(sound.speaking() && !second.stopped);
+  sound.quiet();
+  second.onended();
+  assert(!sound.speaking() && second.stopped && ended === 1);
+  await say("lost");
+  assert(!sound.speaking() && ended === 2, "a missing clip does not block the next ones");
+  cfg.audio = false;
+  await say("c");
+  assert(!sound.speaking());
+  console.log("Commentary clips OK");
+})();

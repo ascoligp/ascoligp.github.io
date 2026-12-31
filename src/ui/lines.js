@@ -1,5 +1,5 @@
 // Every sentence of the race commentary (tv), in Italian and English, and of the race engineer (radio), in English.
-// Each one can be recorded: AP.lines.script lists them with the name of the clip.
+// Each one is a clip in public/assets/voice: AP.lines.script lists them with their names.
 (function () {
   // Priority: 4 interrupts, 3 waits its turn for a while, 2 only if there is room, 1 fills the silence.
   // Then the seconds before the same subject can come back, and its variants.
@@ -131,7 +131,5 @@
     }
     return all;
   }
-  // True once all the clips of that voice are in public/assets/voice. Until then the device reads the text.
-  const recorded = { it: { tv: true }, en: { tv: false, radio: true } };
-  AP.lines = { channels, variants, line, script, recorded };
+  AP.lines = { channels, variants, line, script };
 })();

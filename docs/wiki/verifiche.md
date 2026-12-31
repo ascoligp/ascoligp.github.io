@@ -15,7 +15,7 @@
 | `test/effects.cjs` | Fumo, spruzzi, segni, asfalto e colori |
 | `test/bench.cjs` | Prova `?bench` con un renderer finto |
 | `test/controls.cjs` | Interfaccia con DOM finto: menu, comandi, riquadro della qualifica, classifica in gara |
-| `test/sound.cjs` | Suono del motore, voci lette dal dispositivo |
+| `test/sound.cjs` | Suono del motore, clip di telecronaca e radio |
 | `test/commentary.cjs` | Telecronaca e team radio: frasi, eventi, precedenze |
 | `test/assets.mjs` | File pubblici, immagini ammesse, crediti, piè di pagina |
 | `test/wiki.mjs` | Il controllo della wiki, avviato da `test/assets.mjs` |

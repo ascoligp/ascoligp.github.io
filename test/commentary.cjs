@@ -4,7 +4,7 @@ const fs = require("node:fs");
 for (const name of ["track", "field", "breakage", "vehicle", "engine"]) require("../src/simulation/" + name + ".js");
 require("../src/ui/lines.js");
 require("../src/ui/commentary.js");
-const { script, line, recorded } = AP.lines;
+const { script, line } = AP.lines;
 
 // Both languages have the same commentary clips, the radio is only in English, and no placeholder is left.
 const [it, en, radio] = [["it", "tv"], ["en", "tv"], ["en", "radio"]].map(([language, channel]) => script(language, channel));
@@ -14,8 +14,8 @@ for (const { id, text } of [...it, ...en, ...radio]) assert(/^[^{}]{5,}[.!]$/.te
 assert.deepEqual(line("it", "radio", "place", 0, 3), { id: "radio-place-0-3", channel: "radio", language: "en", text: "You are P three." });
 assert.equal(line("en", "tv", "lead", 0, 5).text, "Sant’Emidio takes the lead!");
 assert(line("it", "tv", "lead", 0, 5).text.startsWith("Sant’Emidio passa"));
-for (const { id, language, channel } of [...it, ...en, ...radio])
-  if (recorded[language][channel]) assert(fs.existsSync("public/assets/voice/" + language + "/" + id + ".mp3"), language + " " + id);
+for (const { id, language } of [...it, ...en, ...radio])
+  assert(fs.existsSync("public/assets/voice/" + language + "/" + id + ".mp3"), language + " " + id);
 
 const tr = AP.trackFrom(JSON.parse(fs.readFileSync("public/geo/track.json", "utf8")));
 function stage(cfg, on = { tv: true, radio: true }) {
