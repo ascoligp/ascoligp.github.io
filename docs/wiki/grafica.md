@@ -40,7 +40,7 @@ Three.js con script classici, senza moduli. `createWorld` costruisce la scena un
 - Un vetro o un lampione che si accende va colorato con `pane` o `lit`: il segnale sta nel canale rosso dei colori dei vertici.
 - La gommatura segue le coordinate UV dell'asfalto di `circuit.js`: box e vie di fuga le hanno negative.
 - Uno `ShaderMaterial` che include il tone mapping deve avere l'uniform `grading`.
-- `ambient.js` si spegne da solo senza GPU: in un browser headless alza `AP.ambient.patience` prima di creare il mondo, altrimenti non vedi la luce riflessa.
+- `ambient.js` si spegne da solo senza GPU o con texture 3D sotto i 1024 punti: in un browser headless alza `AP.ambient.patience` prima di creare il mondo, altrimenti non vedi la luce riflessa.
 - I dati Street View restano in `modeling/`, fuori da `public/`. Regole in [STREETVIEW.md](../STREETVIEW.md), fonti in [SOURCES.md](../SOURCES.md).
 
 ## Test
