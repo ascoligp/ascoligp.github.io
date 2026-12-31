@@ -127,6 +127,9 @@ assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shop
   const { vertexShader, fragmentShader } = THREE.ShaderLib.basic;
   const shader = { uniforms: {}, vertexShader, fragmentShader };
   lit.onBeforeCompile(shader);
+  // The top of the box faces a high sun and the bottom is its mirror image.
+  const facing = box.attributes.sunFacing, normal = box.attributes.normal;
+  for (let i=0;i<facing.count;i++) if (normal.getY(i)) assert(Math.sign(facing.getX(i)) === normal.getY(i) && Math.abs(facing.getX(i)) > 0.8);
   assert(shader.vertexShader.includes("lapCoord =") && shader.fragmentShader.includes("shadeAmount * shade"));
 }
 const sector = new THREE.Scene(), batches = AP.geometry.batches({});

@@ -747,24 +747,27 @@
     sky.visible = true;
     for (const [mesh, material] of originals) mesh.material = material;
     for (const m of depth.values()) m.dispose();
+    const towards = new T.Vector3().setFromMatrixColumn(wide.matrixWorld,2);
+    for (const [mesh, m] of originals) if (!m.alphaTest) faceSun(mesh,towards);
     const strength = { value: 0.46 };
-    const size = { value: new T.Vector3(strip.right-strip.left,strip.top-strip.bottom,strip.far-strip.near) };
+    const span = { value: strip.far-strip.near };
     for (const m of new Set(originals.values())) {
       if (m.alphaTest || m.isShaderMaterial) continue;
       m.onBeforeCompile = shader => {
         Object.assign(shader.uniforms, {
           citySun: city.matrix, cityDepth: city.map, cityTexel: city.texel,
           lapSun: lap.matrix, lapDepth: lap.map, lapTexel: lap.texel,
-          lapSize: size, shadeAmount: strength
+          sunSpan: span, shadeAmount: strength
         });
-        shader.vertexShader = "uniform mat4 citySun, lapSun; varying vec3 cityCoord, lapCoord;\n" +
+        shader.vertexShader = "uniform mat4 citySun, lapSun; attribute float sunFacing;\nvarying vec3 cityCoord, lapCoord; varying float towardsSun;\n" +
           shader.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+            towardsSun = sunFacing;
             vec4 sunlit = modelMatrix * vec4(transformed, 1.);
             cityCoord = (citySun * sunlit).xyz * .5 + .5;
             lapCoord = (lapSun * sunlit).xyz * .5 + .5;`);
         shader.fragmentShader = `uniform highp sampler2DShadow cityDepth, lapDepth;
-          uniform vec2 cityTexel, lapTexel; uniform highp vec3 lapSize; uniform float shadeAmount;
-          varying highp vec3 cityCoord, lapCoord;
+          uniform vec2 cityTexel, lapTexel; uniform float sunSpan; uniform float shadeAmount;
+          varying highp vec3 cityCoord, lapCoord; varying float towardsSun;
           float sunEdge(vec2 uv) { return max(abs(uv.x-.5),abs(uv.y-.5)); }
           float sunShade(highp sampler2DShadow map, highp vec3 p, vec2 texel, float bias) {
             vec2 d = texel*.75;
@@ -773,18 +776,16 @@
               texture(map,vec3(p.xy+vec2(d.x,-d.y),z)) + texture(map,vec3(p.xy+vec2(-d.x,d.y),z)));
           }
         ` + shader.fragmentShader.replace("#include <opaque_fragment>", `
-            // Seen from the sun, in metres: a face winds the other way on its far
-            // side. Those need no map, and a slope climbs across the filter.
-            highp vec3 across = dFdx(lapCoord)*lapSize, up = dFdy(lapCoord)*lapSize;
-            highp vec3 tilt = cross(across,up);
-            float facing = tilt.z/max(length(tilt),1e-12), shade = 1.;
+            // Every surface is drawn on both sides. The one turned away from
+            // the sun needs no map, and a slope climbs across the filter.
+            float facing = gl_FrontFacing ? towardsSun : -towardsSun, shade = 1.;
             if (facing > 0.) {
               float climb = min(sqrt(1.-min(facing*facing,1.))/facing,5.);
               float fine = 1.-smoothstep(.47,.495,sunEdge(lapCoord.xy));
               float margin = sunEdge(cityCoord.xy), cover = 0.;
-              if (fine > 0.) cover = fine*sunShade(lapDepth,lapCoord,lapTexel,(.1+.45*climb)/lapSize.z);
+              if (fine > 0.) cover = fine*sunShade(lapDepth,lapCoord,lapTexel,(.1+.45*climb)/sunSpan);
               if (fine < 1. && margin < .5)
-                cover += (1.-fine)*sunShade(cityDepth,cityCoord,cityTexel,(.1+1.3*climb)/lapSize.z);
+                cover += (1.-fine)*sunShade(cityDepth,cityCoord,cityTexel,(.1+1.3*climb)/sunSpan);
               shade = mix(1.,cover,smoothstep(0.,.12,facing));
             }
             shade *= 1.-smoothstep(.42,.50,sunEdge(cityCoord.xy));
@@ -793,6 +794,24 @@
       };
     }
     return strength;
+  }
+  // Store the cosine between each face and the sun in its vertices. Working it
+  // out per pixel flickers on thin posts and on walls almost along the light.
+  function faceSun(mesh, towards) {
+    const { index, attributes: { position } } = mesh.geometry, count = index ? index.count : position.count;
+    const normals = new Float32Array(position.count*3), facing = new Float32Array(position.count);
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    mesh.updateWorldMatrix(true,false);
+    for (let i=0;i<count;i+=3) {
+      const ids = [i,i+1,i+2].map(j => index ? index.getX(j) : j);
+      [a,b,c].forEach((v,j) => v.fromBufferAttribute(position,ids[j]).applyMatrix4(mesh.matrixWorld));
+      b.sub(a).cross(c.sub(a));
+      for (const j of ids) {
+        normals[j*3] += b.x; normals[j*3+1] += b.y; normals[j*3+2] += b.z;
+      }
+    }
+    for (let j=0;j<facing.length;j++) facing[j] = a.fromArray(normals,j*3).normalize().dot(towards);
+    mesh.geometry.setAttribute("sunFacing",new THREE.BufferAttribute(facing,1));
   }
   // Roll the sun's camera until the lap, plus a margin in metres, fits the
   // smallest rectangle, with its long side upright.
