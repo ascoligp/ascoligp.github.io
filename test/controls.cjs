@@ -17,11 +17,7 @@ let ctx = new Proxy(
   { createLinearGradient: () => ({ addColorStop() {} }) },
   { get: (t, p) => t[p] || (() => {}) },
 );
-global.Image = class {
-  decode() {
-    throw Error('The Canvas fallback should not load the terrain texture');
-  }
-};
+global.Image = class { async decode() {} };
 global.fetch = async (f) => ({ ok: true, json: async () => file(f) });
 const html = fs.readFileSync("public/index.html", "utf-8");
 const els = {},
@@ -41,6 +37,7 @@ function el() {
     close() {
       this.open = false;
     },
+    replaceWith(canvas) { els[canvas.id] = canvas; },
     getContext: (k) => (k === "2d" ? ctx : null),
     setAttribute() {},
     querySelector: () => el(),
@@ -62,7 +59,7 @@ global.document = {
   fonts: { ready: Promise.resolve() },
   addEventListener: global.addEventListener,
 };
-let f = null;
+let f = null, live;
 global.requestAnimationFrame = (fn) => {
   f = fn;
   return 1;
@@ -100,10 +97,21 @@ const frames = (n) => {
 };
 const press = (code) => events.keydown({ code, preventDefault() {} });
 (async () => {
+  const gl = { isContextLost: () => false };
+  const supported = getContext => AP.openGraphics({ getContext });
+  assert.equal(await supported((api, opts) => opts.powerPreference ? gl : null), gl);
+  assert.equal(await supported((api, opts) => api === "webgl2" && !opts.antialias ? gl : null), gl);
+  assert.equal(await supported((api, opts) => {
+    if (api === "webgl2") throw Error("unavailable");
+    return !opts.antialias ? gl : null;
+  }), gl);
+  let attempts = 0;
+  assert.equal(await supported(() => ++attempts > 5 ? gl : null), gl);
   assert.equal(document.documentElement.lang, "it");
   await act("language");
   assert.equal(document.documentElement.lang, "en");
   assert(els.setters.innerHTML.includes("Time trial"));
+  assert(els.setup.innerHTML.includes('data-act="damage"'));
   await act("guide");
   assert(els.inside.innerHTML.includes("Controls"));
   await act("info");
@@ -114,7 +122,21 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   await act("guide");
   assert(els.modal.open);
   await act("dismiss");
+  // Only a WebGL scene may start. A failed launch can recover without a page reload.
+  const oldCanvas = els.world;
   await act("tour");
+  for (let i=0; !els.modal.open && i<150; i++) await new Promise(resolve=>setTimeout(resolve,10));
+  assert(els.inside.innerHTML.includes('data-act="retry3D"') && !els.inside.innerHTML.includes("2D"));
+  assert.equal(f,null);
+  assert.notEqual(els.world,oldCanvas);
+  assert.equal(typeof els.world.onpointerdown,"function");
+  els.world.getContext = api => api === "webgl2" ? gl : null;
+  AP.model.load = async () => ({});
+  global.makeWorld = async (...args) => {
+    assert.equal(args.at(-1),gl);
+    return { render(view) { live=view.run; }, scale() {} };
+  };
+  await act("retry3D");
 })().then(async () => {
   await ready();
   frames(3);
@@ -228,5 +250,32 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   assert(els.modal.open && els.inside.innerHTML.includes("Finish"));
   assert.equal(els.inside.innerHTML.match(/<li /g).length, 12);
   assert.equal(els.inside.innerHTML.match(/\+\d+\.\d{3} s<\/b>/g).length, 11);
+  await act("menu");
+  await act("choice",{keyname:"damage",val:2});
+  await act("start");
+  await ready();
+  frames(35);
+  const wreck=live.rivals[0];
+  live.contact(wreck,[1,0.3,1.5],[-1,0,0],70,2);
+  frames(16);
+  assert(els.modal.open && els.inside.innerHTML.includes("Red flag"));
+  await act("tyre",{val:1});
+  frames(60);
+  assert(live.red.staged && live.player.compound===1 && !els.modal.open);
+  frames(20);
+  assert.equal(live.flag,"green");
+  live.classify=()=>assert.fail("Do not advance the field after a DNF");
+  live.player.v=38;
+  live.contact(live.player,[1,0.3,1.5],[-1,0,0],70,2);
+  frames(1);
+  const atCrash=live.t;
+  frames(22);
+  assert(!els.retirement.hidden && els.race.hidden && !els.modal.open);
+  assert(live.t-atCrash>0.45 && live.t-atCrash<0.6);
+  frames(16);
+  assert(els.modal.open && els.inside.innerHTML.includes("Retired"));
+  await act("start");
+  await ready();
+  assert(els.retirement.hidden && !els.race.hidden && !live.player.out);
   console.log("Controls, tour, time trial and 12-car race OK");
 });

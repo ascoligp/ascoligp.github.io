@@ -841,8 +841,12 @@
         idx.push(place.get(index[k]));
       }
       const g = new T.BufferGeometry();
-      for (const [name, { array, itemSize }] of Object.entries(attributes))
-        g.setAttribute(name, new T.Float32BufferAttribute(from.flatMap((v) => [...array.slice(v * itemSize, (v + 1) * itemSize)]), itemSize));
+      for (const [name, { array, itemSize }] of Object.entries(attributes)) {
+        const data = new Float32Array(from.length * itemSize);
+        let at = 0;
+        for (const v of from) for (let i = 0; i < itemSize; i++) data[at++] = array[v * itemSize + i];
+        g.setAttribute(name, new T.BufferAttribute(data, itemSize));
+      }
       g.setIndex(idx);
       for (let o = mesh; o !== body; o = o.parent) o.updateMatrix(), g.applyMatrix4(o.matrix);
       geometries.push([g, mesh.material]);
@@ -861,11 +865,12 @@
       }
       return { group, centre, half: wheel ? [0.18, 0.36, 0.36] : half.toArray().map((x) => Math.max(0.012, x)), wheel: !!wheel, shards: count };
     }
-    const litter = { endplate: 10, wing: 24, nose: 36, rearWing: 26, arm: 2, shaft: 3, floor: 16, wheel: 5 };
+    const litter = { endplate: 3, wing: 6, nose: 8, rearWing: 7, arm: 1, shaft: 1, floor: 4, wheel: 2 };
     // Takes the broken parts off the car and gives each loose piece to `drop`. A repair puts them back.
     let gone = 0;
     const sag = { y: 0, pitch: 0, roll: 0 };
     body.userData.crack = (broken = 0, drop) => {
+      if (!broken && !gone) return null;
       const { names, bit } = AP.breakage;
       if (broken !== gone) {
         pieces ||= sort();
@@ -895,13 +900,15 @@
           }
           const list = pieces.get(name) || [];
           if (isNew) {
-            // The arms fall as separate rods, the other parts in one piece.
-            const rods = name.startsWith("arm") ? list.map((x) => [x]) : [list];
-            for (const some of rods) {
-              const parts = [];
-              for (const x of some) cut(x, parts);
-              if (parts.length) drop(loose(parts, count));
+            // Keep each assembly together, issuing at most one draw per source mesh.
+            const batches = new Map(), parts = [];
+            for (const { mesh, faces } of list) {
+              if (!batches.has(mesh)) batches.set(mesh, []);
+              const indices = batches.get(mesh);
+              for (const i of faces) indices.push(i);
             }
+            for (const [mesh, faces] of batches) cut({mesh, faces}, parts);
+            if (parts.length) drop(loose(parts, count));
           }
           // Faces with no area: the index keeps its length, and the update of the normals does not change.
           for (const { mesh, faces } of list) {

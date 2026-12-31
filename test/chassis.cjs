@@ -104,3 +104,19 @@ const straight=tr.point(tr.at(3200).i);
 assert.equal(shoulder(3200,1),0);
 assert.equal(atEdge(straight,1,1.3).debris,1);
 assert.equal(atEdge(straight,1,-0.01).debris,0);
+
+// Ordinary kerbs have an asphalt strip before the wall. Neither the
+// kerb nor the barrier should turn into the lane at a panel joint.
+for (const p of tr.nodes) for (const side of [-1,1]) {
+  const edge=p.edges[side>0?1:0];
+  if (edge.width<=0) continue;
+  assert(edge.space-edge.width>=0.23);
+  const atWall=q=>{
+    const d=side*tr.wallDistance(q.s,side);
+    return [q.x-q.dz*d,q.z+q.dx*d];
+  };
+  const [a,b,c]=[-1,0,1].map(offset=>atWall(tr.point(p.i+offset)));
+  const u=[b[0]-a[0],b[1]-a[1]], v=[c[0]-b[0],c[1]-b[1]];
+  assert((u[0]*v[0]+u[1]*v[1])/(Math.hypot(...u)*Math.hypot(...v))>Math.cos(25*Math.PI/180),
+    "Sharp panel joint at "+p.s);
+}

@@ -122,6 +122,7 @@
     // A room race on screen: the link and the start signal on the server clock.
     online = null,
     boot = 0,
+    graphicsRetry = null,
     muted = false,
     flash = "",
     flashEnd = 0,
@@ -145,7 +146,7 @@
   function tyrePicker(phase) {
     picking=phase;
     release();
-    const grid=phase==="grid";
+    const grid=phase==="grid", red=phase==="red";
     const names=[txt("Morbide","Soft"),txt("Dure","Hard"),txt("Bagnato","Wet")];
     const notes=[txt("Massima aderenza","Peak grip"),txt("Passo costante","Steady pace"),txt("Pioggia e ristagni","Standing water")];
     if (run.qualifying) {
@@ -154,11 +155,13 @@
       notes[2]=txt("3 giri sul bagnato","3 laps in the wet");
     }
     const wet=run.water>0.25;
-    const title=grid && run.qualifying ? txt("Qualifiche · 10 min","Qualifying · 10 min") : grid ? txt("Gomme di partenza","Starting tyres") : txt("Cambio gomme","Change tyres");
+    const title=red ? txt("Bandiera rossa","Red flag") : grid && run.qualifying ? txt("Qualifiche · 10 min","Qualifying · 10 min") : grid ? txt("Gomme di partenza","Starting tyres") : txt("Cambio gomme","Change tyres");
     $("inside").innerHTML='<div class="modalHead"><h2>'+title+'</h2>'+
       (grid ? btn(online ? "dismiss" : "menu","x",online ? txt("Chiudi","Close") : txt("Torna al menu","Back to menu")) : '<b class="stop-clock">0:00.000</b>')+
       '</div><div class="tyre-info">'+icon(wet ? "rain" : run.clouds>0.5 ? "variable" : "sun")+'<span>'+surfaceLabel()+'</span>'+
-      (grid ? "" : txt(" · Il tempo scorre"," · Clock running"))+'</div><div class="compound-list">'+
+      (grid ? "" : red ? (run.qualifying ? txt(" · Tempo fermo · Riparti dai box"," · Clock stopped · Pit restart") :
+        txt(" · Riparazioni e gomme · P"," · Repairs and tyres · P")+(run.red.order.indexOf(run.player)+1)) :
+        txt(" · Il tempo scorre"," · Clock running"))+'</div><div class="compound-list">'+
       AP.tyres.map(({code,color,life},i)=>'<button data-act="tyre" data-val="'+i+'" style="--stripe:'+color+'">'+
         '<i>'+code+'</i><strong>'+names[i]+'</strong><span>'+notes[i]+'</span>'+
         (run.wear ? '<small>~'+life+txt(" giri"," laps")+'</small>' : '')+
@@ -192,9 +195,9 @@
       (cfg.mode ? '<button data-act="laps">' + cfg.laps + (cfg.laps === 1 ? txt(" giro", " lap") : txt(" giri", " laps")) +
         icon("down") + '</button>' +
         toggle("qualifying", txt("Qualifiche", "Qualifying"), txt("10 min · Partenza dai box", "10 min · Pit lane start")) +
-        toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("La durata dipende dalla mescola", "Life depends on compound")) +
+        toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("La durata dipende dalla mescola", "Life depends on compound")) : "") +
         '<button data-act="damage">' + icon(damageSetting()[2][cfg.damage][0]) + txt("Danni: ", "Damage: ") + damageSetting()[2][cfg.damage][1].toLowerCase() +
-        icon("down") + '</button>' : "") +
+        icon("down") + '</button>' +
       toggle("gearbox", txt("Cambio sequenziale", "Sequential gearbox"), txt("Cambi marcia tu", "You shift gears")) +
       (tiltable ? toggle("tilt", txt("Accelerometro", "Tilt steering"), txt("Sterza inclinando il telefono", "Steer by tilting the phone")) +
         (cfg.tilt ? '<button data-act="sensitivity">' + txt("Sensibilità: ", "Sensitivity: ") +
@@ -337,7 +340,7 @@
             "</b></div>",
         )
         .join("") +
-        '<p style="margin-top:16px">' + multi + '</p><p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Scorri verso l’alto per ridurre la pressione sul pedale. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. In prova parti dai box. Il primo giro serve a prepararti. Prenota la sosta prima di lasciare Piazza Arringo e scegli le gomme appena entra il limitatore con 1, 2 o 3. Il tempo continua a scorrere. Al segnale END 60 riprendi la guida. Resta a destra della linea bianca continua fino alla sua fine davanti alla statua di Cecco d’Ascoli. Con il degrado attivo, controlla la percentuale di gomma rimasta. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. La frenata chiude l’ala fino alla successiva linea bianca DRS. Alla chicane del Duomo l’ala si chiude anche se non freni. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. La linea bianca fa parte della pista. Se esci con tutte e quattro le gomme, il giro viene annullato. In gara un vantaggio al rientro può costare un avviso, 2 o 5 secondi. Ogni terzo avviso costa 5 secondi. In qualifica puoi continuare con le stesse gomme dopo il picco di aderenza o prenotare i box per un set nuovo. Nelle vie di fuga asfaltate hai meno aderenza. Anche il riposizionamento annulla il giro.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. Slide upwards to ease off either pedal. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. Time trials begin with an out lap from the pits. Request a stop before leaving Piazza Arringo and pick tyres when the limiter engages with 1, 2 or 3. The clock keeps running. Take control at END 60. Stay to the right of the solid white line until it ends by the statue of Cecco d’Ascoli. With wear enabled, watch the tyre life indicator. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Braking closes the flap until the next white DRS line. The flap also closes at the cathedral chicane if you coast in. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. The white line is part of the track. Going beyond it with all four tyres invalidates the lap. Keeping an advantage in a race can cost a warning, 2 or 5 seconds. Every third warning costs 5 seconds. In qualifying, keep pushing past peak grip or request a fresh set. Paved run-offs have less grip. Resetting also invalidates the lap.") + '</p><button class="subbtn" data-act="info">' +
+        '<p style="margin-top:16px">' + multi + '</p><p style="margin-top:16px">' + txt("Su touch usa i pedali e la striscia di sterzo: più il pollice è lontano dal centro, più sterzi. Passa da GAS a FRENO facendo scorrere il pollice. Scorri verso l’alto per ridurre la pressione sul pedale. Con l’accelerometro attivo nel menu, ruota il telefono come un volante: la posizione in cui lo tieni durante il conto alla rovescia, o quando riprendi dalla pausa, vale come sterzo dritto. In prova parti dai box. Il primo giro serve a prepararti. Prenota la sosta prima di lasciare Piazza Arringo e scegli le gomme appena entra il limitatore con 1, 2 o 3. Il tempo continua a scorrere. Dopo END 60 l’auto accelera da sola. Al termine del conto alla rovescia riprendi la guida alla fine della linea bianca. Con il degrado attivo, controlla la percentuale di gomma rimasta. Con i danni attivi, gli urti tolgono aderenza e velocità fino alla sosta, che ripara l’auto ma dura di più. Il DRS si apre con E o toccando il riquadro DRS, nelle due zone sui rettilinei: in gara, dopo il primo giro, serve meno di un secondo dall’auto davanti. La frenata chiude l’ala fino alla successiva linea bianca DRS. Alla chicane del Duomo l’ala si chiude anche se non freni. Con la pioggia resta chiuso. Con il cambio sequenziale attivo nel menu, cambi marcia tu: X o il tasto destro del mouse sale, Z o il tasto sinistro scende, e su touch usa le palette + e −. Il limitatore ferma l’auto in cima a ogni marcia. Una marcia troppo alta toglie spinta. Il cambio rifiuta una scalata che manda il motore fuori giri. A gas rilasciato il freno motore rallenta l’auto, di più nelle marce basse. La linea bianca fa parte della pista. Se esci con tutte e quattro le gomme, il giro viene annullato. In gara un vantaggio al rientro può costare un avviso, 2 o 5 secondi. Ogni terzo avviso costa 5 secondi. In qualifica puoi continuare con le stesse gomme dopo il picco di aderenza o prenotare i box per un set nuovo. Nelle vie di fuga asfaltate hai meno aderenza. Anche il riposizionamento annulla il giro. Con la gialla rallenta e non superare. La doppia gialla annulla il giro di qualifica. Verde indica pista libera. Con la blu lascia passare sul primo rettilineo utile. Con la rossa scegli le gomme per la ripartenza.", "On touchscreens use the pedals and the steering strip: the further your thumb is from the centre, the more you steer. Slide your thumb from GAS to BRAKE. Slide upwards to ease off either pedal. With tilt steering enabled on the menu, turn the phone like a wheel: the way you hold it during the countdown, or when you resume from a pause, is straight ahead. Time trials begin with an out lap from the pits. Request a stop before leaving Piazza Arringo and pick tyres when the limiter engages with 1, 2 or 3. The clock keeps running. The car accelerates automatically after END 60. Take control when the countdown ends at the end of the white line. With wear enabled, watch the tyre life indicator. With damage enabled, impacts cost grip and speed until a pit stop, which repairs the car but takes longer. Open the DRS with E or by tapping the DRS box in the two zones on the straights: in a race, after the first lap, you must be less than a second behind the car ahead. Braking closes the flap until the next white DRS line. The flap also closes at the cathedral chicane if you coast in. Rain keeps it closed. With the sequential gearbox enabled on the menu, you shift: X or the right mouse button shifts up, Z or the left button shifts down, and on touchscreens use the + and − paddles. The limiter holds the car at the top of each gear. A gear that is too high costs drive. The gearbox refuses a downshift that over-revs the engine. Off the throttle, engine braking slows the car, more in low gears. The white line is part of the track. Going beyond it with all four tyres invalidates the lap. Keeping an advantage in a race can cost a warning, 2 or 5 seconds. Every third warning costs 5 seconds. In qualifying, keep pushing past peak grip or request a fresh set. Paved run-offs have less grip. Resetting also invalidates the lap. Slow down and hold position under yellow. Double yellow deletes the qualifying lap. Green means track clear. Yield on the next safe straight under blue. Under red, select restart tyres.") + '</p><button class="subbtn" data-act="info">' +
         icon("info") +
         txt("Circuito e fonti", "Circuit and sources") + "</button>",
     );
@@ -416,6 +419,7 @@
     });
   }
   let routePromise = track().catch(() => null);
+  let mapLayer, mapKey;
   function drawMap(live) {
     if (!tr) return;
     let can = $(live ? "liveMap" : "trace"),
@@ -448,21 +452,32 @@
         c.stroke();
       }
     }
+    // Only the dots move every frame. Repaint the route when a sector changes colour.
+    const colors = AP.sectors.map((_, i) => live ? run.sectorColor(i) : AP.sectorColors.neutral);
+    const key = colors.join("/") + "/" + w + "/" + h;
+    const screen = c;
     if (live) {
-      road(tr, "#101623cf", 14);
-      road(tr.pit, "#6be4fd", 4);
-    }
-    AP.sectors.forEach(({ start }, i) => {
-      const color = live ? run.sectorColor(i) : AP.sectorColors.neutral;
-      road(tr, color, live ? 8 : 7, start, AP.sectors[i + 1]?.start);
-      if (live) {
+      AP.sectors.forEach((_, i) => {
         const label = $("split" + i), time = run.player.splits[i];
-        label.style.color = color;
-        label.textContent = "S" + (i + 1) + "  " + (time == null ? "—" : time.toFixed(3));
+        const text = "S" + (i + 1) + "  " + (time == null ? "—" : time.toFixed(3));
+        if (key !== mapKey) label.style.color = colors[i];
+        if (text !== label.textContent) label.textContent = text;
+      });
+    }
+    if (!live || key !== mapKey) {
+      if (live) {
+        mapLayer ??= document.createElement("canvas");
+        mapLayer.width = w;
+        mapLayer.height = h;
+        c = mapLayer.getContext("2d");
+        c.lineJoin = c.lineCap = "round";
+        road(tr, "#101623cf", 14);
+        road(tr.pit, "#6be4fd", 4);
+        mapKey = key;
       }
-    });
-    for (const { start } of AP.sectors) dot(tr.at(start), 5, "#fff", "#101520");
-    if (live) for (const s of AP.drsLines) {
+      AP.sectors.forEach(({ start }, i) => road(tr, colors[i], live ? 8 : 7, start, AP.sectors[i + 1]?.start));
+      for (const { start } of AP.sectors) dot(tr.at(start), 5, "#fff", "#101520");
+      if (live) for (const s of AP.drsLines) {
         const p = tr.at(s), [x, y] = xy(p);
         c.beginPath();
         c.moveTo(x - p.dz * 11, y + p.dx * 11);
@@ -470,7 +485,10 @@
         c.strokeStyle = "#ffffff";
         c.lineWidth = 5;
         c.stroke();
+      }
+      c = screen;
     }
+    if (live) c.drawImage(mapLayer, 0, 0);
     if (live && run) {
       for (let b of run.rivals) if (!b.finish && !b.out) dot(run.sampleFor(b), 8, b.team.color, b.team.color === "#101116" ? "#ced3df" : "#101520");
       const replay = run.ghost;
@@ -487,10 +505,14 @@
   }
   // One build at a time: a room race can be cancelled and restarted while the circuit loads.
   function init() {
-    return (worldPromise ??= build().catch((e) => {
-      worldPromise = null;
-      throw e;
-    }));
+    return (worldPromise ??= build().finally(() => { worldPromise = null; }));
+  }
+  // A failed or lost context can leave the canvas unusable on the next attempt.
+  function freshCanvas() {
+    const canvas = document.createElement("canvas");
+    canvas.id = "world";
+    $("world").replaceWith(canvas);
+    bindWorld(canvas);
   }
   async function build() {
     if (world) return world;
@@ -498,22 +520,20 @@
     await routePromise;
     if (!tr) await track();
     const can = $("world");
+    const gl = await AP.openGraphics(can);
+    if (!gl) {
+      freshCanvas();
+      return null;
+    }
     const [osm] = await Promise.all([getJSON("osm"), document.fonts.ready]);
     await loading(29, txt("Costruzione del paesaggio", "Building the landscape"));
-    if (
-      !can.getContext("webgl2", { antialias: true, powerPreference: "high-performance" }) &&
-      !can.getContext("webgl", { antialias: true })
-    ) {
-      world = makeCanvasWorld(can, tr, osm);
-    } else {
-      const terrain = new Image();
-      terrain.src = "geo/satellite.jpg";
-      const [land, , model, roofs] = await Promise.all([
-        getJSON("land"), terrain.decode(), AP.model.load("geo/city.bin"), getJSON("roofs")
-      ]);
-      osm.roofs = roofs;
-      world = await makeWorld(can, tr, osm, land, terrain, loading, model);
-    }
+    const terrain = new Image();
+    terrain.src = "geo/satellite.jpg";
+    const [land, , model, roofs] = await Promise.all([
+      getJSON("land"), terrain.decode(), AP.model.load("geo/city.bin"), getJSON("roofs")
+    ]);
+    osm.roofs = roofs;
+    world = await makeWorld(can, tr, osm, land, terrain, loading, model, gl);
     return world;
   }
   function message(txt, dur = 1400) {
@@ -539,7 +559,7 @@
     place(0);
     document.querySelectorAll(".held").forEach((e) => e.classList.remove("held"));
   }
-  const { prepareAudio, quiet, tone, motor, radio } = AP.sound(cfg, () => state === "drive");
+  const { prepareAudio, quiet, tone, motor, radio } = AP.sound(cfg, () => state === "drive" || state === "retiring");
   async function launch(isTour, order = null) {
     if (state === "boot") return;
     if (modal.open) modal.close();
@@ -548,9 +568,19 @@
     if (!isTour) prepareAudio();
     cancelAnimationFrame(frameId);
     state = "boot";
+    $("game").classList.remove("retired");
+    $("retirement").hidden=true;
     $("loading").hidden = false;
     try {
-      await init();
+      if (!await init()) {
+        toMenu();
+        graphicsRetry = { isTour, order };
+        show(txt("3D non disponibile", "3D unavailable"),
+          "<p>" + txt("Il gioco richiede WebGL. Chiudi le altre schede e riprova. Se il problema persiste, riavvia il browser o provane un altro.",
+            "The game requires WebGL. Close other tabs and retry. If the problem persists, restart the browser or try another one.") +
+          '</p><div class="stack">' + action("retry3D", txt("Riprova in 3D", "Retry 3D"), true) + "</div>");
+        return;
+      }
       await loading(96, txt("Griglia di partenza", "Starting grid"));
       $("menu").hidden = true;
       $("game").hidden = false;
@@ -592,6 +622,20 @@
       $("reason").textContent = txt("Il circuito non si è caricato. ", "The circuit could not be loaded. ") + e.message;
     }
   }
+  // Let the actual crash, suspension and debris play out. Time is bounded
+  // by the animation clock, independent of how many laps the grid has left.
+  let retirementTime=0;
+  function retire() {
+    state="retiring";
+    retirementTime=0;
+    release();
+    quiet();
+    picking=null;
+    if (modal.open) modal.close();
+    $("game").classList.add("retired");
+    $("race").hidden=true;
+    $("retirement").hidden=false;
+  }
   function endRace() {
     picking = null;
     state = "end";
@@ -601,14 +645,16 @@
     // A room race has its own classification and never touches the personal records.
     if (online) return rooms.finished(run);
     if (run.qualifying) {
-      show(txt("Qualifiche · P", "Qualifying · P") + run.position,
+      show((run.player.out ? txt("Ritiro · P","Retired · P") : txt("Qualifiche · P", "Qualifying · P")) + run.position,
         standings() + '<div class="stack">' + action("grid", txt("Vai alla gara", "Start race"), true) +
         action("menu", txt("Menu principale", "Main menu")) + "</div>", "menu");
       return;
     }
     // The clock of a retired car stops with it, not with the rest of the field.
-    const out = run.player.out, time = run.time;
-    run.classify();
+    const out = run.player.out, time = out ? run.player.retired + run.penalty : run.time;
+    // A DNF has no corrected finish time. Do not fast-forward every
+    // opponent through the remaining race on the UI thread.
+    if (!out) run.classify();
     const pb = !out && record(time);
     show(
       out ? txt("Ritiro", "Retired") : txt("Arrivo · " + run.position + "° posto", "Finish · P" + run.position),
@@ -624,7 +670,7 @@
           )
           .join("") +
         (run.penalty ? txt("<p>Inclusi " + run.penalty + " s di penalità.</p>", "<p>Includes a " + run.penalty + " s penalty.</p>") : "") +
-        standings() +
+        (out ? "" : standings()) +
         '<div class="stack">' +
         action("start", txt("Riprova", "Try again"), true) +
         action("menu", txt("Menu principale", "Main menu")) +
@@ -644,7 +690,7 @@
     online = { link, go: null };
     $("loading").hidden = false;
     $("loadLeave").hidden = false;
-    await init();
+    if (!await init()) throw new Error("WebGL unavailable");
     await loading(96, txt("Griglia di partenza", "Starting grid"));
     if (ticket !== boot) return null;
     $("menu").hidden = $("explore").hidden = true;
@@ -696,6 +742,7 @@
     );
   }
   function toMenu() {
+    graphicsRetry = null;
     picking = null;
     cancelAnimationFrame(frameId);
     boot++;
@@ -761,7 +808,7 @@
       message(txt("Box chiusi nell’ultimo giro", "Pits closed on the last lap"));
       return;
     }
-    if (run.player.pit >= 0 || run.player.retired != null) return;
+    if (run.red || run.player.pit >= 0 || run.player.retired != null) return;
     if (run.player.s >= 0 && mod(run.player.s, tr.L) >= tr.entry) {
       message(txt("Ingresso già superato", "Pit entry already passed"));
       return;
@@ -809,6 +856,7 @@
     tools();
   }
   function closePanel() {
+    graphicsRetry = null;
     if (picking) {
       if (picking === "grid" && online) selectTyre(run.player.compound);
       else if (picking === "grid") toMenu();
@@ -925,6 +973,13 @@
           );
         }
         break;
+      case "retry3D": {
+        if (!graphicsRetry) break;
+        const { isTour, order } = graphicsRetry;
+        graphicsRetry = null;
+        launch(isTour, order);
+        break;
+      }
       case "start":
         launch(false);
         break;
@@ -1029,7 +1084,7 @@
     if (e.code === "KeyX") shift(1);
     if (e.code === "KeyZ") shift(-1);
     if (e.code === "KeyM") toggleAudio();
-    if (e.code === "KeyR" && count <= 0 && !run.pitPilot && run.player.retired == null) {
+    if (e.code === "KeyR" && count <= 0 && !run.red && !run.pitPilot && run.player.retired == null) {
       run.resetRoad();
       message(txt("Riposizionamento · +2 s", "Reset · +2 s"));
     }
@@ -1188,31 +1243,34 @@
     updateTour();
   };
   let drag = null;
-  // With the sequential gearbox the mouse shifts: right button up, left button down.
-  $("world").onpointerdown = (e) => {
-    if (state === "drive" && cfg.gearbox && e.pointerType === "mouse" && (e.button === 0 || e.button === 2)) {
+  bindWorld($("world"));
+  function bindWorld(canvas) {
+    // With the sequential gearbox the mouse shifts: right button up, left button down.
+    canvas.onpointerdown = (e) => {
+      if (state === "drive" && cfg.gearbox && e.pointerType === "mouse" && (e.button === 0 || e.button === 2)) {
+        e.preventDefault();
+        shift(e.button ? 1 : -1);
+      }
+      if (state !== "tour") return;
+      canvas.setPointerCapture(e.pointerId);
+      drag = [e.clientX, e.clientY];
+      setFly(false);
+    };
+    canvas.onpointermove = (e) => {
+      if (!drag || state !== "tour") return;
+      tour.azimuth -= (e.clientX - drag[0]) * 0.009;
+      tour.elev = clamp(tour.elev + (e.clientY - drag[1]) * 0.007, 0.23, 1.51);
+      drag = [e.clientX, e.clientY];
+    };
+    canvas.onpointerup = canvas.onlostpointercapture = () => (drag = null);
+    canvas.onwheel = (e) => {
+      if (state !== "tour") return;
       e.preventDefault();
-      shift(e.button ? 1 : -1);
-    }
-    if (state !== "tour") return;
-    $("world").setPointerCapture(e.pointerId);
-    drag = [e.clientX, e.clientY];
-    setFly(false);
-  };
-  $("world").onpointermove = (e) => {
-    if (!drag || state !== "tour") return;
-    tour.azimuth -= (e.clientX - drag[0]) * 0.009;
-    tour.elev = clamp(tour.elev + (e.clientY - drag[1]) * 0.007, 0.23, 1.51);
-    drag = [e.clientX, e.clientY];
-  };
-  $("world").onpointerup = $("world").onlostpointercapture = () => (drag = null);
-  $("world").onwheel = (e) => {
-    if (state !== "tour") return;
-    e.preventDefault();
-    tour.overview = false;
-    tour.radius = clamp(tour.radius * Math.exp(e.deltaY * 0.0011), 44, 690);
-    updateTour();
-  };
+      tour.overview = false;
+      tour.radius = clamp(tour.radius * Math.exp(e.deltaY * 0.0011), 44, 690);
+      updateTour();
+    };
+  }
   let tele = {};
   // Show the actual demand after automatic braking and throttle cuts.
   const pedal = { gas: 0, brake: 0 };
@@ -1298,7 +1356,8 @@
       " KM   /   " +
       Math.round(s.y) +
       " M";
-    $("count").textContent = state === "grid" || (online && count > 3) ? "" : count > 0 ? Math.min(3, Math.ceil(count)) : count > -0.77 ? txt("VIA!", "GO!") : "";
+    const exitCount=run.exitCountdown;
+    $("count").textContent = state === "grid" || (online && count > 3) ? "" : exitCount || (count > 0 ? Math.min(3, Math.ceil(count)) : count > -0.77 ? txt("VIA!", "GO!") : "");
     $("hint").textContent = state === "grid" ? "" :
       performance.now() < flashEnd
         ? flash
@@ -1314,8 +1373,11 @@
       warn = run.pitTime > 0
         ? txt("Sosta  ·  ", "Pit stop  ·  ") + run.pitTime.toFixed(1) + " s"
         : p.waiting ? txt("Attendi · corsia occupata","Hold · traffic")
-        : run.pitPilot && !run.onLimiter ? txt("Ingresso box","Pit entry")
-        : run.onLimiter ? "BOX  ·  60 km/h" : txt("Uscita box · Guida tu", "Pit exit · Take control");
+        : p.pit < AP.pitRules.start ? txt("Ingresso box","Pit entry")
+        : run.onLimiter ? "BOX  ·  60 km/h" : exitCount ? txt("Preparati a guidare","Prepare to drive")
+        : txt("Uscita automatica","Automatic exit");
+    } else if (run.t-run.handOverAt < 1.1) {
+      warn = txt("Guida tu", "Take control");
     } else if (run.pitRequest && p.s >= 0 && tr.entry - mod(p.s, tr.L) < 330) {
       warn = txt("Ingresso automatico ai box", "Automatic pit entry");
     } else if (count <= 0) {
@@ -1355,6 +1417,19 @@
       else if (result) warn += txt(" · Nessuna penalità"," · No penalty");
       danger = true;
     }
+    const flag=run.flag;
+    if (flag==="red") {
+      warn=run.qualifying ? txt("Rossa · Rientro ai box","Red · Back to pits") : txt("Rossa · Ripartenza","Red · Restart");
+      $("count").textContent=run.red.staged ? Math.ceil(run.red.remaining) : "";
+      $("hint").textContent=run.red.staged ? txt("Preparati","Get ready") : "";
+    } else if (flag==="yellow") {
+      warn=p.yellow===2 ? txt("Doppia gialla · Rallenta","Double yellow · Slow down") :
+        txt("Gialla · Vietato superare","Yellow · No passing");
+    } else if (flag==="blue") {
+      warn=txt("Blu · Lascia passare","Blue · Let through");
+    } else if (flag==="green") warn=txt("Verde · Pista libera","Green · Track clear");
+    if (flag && flag!=="red" && run.t-run.flagPenalty<2.5) $("hint").textContent=txt("Penalità +5 s","Penalty +5 s");
+    $("notice").setAttribute("data-flag",flag);
     $("notice").textContent = warn;
     $("notice").classList.toggle("danger", danger);
     const bp = document.querySelector("[data-act=pit]");
@@ -1392,7 +1467,7 @@
     prepare, waiting, begin, halt, sound: prepareAudio,
     driving: () => state === "drive" || state === "flag", cooling: () => state === "flag", brokenPart, idle: () => state === "menu" });
   function frame(now) {
-    if (state !== "drive" && state !== "tour" && state !== "flag") return;
+    if (state !== "drive" && state !== "tour" && state !== "flag" && state !== "retiring") return;
     const dt = clamp((now - tick) / 1000, 0.0001, 0.15);
     if (fps) {
       fps.n++;
@@ -1424,6 +1499,19 @@
         updateTour();
       }
       world.render(tour, cfg);
+    } else if (state==="retiring") {
+      const previous=retirementTime;
+      retirementTime+=dt;
+      if (previous<0.55 && retirementTime>=0.55) radio("retired");
+      run.frame(dt*0.24, step=>run.step(step,{}));
+      world.render({run,count},cfg);
+      wetFx(now);
+      if (retirementTime>=3.6) {
+        run.player.out=true;
+        $("retirement").hidden=true;
+        endRace();
+        return;
+      }
     } else if (state==="flag") {
       if (online) {
         run.sync((online.link.now() - online.go) / 1000);
@@ -1434,6 +1522,7 @@
       wetFx(now);
       hud();
       $("hint").textContent="";
+      $("notice").setAttribute("data-flag","");
       $("notice").textContent=txt("Bandiera a scacchi","Chequered flag");
       $("notice").classList.remove("danger");
       if (done) {
@@ -1457,7 +1546,16 @@
         run.frame(Math.min(dt, -count), step => {
           const lap = run.lapTimes.length;
           run.step(step, controls);
-          if (run.player.choosing && !picking) tyrePicker("stop");
+          if (run.red) {
+            if (run.red.staged && picking) {
+              picking=null;
+              modal.close();
+              release();
+            } else if (!run.red.staged && !run.red.offered && run.red.remaining<8.2) {
+              run.red.offered=true;
+              tyrePicker("red");
+            }
+          } else if (run.player.choosing && !picking) tyrePicker("stop");
           pedals(step);
           if (!run.race && run.lapTimes.length > lap) {
             const time = run.lapTimes[lap];
@@ -1490,13 +1588,17 @@
       }
       online?.link.pump();
       world.render({ run, count }, look());
-      if (picking==="stop") {
+      if (picking==="red") {
+        $("inside").querySelector(".stop-clock").textContent=Math.ceil(run.red.remaining-3)+" s";
+      } else if (picking==="stop") {
         $("inside").querySelector(".stop-clock").textContent=fmt(run.t-run.player.stoppedAt);
         $("inside").querySelector(".tyre-info span").textContent=surfaceLabel();
       }
       wetFx(now);
       hud();
-      if (run.finished && run.race && !run.player.out) {
+      if (run.player.retired!=null && !run.net) {
+        retire();
+      } else if (run.finished && run.race && !run.player.out) {
         release();
         state="flag";
         $("touch").hidden=true;

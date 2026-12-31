@@ -20,6 +20,8 @@ const scatter = (speed, normal) => {
   debris.update(run);
   for (let i = 0; i < 20; i++) debris.drop({ group: new THREE.Group(), centre: new V(i % 2 ? 0.5 : -0.5, 0.15, -2.4),
     half: i % 5 ? [0.45, 0.1, 0.2] : [0.18, 0.36, 0.36], wheel: i % 5 === 0, shards: 10 }, car, mesh, { speed, normal });
+  assert.equal(debris.pieces.length, 8);
+  assert.equal(debris.shards.length, 24);
   const base = new V(q.dx, 0, q.dz).multiplyScalar(40), all = [...debris.pieces, ...debris.shards];
   const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
   const loose = mean(all.map((o) => o.vel.distanceTo(base)));
@@ -31,9 +33,15 @@ const scatter = (speed, normal) => {
       assert(Number.isFinite(o.pos.lengthSq() + o.vel.lengthSq()));
       top = Math.max(top, o.pos.y - tr.at(o.s).y);
     }
+    if (i === 90) for (const o of debris.shards) {
+      const q = tr.at(o.s);
+      assert(Math.abs((o.pos.z-q.z)*q.dx-(o.pos.x-q.x)*q.dz) <= q.w+1);
+    }
     if (i === 90) rolling = mean(debris.shards.map((o) => o.vel.length()));
   }
-  for (const o of all) {
+  assert.equal(debris.shards.length, 0);
+  // Large parts come to rest. Chips disappear while still sliding.
+  for (const o of debris.pieces) {
     const p = tr.at(o.s), lat = (o.pos.z - p.z) * p.dx - (o.pos.x - p.x) * p.dz;
     assert(o.asleep && Math.abs(lat) < p.w + 1 && Math.abs(o.pos.y - p.y) < 0.8, "piece at rest " + lat + " " + (o.pos.y - p.y));
   }

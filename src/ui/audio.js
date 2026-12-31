@@ -119,7 +119,7 @@ AP.sound = function (cfg, isDriving) {
         volume.gain.value = 0;
         volume.connect(ctx.destination);
         const engine = AP.engineSound.motor(ctx, volume);
-        const clips = ["stay-out", "box"].map(name =>
+        const clips = ["stay-out", "box", "are-you-ok"].map(name =>
           fetch("assets/" + name + ".wav").then(r => r.arrayBuffer())
             .then(data => ctx.decodeAudioData(data)).catch(() => null));
         // Filtered noise tracks tread scrub independently of engine speed.
@@ -147,7 +147,7 @@ AP.sound = function (cfg, isDriving) {
   async function radio(requested) {
     stopRadio();
     if (!cfg.audio || !audio) return;
-    const token = call, buffer = await audio.clips[+requested];
+    const token = call, buffer = await audio.clips[requested==="retired" ? 2 : +requested];
     if (!buffer || token !== call || !isDriving()) return;
     const source = audio.ctx.createBufferSource();
     source.buffer = buffer;

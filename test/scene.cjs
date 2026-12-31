@@ -159,6 +159,41 @@ for (const [i,[low,,high]] of risers.entries()) {
     assert(Math.abs(low[1]-risers[i-1][2][1])<1e-6);
   }
 }
+// Via Vecchi takes over at the top of the last flight. The gardens
+// overlook the lower pit road without lifting the driving surface.
+const landing = risers.at(-1)[2][1];
+for (const [x,z] of [[6.48,38],[7,53.5]]) {
+  assert(Math.abs(land.streetLevel(x,z)-landing)<0.001);
+}
+assert(landing>tr.pit.at(283).y+5);
+for (const s of [220,255,390,410]) {
+  const p=tr.pit.at(s);
+  assert(land.high(p.x+17*p.dz,p.z-17*p.dx)>p.y+2);
+}
+for (let s=120;s<=450;s++) {
+  const p=tr.pit.at(s);
+  for (const r of [-p.w,0,p.w])
+    assert(land.high(p.x+r*p.dz,p.z-r*p.dx)<p.y,"Pit road buried at "+s);
+}
+
+// Reference profiles before the city-side repair. Protect the river,
+// road and bank while checking the grade behind the promenade.
+for (const [s,...levels] of [
+  [610,121.9157,122.3227,126.5787], [780,121.5866,121.8284,126.3048],
+  [950,121.2101,121.4319,126.0452], [1080,121.0453,121.2895,126.3763],
+  [1130,119.4973,127.0862,132.7204], [1190,119.5275,135.0645,135.3328],
+  [1270,133.1995,135.0645,135.3135]
+]) {
+  const p=tr.at(s);
+  for (const [i,d] of [-12,0,14].entries())
+    assert(Math.abs(land.high(p.x+d*p.dz,p.z-d*p.dx)-levels[i])<0.001);
+}
+for (let s=600;s<=1250;s+=10) {
+  const p=tr.at(s);
+  const height=d=>land.high(p.x+d*p.dz,p.z-d*p.dx);
+  for (let d=28;d<(s>920 ? 58 : 100);d+=2)
+    assert(height(d+2)>=height(d)-0.07,"Inland hollow at "+s+" + "+d);
+}
 assert.equal(merli.length,2);
 assert.equal(merli[0],merli[1]);
 assert.equal(spires.size,2);
@@ -439,6 +474,17 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
     const probe=new THREE.Raycaster(centre.addScaledVector(inward,-0.2),inward,0.17,0.23);
     assert(probe.intersectObjects(modelled,false).length, "Missing party wall on building "+id);
   }
+  // The yellow building between the Tufilla bends and its neighbour
+  // used to split at the windows when the ramp deformed each vertex.
+  for (const [id,i] of [[217,0],[217,2],[206,1]]) {
+    const poly=buildings[id][2], [x,z]=poly[i], [u,v]=poly[(i+1)%poly.length];
+    const inward=new THREE.Vector3(v-z,0,x-u).normalize();
+    const probe=new THREE.Raycaster(new THREE.Vector3(),inward,0,1.8);
+    for (const t of [0.07,0.25,0.43,0.61,0.79,0.97]) for (const y of [137,138,140,142]) {
+      probe.ray.origin.set(x+(u-x)*t,y,z+(v-z)*t).addScaledVector(inward,-0.4);
+      assert(probe.intersectObjects(modelled,false).length,"Split facade "+[id,i,t,y]);
+    }
+  }
   assert(AP.sector.replaced(-404.69,-328.56,osm), "Detached eave above the Intervineas house");
   const maggiore = modelled.filter(o => o.name === "city-maggiore");
   assert(maggiore.length && maggiore.every(o => o.material.name === "stone"));
@@ -452,6 +498,7 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   assert(maggiore.some(o => o.geometry.attributes.position.array.some((v,i) =>
     i%3===1 && v < 107.92)), "Ponte Maggiore must meet the riverbed");
   assert(modelled.length > 20 && modelled.every((o) => o.userData.chunk && o.material));
+  assert(modelled.every(o => !o.matrixAutoUpdate), "static city matrices must be reused");
   assert.equal(new Set(drawn.children.map(o => o.material?.name).filter(n => /^bay\d+$/.test(n))).size, 12);
   assert.equal(count(drawn, o => o.material?.name === "drs"), AP.drsLines.length*4);
   assert(!drawn.children.some(o => ["drsEnd","tile"].includes(o.material?.name)));
@@ -558,7 +605,8 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   const loose = drawn.children.filter((o) => o.isGroup && o.parent === drawn && o.children.length && !o.name &&
     o.position.distanceTo(car.position) < 80 && o.children.every((m) => m.isMesh && !m.geometry.boundingBox?.isEmpty()));
   const cloud = drawn.getObjectByName("Carbon shards");
-  assert(loose.length >= 5 && cloud.count > 40);
+  assert(loose.length >= 5 && loose.length <= 8 && cloud.count > 0 && cloud.count <= 24);
+  const initialShards = cloud.count;
   const state = [p.s, p.lat, p.v];
   for (let i = 0; i < 900; i++) {
     crash.t += 1 / 90;
@@ -572,7 +620,8 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
     const lat = (o.position.z - near.z) * near.dx - (o.position.x - near.x) * near.dz;
     assert(high > -0.02 && high < 0.8 && Math.abs(lat) < near.w + 1, "Loose piece at " + high.toFixed(2) + " m, lat " + lat.toFixed(1));
   }
-  console.log("Loose pieces", loose.length, "shards", cloud.count);
+  assert.equal(cloud.count, 0, "shards should fade before large parts");
+  console.log("Loose pieces", loose.length, "shards", initialShards);
   // They go after a while, and a repair gives every part back.
   for (let i = 0; i < 500; i++) crash.t += 0.1, show();
   assert(cloud.count === 0 && loose.every((o) => o.parent === null));
@@ -606,6 +655,16 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
   }
   other.children.filter((o) => o.isMesh).forEach((o, i) => assert.deepEqual(o.geometry.index?.array, whole[i]));
   assert(other.children.every((o) => o.isMesh || o.visible));
+  // A distant impact still changes the rival. Do not replay the explosion when it returns.
+  Object.assign(rival, { s:p.s+480, broken:bit.wheelRF, broke:{t:crash.t, speed:35} });
+  const wheelRF = other.children.find(o=>o.isGroup && o.position.x>0 && o.position.z<0);
+  show();
+  assert(!other.visible && wheelRF.visible);
+  const old = new Set(drawn.children);
+  crash.t += 2;
+  rival.s = p.s + 20;
+  show();
+  assert(other.visible && !wheelRF.visible && drawn.children.every(o=>old.has(o)));
   rival.out = true;
   show();
   assert(!other.visible);

@@ -113,43 +113,75 @@
       if (x < -458 || x > 320 || z > 0 || z < -385) continue;
       const { p, d } = land.nearest(x, z);
       if (p?.lowering && d < 30) {
-        // Lift doors, windows and eaves together on the level promenade.
+        // On the city side the complete block is already tied to the
+        // upper street. Only the river side follows the ramp per vertex.
+        const left = (z - p.z) * p.dx < (x - p.x) * p.dz;
+        if (left && p.s>520) continue;
         if (p.s>=1084.5) {
           position[i+1] -= p.lowering*smooth((30-d)/12);
           continue;
         }
-        const left = (z - p.z) * p.dx < (x - p.x) * p.dz;
         // Stretch the foot of the facade down to the bank, keeping ridges level.
-        const slope = left && p.s > 520 ? smooth((135 - position[i + 1]) / 5) :
-          smooth((p.y + 13 - position[i + 1]) / 9);
+        const slope = smooth((p.y + 13 - position[i + 1]) / 9);
         position[i + 1] -= p.lowering * smooth((30 - d) / 20) * slope;
       }
     }
   }
 
-  // Replacement masks include projecting cornices. On a shared boundary
-  // this can also catch a complete wall of the neighbouring building.
-  // Index the retained plots once, only for decoding the packed city.
-  function retainedPlots(city, osm) {
+  // Spatial lookup used only while decoding the packed city.
+  function plotIndex(osm, ids, padding) {
     const cells = new Map(), bin = x => Math.floor(x/32);
-    if (osm) for (const id of city.buildings) {
-      if (AP.sector.buildings.has(id)) continue;
+    if (osm) for (const id of ids) {
       const poly = osm.buildings[id][2];
-      const xs = poly.map(p=>bin(p[0])), zs = poly.map(p=>bin(p[1]));
-      for (let i=Math.min(...xs); i<=Math.max(...xs); i++) {
-        for (let j=Math.min(...zs); j<=Math.max(...zs); j++) {
-          const key = i+":"+j;
+      const xs = poly.map(p=>p[0]), zs = poly.map(p=>p[1]);
+      const plot = {id,poly,x0:Math.min(...xs)-padding,x1:Math.max(...xs)+padding,
+        z0:Math.min(...zs)-padding,z1:Math.max(...zs)+padding};
+      for (let i=bin(plot.x0); i<=bin(plot.x1); i++) {
+        for (let j=bin(plot.z0); j<=bin(plot.z1); j++) {
+          const key = i*65536+j;
           if (!cells.has(key)) cells.set(key,[]);
-          cells.get(key).push(poly);
+          cells.get(key).push(plot);
         }
       }
     }
-    return (x,z,dx,dz) => cells.get(bin(x-dx)+":"+bin(z-dz))?.some(poly =>
+    return (x,z) => cells.get(bin(x)*65536+bin(z));
+  }
+
+  // Replacement masks include projecting cornices. On a shared boundary
+  // this can also catch a complete wall of the neighbouring building.
+  function retainedPlots(city, osm) {
+    const lookup=plotIndex(osm,city.buildings.filter(id=>!AP.sector.buildings.has(id)),0);
+    return (x,z,dx,dz) => lookup(x-dx,z-dz)?.some(({poly}) =>
       AP.trees.inside(poly,x-dx,z-dz) && (!(dx || dz) || !AP.trees.inside(poly,x+dx,z+dz)));
   }
 
+  // A packed face carries no building ID. Match its centre to a plot,
+  // allowing for projecting eaves and balconies. All four corners use
+  // the same translation so the long flank walls cannot tear at windows.
+  function blockLift(land,osm) {
+    if (!land?.lifts || !osm) return () => 0;
+    const padding=1.4, lookup=plotIndex(osm,land.lifts.keys(),padding);
+    return (x,z) => {
+      const plots=lookup(x,z);
+      if (!plots) return 0;
+      let best=padding**2, lift=0;
+      for (const {id,poly,x0,x1,z0,z1} of plots) {
+        if (x<x0 || x>x1 || z<z0 || z>z1) continue;
+        const rise=land.lifts.get(id);
+        if (AP.trees.inside(poly,x,z)) return rise;
+        for (let i=0;i<poly.length;i++) {
+          const [a,b]=poly[i], [u,v]=poly[(i+1)%poly.length], dx=u-a, dz=v-b;
+          const t=AP.clamp(((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1),0,1);
+          const d=(x-a-t*dx)**2+(z-b-t*dz)**2;
+          if (d<best) { best=d; lift=rise; }
+        }
+      }
+      return lift;
+    };
+  }
+
   function build(city, materials, scene, land, osm, slabs) {
-    const retained = retainedPlots(city,osm);
+    const retained = retainedPlots(city,osm), lift=blockLift(land,osm);
     const { data, faces, step, cell, height, mapping, mapped } = city;
     const column = (i) => data.subarray(i * faces, (i + 1) * faces);
     const [cx, cy, cz, ux, uy, uz, wx, wy, wz] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(column);
@@ -278,7 +310,7 @@
           if (slabs && !ey && !fy && (hex === "#8d8880" || part.name === "tile")) {
             const id = city.buildings.find(i => AP.trees.inside(osm.buildings[i][2], x, z));
             if (id !== undefined) {
-              slabs.set(id, part.name === "tile" ? ay : ay + 0.15);
+              slabs.set(id, ay + (land?.lifts?.get(id) || 0) + (part.name === "tile" ? 0 : 0.15));
               continue;
             }
           }
@@ -302,13 +334,14 @@
             tx = -nz / flat; tz = nx / flat;
             bx = -tz * ny; by = tz * nx - tx * nz; bz = tx * ny;
           }
+          const rise = masonry || hex==="#67743f" ? 0 : lift(x,z);
           const quad = r < start + quads, corners = quad ? 4 : 3;
           for (let c = 0; c < corners; c++) {
             const s = c === 1 || (quad && c === 2) ? 1 : 0, t = c === corners - 1 || (quad && c === 2) ? 1 : 0;
             const x = ax + s * ex + t * fx, y = ay + s * ey + t * fy, z = az + s * ez + t * fz;
             // The imported pier feet shared the former waterline. Extend
             // only those bottom vertices, keeping the springing unchanged.
-            const level = masonry && land && y < 124.5 ? land.waterLevel - 3 : y;
+            const level = masonry && land && y < 124.5 ? land.waterLevel - 3 : y + rise;
             position[v * 3] = x; position[v * 3 + 1] = level; position[v * 3 + 2] = z;
             if (own) {
               // Three corners carry coordinates; a fourth follows from them.

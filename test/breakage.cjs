@@ -125,8 +125,10 @@ assert.equal(shunt(0, 30).rival.broken, 0);
   assert(rival.pitVisits === 1 && rival.broken === 0 && slow > 40);
 }
 // A rival without an arm is slower than a whole one, and one without the front wing is in between.
+// Fix the grid so all three runs use the same driver, pace, power and tyre strategy.
+const order = AP.grid.map(car => car.id);
 const lap = (broken) => {
-  const session = new AP.Session(tr, { mode: 1, damage: 1, assist: 0, laps: 3, weather: 0 });
+  const session = new AP.Session(tr, { mode: 1, damage: 1, assist: 0, laps: 3, weather: 0 }, order);
   const [rival] = session.rivals;
   for (const r of [...session.rivals, session.player]) r.s = -3000;
   Object.assign(rival, { s: 300, lat: 0, v: 20, broken, reaction: 0 });

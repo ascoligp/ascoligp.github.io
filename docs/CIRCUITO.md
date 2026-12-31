@@ -32,7 +32,7 @@ I raggi indicativi sotto sono quelli della circonferenza passante per tre campio
 
 ![Ingresso in via delle Torri con guardrail a tre fasce e moduli esterni](circuito/torri.jpg)
 
-La **linea bianca di 16 cm** fa parte della pista. Sui marciapiedi disponibili il cordolo sale progressivamente fino alla sommità e ridiscende verso l’asfalto esterno. I 23 tratti ordinari raggiungono 28–55 mm alla corda e 22–24 mm in uscita. Il cordolo speciale del Battistero raggiunge 145 mm e si abbassa accanto alla protezione dei gradini. Le quattro sospensioni leggono il profilo separatamente.
+La **linea bianca di 16 cm** fa parte della pista. Sui marciapiedi disponibili il cordolo sale progressivamente fino alla sommità e ridiscende verso l’asfalto esterno. I 23 tratti ordinari raggiungono 28–55 mm alla corda e 22–24 mm in uscita. Il cordolo speciale del Battistero raggiunge 145 mm e si abbassa accanto alla protezione dei gradini. Le quattro sospensioni leggono il profilo separatamente. Le bande da 1,50 m seguono lo sviluppo del cordolo ordinario. La barriera si allarga prima del cordolo e rientra dopo la fine dello smusso. Una fascia asfaltata separa il cordolo dalla protezione. A Matteotti e Sant’Agostino la parete raccorda il cambio di larghezza della sede stradale.
 
 ### Sette nuovi spazi asfaltati
 
@@ -83,6 +83,12 @@ Per la [scalinata Giacomo Leopardi](https://www.openstreetmap.org/way/54990921) 
 
 ![Scalinata Giacomo Leopardi vista dal rettilineo](circuito/leopardi.jpg)
 
+### Da via Vecchi ai box e dal Tronto al centro
+
+Il piano superiore di via Candido Augusto Vecchi coincide con lo sbarco della scalinata. Nel modello, 52 alzate da 15 cm portano da 156,16 a 163,96 m. I giardini sul lato sinistro di viale De Gasperi seguono la discesa verso il Campo dei Giochi, con muri di contenimento e un varco in corrispondenza di via San Germano. Le quote intermedie sono stime ricavate dalle viste satellitari e dalle strade del gioco.
+
+Tra via Porta Tufilla e Lungo Tronto Bartolomei il raccordo parte dietro la passeggiata e sale verso il centro lungo sezioni rettilinee. La strada e la sponda conservano il profilo precedente. Gli edifici interessati si spostano per isolato, mantenendo allineati basamenti, finestre e coperture.
+
 ### Umberto I e la torre
 
 Tra via Pietro Marucci e via Emidio Clementi, le due facciate della scuola condividono il basamento in travertino e le fasce di pietra che seguono lo spigolo. La foto di riferimento ha guidato la scelta del mattone, le cornici delle finestre e la sommità chiara ad archi. Il portone alla base della torre e la distanza fra le finestre sono ricostruzioni indicative.
@@ -106,3 +112,11 @@ Per [San Francesco](https://it.wikipedia.org/wiki/Chiesa_di_San_Francesco_(Ascol
 Le due [fontane di Piazza Arringo](https://it.wikipedia.org/wiki/Piazza_Arringo) hanno ciascuna due cavalli marini in bronzo. La [vista frontale](https://commons.wikimedia.org/wiki/File:Fontana_di_Piazza_Arringo_IMG_0041.JPG) e la [vista laterale](https://commons.wikimedia.org/wiki/File:451AscoliPFontanaPzaArringo.JPG) mostrano la posizione rispetto alla colonna e il ricciolo della coda.
 
 ![Cavalli marini ai lati della colonna](circuito/cavallucci.jpg)
+
+## Bandiere e ripartenze locali
+
+Il riferimento è il [regolamento sportivo FIA 2026, sezione B](https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf), articoli B1.8.4, B5.14.4 e B5.15.1. Le distanze, i tempi di attesa e le sanzioni qui sotto sono scelte di gioco.
+
+- La zona gialla va da 150 m prima dell’incidente a 24 m dopo. La vettura rallenta e chiude il DRS. Superare un concorrente in movimento costa 5 s in gara. Si può aggirare un’auto ferma. La doppia gialla annulla il giro lanciato in qualifica. Il verde segnala il ritorno al regime normale.
+- La blu avvisa il doppiato o chi sta preparando un giro mentre arriva una vettura lanciata. L’IA lascia strada sul rettilineo. In gara ostacolare a pieno gas per 5 s su un rettilineo costa 5 s.
+- La rossa scatta per un ritiro ad alta energia, più ritiri nello stesso punto o un relitto fermo in una strettoia. In qualifica si ferma il tempo, si mantengono i migliori giri validi e si esce di nuovo dai box. In gara si conserva l’ultimo ordine rilevabile con giri completati e penalità. Il gioco abbrevia la procedura e usa sempre la ripartenza da fermo. Le vetture ritirate restano escluse. Le altre ricevono riparazioni dei danni da incidente e gomme nuove, della stessa mescola per il giocatore se non ne sceglie un’altra.
