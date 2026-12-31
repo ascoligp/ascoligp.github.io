@@ -4,16 +4,18 @@ Three.js con script classici, senza moduli. `createWorld` costruisce la scena un
 
 | File | Cosa contiene | Nomi da cercare |
 | --- | --- | --- |
-| `src/render/world.js` | Renderer, cielo, meteo, telecamere, posizione delle auto | `createWorld`, `render`, `condition`, `align`, `openGraphics` |
+| `src/render/world.js` | Renderer, cielo, meteo, telecamere, posizione delle auto | `createWorld`, `render`, `condition`, `align`, `tune`, `openGraphics` |
 | `src/render/car.js` | Modello dell'auto, ruote, parti rotte, deformazione | `make`, `drive`, `crack`, `deform`, `seatWheels` |
+| `src/render/look.js` | Colori per meteo, asfalto gommato, finestre e lampioni accesi al tramonto | `grade`, `asphalt`, `wearMap`, `evening`, `glow` |
+| `src/render/effects.js` | Fumo, spruzzi, segni delle gomme, aloni dei lampioni | `effects`, `halos`, `update` |
 | `src/render/debris.js` | Frammenti dopo un urto | `makeDebris` |
 | `src/render/aerial.js` | Elicottero e droni TV | `posts`, `flight`, `cruise` |
 | `src/render/crew.js`, `src/render/pit-suit.js` | Squadra ai box e pose | `pitCrew`, `corner`, `pitSuit` |
-| `src/render/geometry.js` | Materiali disegnati su canvas e unione delle geometrie | `materials`, `batches`, `at`, `adj`, `tex` |
+| `src/render/geometry.js` | Materiali disegnati su canvas e unione delle geometrie | `materials`, `batches`, `at`, `adj`, `tex`, `lit`, `pane` |
 | `src/render/city.js` | Terreno, tetti, isolati generici | `landBuilder`, `city`, `hipRoof`, `neighbourhood` |
 | `src/render/model.js` | Città modellata in `geo/city.bin` | `load`, `parse`, `build` |
 | `src/render/landmarks.js` | Ponti, Porta Tufilla, campanile, lampioni | `gate`, `bridges`, `campanile`, `streetLights` |
-| `src/render/sector.js` | Primo settore: Tufilla, Lungotronto, fiumi, luce del sole | `buildings`, `grade`, `rivers`, `sunlight` |
+| `src/render/sector.js` | Primo settore: Tufilla, Lungotronto, fiumi, ombre fisse del sole anche sulle auto | `buildings`, `grade`, `rivers`, `sunlight`, `cover` |
 | `src/render/centro.js` | Centro storico fino a Piazza Cecco | `umberto`, `merli`, `sanFrancesco` |
 | `src/render/arringo.js` | Via Angelini, Piazza Roma, Piazza Arringo, Viale De Gasperi | `churches`, `terrace`, `avenue` |
 | `src/render/trees.js` | Alberi e verde | `landscape` |
@@ -27,14 +29,18 @@ Three.js con script classici, senza moduli. `createWorld` costruisce la scena un
 3. Stesso modulo nell'elenco in testa a `test/scene.cjs`.
 4. Ogni file nuovo in `public/assets` va aggiunto all'elenco di `scripts/build.mjs`, altrimenti manca sul sito. Le immagini anche alla lista ammessa in `test/assets.mjs`.
 5. Riga in questa tabella.
+6. Per misurarne il costo: voce in `variants` di `src/ui/bench.js` e caso in `tune` di `world.js`, poi apri il gioco con `?bench`.
 
 ## Trappole
 
 - `pit-suit.js` ha una riga di 380 KB: escludilo dalle ricerche e non aprirlo.
 - Le mesh con `userData.chunk` sono fisse: la loro matrice non si aggiorna.
 - Il fronte dell'auto è -Z.
+- Un vetro o un lampione che si accende va colorato con `pane` o `lit`: il segnale sta nel canale rosso dei colori dei vertici.
+- La gommatura segue le coordinate UV dell'asfalto di `circuit.js`: box e vie di fuga le hanno negative.
+- Uno `ShaderMaterial` che include il tone mapping deve avere l'uniform `grading`.
 - I dati Street View restano in `modeling/`, fuori da `public/`. Regole in [STREETVIEW.md](../STREETVIEW.md), fonti in [SOURCES.md](../SOURCES.md).
 
 ## Test
 
-`scene` costruisce tutta la scena senza GPU, `debris` e `aerial` i rispettivi moduli. Nessuno vede i pixel: per le modifiche visive serve una prova nel browser.
+`scene` costruisce tutta la scena senza GPU, `debris`, `aerial` ed `effects` i rispettivi moduli. Nessuno vede i pixel né compila gli shader: per le modifiche visive serve una prova nel browser.

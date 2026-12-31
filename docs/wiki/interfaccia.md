@@ -7,6 +7,7 @@
 | `src/ui/game.js` | Menu, avvio, ciclo dei fotogrammi, telemetria, mappa, risultati, tasti e touch | `cfg`, `launch`, `frame`, `hud`, `drawMap`, `settingsPanel`, `setup`, `show`, `message`, `endRace`, `txt` |
 | `src/ui/settings.js` | Righe del pannello con la chiave inglese, solo HTML | `pick`, `toggle`, `step`, `link`, `section` |
 | `src/ui/qualifying.js` | Riquadro della qualifica: giro in corso, tempo da battere, barre dei settori | `card`, `progress` |
+| `src/ui/bench.js` | Prova delle prestazioni aperta con `?bench` | `variants`, `session`, `measure`, `race` |
 | `src/ui/audio.js` | Motore, gomme, toni, radio | `motor`, `radio`, `tone`, `prepareAudio`, `quiet` |
 | `src/ui/livery.js` | Colori dell'auto in copertina | `paintCover` |
 
@@ -27,4 +28,4 @@ L'HTML è in `public/index.html`, lo stile in `public/style.css`. Lo sterzo anal
 
 ## Test
 
-`controls` esegue `game.js` con un DOM finto che prende gli `id` da `index.html`, `sound` il motore, `steer` lo sterzo, `assets` gli `id` doppi e i file mancanti. Per il telefono: `node tools/phone/browser.mjs`.
+`controls` esegue `game.js` con un DOM finto che prende gli `id` da `index.html`, `sound` il motore, `steer` lo sterzo, `bench` la prova delle prestazioni, `assets` gli `id` doppi e i file mancanti. Per il telefono: `node tools/phone/browser.mjs`.
