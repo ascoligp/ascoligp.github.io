@@ -27,7 +27,7 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0, understeer: AP.vehicle.stockUndersteer, keySteer: 1, keyPedals: 1 }, get("game", {})),
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0, understeer: AP.vehicle.stockUndersteer, keySteer: 1, keyPedals: 1, commentary: true, teamRadio: true }, get("game", {})),
     records = get("times-ct27-v3", []);
   // Preserve the saved transmission on the existing profile. Defaults apply
   // only on first selection of another profile.
@@ -249,6 +249,11 @@
       tiltable && cfg.tilt && pick(sensitivitySetting(), cfg.sensitivity),
     ];
     show(txt("Impostazioni", "Settings"), '<div class="config">' +
+      section(txt("Audio e voci", "Sound and voices"), [
+        toggle("audio", "Audio", "", cfg.audio),
+        toggle("commentary", txt("Telecronaca", "Commentary"), txt("Una voce racconta gara e qualifiche", "A voice follows the race and qualifying"), cfg.commentary),
+        toggle("teamRadio", "Team radio", txt("L’ingegnere ti parla in inglese, come nelle gare vere", "Your engineer talks to you"), cfg.teamRadio),
+      ]) +
       section(txt("Al volante", "At the wheel"), driving) +
       (tiltable ? "" : section(txt("Tastiera · Sport ed Esperta", "Keyboard · Sport and Expert"), [
         pick(keySteerSetting(), cfg.keySteer),
@@ -263,9 +268,8 @@
         pick(damageSetting(), cfg.damage),
         link("car", txt("Sestiere e numero", "Team and number"), livery(d) + d.team.name + " · " + cfg.number),
       ])) +
-      section(txt("Schermo e audio", "Display and sound"), [
+      section(txt("Schermo e lingua", "Display and language"), [
         pick(cameraSetting(), cfg.camera),
-        toggle("audio", "Audio", "", cfg.audio),
         link("language", txt("Lingua", "Language"), txt("Italiano", "English")),
       ]) +
       (racing ? "<p>" + txt("Tipo di guida, modalità, meteo, danni e auto si cambiano dal menu principale.", "Change driving mode, session, weather, damage and car from the main menu.") + "</p>" : "") +
@@ -632,7 +636,13 @@
     place(0);
     document.querySelectorAll(".held").forEach((e) => e.classList.remove("held"));
   }
-  const { prepareAudio, quiet, tone, motor, radio } = AP.sound(cfg, () => state === "drive" || state === "retiring");
+  const { prepareAudio, quiet, tone, motor, radio, say, speaking } = AP.sound(cfg, () => state === "drive" || state === "retiring");
+  const voices = AP.commentary.director({
+    say,
+    busy: speaking,
+    wants: (channel) => cfg.audio && (channel === "tv" ? cfg.commentary : cfg.teamRadio),
+    language: () => language,
+  });
   async function launch(isTour, order = null) {
     if (state === "boot") return;
     if (modal.open) modal.close();
@@ -801,7 +811,8 @@
     picking = null;
     state = "end";
     release();
-    quiet();
+    quiet(true);
+    if (!run.player.out) voices.finish();
     tone(1050);
     if (run.qualifying) {
       show((run.player.out ? txt("Ritiro · P","Retired · P") : txt("Qualifiche · P", "Qualifying · P")) + run.position,
@@ -1030,6 +1041,8 @@
       // falls through
       case "wear":
       case "qualifying":
+      case "commentary":
+      case "teamRadio":
         cfg[a] = !cfg[a];
         save("game", cfg);
         setup();
@@ -1398,6 +1411,7 @@
     pedal.brake = lerp(pedal.brake, run.onLimiter ? +p.brakes : p.pressure, f);
   }
   const qualifyingCard = AP.qualifying.card(txt, fmt);
+  const timingTower = AP.tower.board(txt, fmt);
   function hud() {
     let p = run.player,
       s = run.sample,
@@ -1448,8 +1462,10 @@
     if (!$("gapBox").hidden) $("gap").textContent = "+" + run.sectorGap.toFixed(3) + " s";
     $("quali").hidden = !run.qualifying;
     $("splits").hidden = run.qualifying;
-    $("timing").hidden = run.qualifying && !fps && !diagnostics;
+    $("tower").hidden = !run.race;
+    $("timing").hidden = (run.qualifying || run.race) && !fps && !diagnostics;
     if (run.qualifying) qualifyingCard(run);
+    if (run.race) timingTower(run);
     const elapsed = run.time - run.lapStart;
     $("timer").textContent = fmt(run.qualifying ? Math.max(0,600 - run.t) : run.race ? run.time : elapsed);
     $("lap").textContent = (p.outLap ? "OUT LAP" : run.qualifying ? (run.t>=600 ? txt("ULTIMO GIRO","FINAL LAP") : "Q" + (p.completed+1)) :
@@ -1632,6 +1648,7 @@
       }
     } else if (state==="flag") {
       const done=run.coolDown(dt);
+      voices.update(run,dt);
       world.render({run,count},cfg);
       wetFx(now);
       hud();
@@ -1696,6 +1713,7 @@
           }
         }
       }
+      if (state==="drive") voices.update(run,dt);
       world.render({ run, count }, cfg);
       if (picking==="red") {
         $("inside").querySelector(".stop-clock").textContent=Math.ceil(run.red.remaining-3)+" s";
