@@ -157,6 +157,17 @@
   const underpass={centre:crossing,half:6.5,radius:5.00,spring:5.25};
   const gateway={centre:gate,half:2.6,radius:3.98,spring:4.4};
   const passages=[underpass,gateway];
+  // Height gained at a steady grade g, eased in and out of the grades
+  // of the road at both ends.
+  function climb(a, b, ease, y, top, ga=0, gb=0) {
+    const g=(top-y-(ga+gb)*ease/2)/(b-a-ease);
+    return s => {
+      const t=s-a, q=b-s;
+      if (t<ease) return y+ga*t+(g-ga)*t*t/(2*ease);
+      if (q<ease) return top-gb*q-(g-gb)*q*q/(2*ease);
+      return y+(ga+g)*ease/2+g*(t-ease);
+    };
+  }
   function trackFrom(data) {
     const approach = 520, junction = 1186;
     function elevation(s) {
@@ -164,35 +175,19 @@
       return lerp(data.points[i][2], data.points[i + 1][2], u - i);
     }
     const bankEnd=1328, deck=elevation(bankEnd), floor=elevation(1200)-9.6;
-    // Height gained at a steady grade g, eased in and out of the grades
-    // of the road at both ends.
-    function climb(a, b, ease, y, top, ga=0, gb=0) {
-      const g=(top-y-(ga+gb)*ease/2)/(b-a-ease);
-      return s => {
-        const t=s-a, q=b-s;
-        if (t<ease) return y+ga*t+(g-ga)*t*t/(2*ease);
-        if (q<ease) return top-gb*q-(g-gb)*q*q/(2*ease);
-        return y+(ga+g)*ease/2+g*(t-ease);
-      };
-    }
     const slope = s => (elevation(s+4)-elevation(s-4))/8;
-    // From the underpass to Corso Mazzini the grade never exceeds 8.4%.
-    // The first ramp carries on along Lungotronto Bartolomei. The second
-    // runs from Largo del Cremore to Via Clementi, up to 2.7 m above and
-    // 1.7 m below the survey. The corner at Via Cairoli is shorter than
-    // its stations, so the steady grade stays at 7.6%.
-    const landing=1278, town=[1350,1655];
-    const ramp=climb(crossing,landing,24,floor,deck);
+    // Only the lower road climbs. Meet the level bridge deck with
+    // zero grade at the merge, then stay level through Intervineas.
+    const ramp=climb(crossing,junction,0.17*(junction-crossing),floor,deck);
+    // Keep the gentler second climb from Largo del Cremore to Via Clementi.
+    const town=[1350,1655];
     const uphill=climb(...town,40,...town.map(elevation),...town.map(slope));
-    // The upper street comes down from Ponte Nuovo to meet the race road
-    // at the right-hander.
-    const lane=climb(crossing+underpass.half+2,junction,14,deck,ramp(junction));
     // Keep the survey ties at Matteotti and Intervineas. Between them
     // the hairpins lose the height, leaving a gentle fall towards the arch.
     function profile(s, y) {
       if (s > town[0] && s < town[1]) return uphill(s);
       if (s < 270 || s > bankEnd) return y;
-      if (s >= landing) return deck;
+      if (s >= junction) return deck;
       if (s < approach) {
         const t = (s - 270) / (approach - 270);
         return lerp(elevation(270), floor + 0.9, smooth(t)) -
@@ -201,16 +196,12 @@
       if (s <= crossing) return floor + 0.9 * (1 - smooth((s - approach) / (crossing - approach)));
       return ramp(s);
     }
-    function upper(s) {
-      if (s <= crossing+underpass.half+2) return deck;
-      return s < junction ? lane(s) : s < landing ? ramp(s) : deck;
-    }
     const tufilla = {
       crossing, approach, junction, bankEnd, deck, floor, oldBridge: 1027, radius:underpass.radius, spring:underpass.spring,
       underpass, gateway, passages,
-      landing, town, upper,
+      town,
       bankRise(p) {
-        return (upper(p.s) - p.y) * smooth((p.s - 492) / 32);
+        return (deck - p.y) * smooth((p.s - 492) / 32);
       },
     };
     // Smooth only the affected stretches, keeping the surveyed joins and timing distances.
@@ -550,5 +541,5 @@
     if (s>=3268 && s<3325) return side>0 && s>=3297 && s<3311;
     return Math.abs(s-crossing)>underpass.half && Math.abs(s-gate)>gateway.half;
   }
-  global.AP = { trackFrom, arringoKerb, shoulder, bevel, protection, axles, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
+  global.AP = { trackFrom, climb, arringoKerb, shoulder, bevel, protection, axles, limits, mod, clamp, lerp, smooth, runoff, offTrack, pitRules, hasBarrier, sectors, sectorColors, drsLines, pitExit };
 })(globalThis);

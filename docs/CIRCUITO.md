@@ -97,14 +97,15 @@ A Porta Romana le due arcate si appoggiano alla casa sul lato sud di piazza Cecc
 
 ### La salita da Porta Tufilla a Corso Mazzini
 
-La pendenza massima scende dal 16,7% all’8,3%. Il dislivello complessivo resta di circa 37 m, distribuito su un tratto più lungo.
+Nel modello la strada superiore resta in piano a 135,71 m dalla rotatoria di piazza Giacomini fino a Santa Maria Intervineas. Via Porta Tufilla risale dai 121,65 m del sottopasso di Ponte Nuovo e raggiunge questa quota alla curva di immissione. Per recuperare 14,06 m nei 101,5 m disponibili, la rampa inferiore raggiunge il 16,7% e si raccorda in piano alle due estremità.
 
-| Tratto | Prima | Adesso |
-| --- | --- | --- |
-| Dal sottopasso di Ponte Nuovo a Lungotronto Bartolomei | 14 m in 100 m, poi 140 m in piano | 14 m in 195 m |
-| Da Largo del Cremore a via Clementi | Fino al 12,5% | 7,6% costante, 8,3% al centro della curva di via Cairoli |
+| Tratto di pista | Profilo nel gioco |
+| --- | --- |
+| Sottopasso – immissione, km 1,0845–1,186 | Salita con raccordi di circa 17 m |
+| Lungo Tronto Bartolomei, km 1,186–1,328 | 142 m in piano |
+| Largo del Cremore – via Clementi, km 1,350–1,655 | 7,6% costante, 8,3% al centro della curva di via Cairoli |
 
-La strada che scende da Ponte Nuovo accanto alla porta si ricongiunge alla pista alla curva a destra. Gli edifici affacciati si spostano in altezza insieme alla strada.
+Fuori pista, corso Trento e Trieste scende verso piazza Santa Maria Intervineas. Il profilo segue gli incroci OSM e distribuisce il dislivello su circa 278 m, con un tratto centrale al 9,3% e raccordi progressivi. Queste pendenze sono stime di gioco basate sui vincoli della scena e sui riferimenti fotografici.
 
 ### Umberto I e la torre
 

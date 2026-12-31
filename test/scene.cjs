@@ -250,8 +250,8 @@ for (let s=120;s<=450;s++) {
 for (const [s,...levels] of [
   [610,121.9157,122.3227,126.5787], [780,121.5866,121.8284,126.3048],
   [950,121.2101,121.4319,126.0452], [1080,121.0453,121.2895,126.3763],
-  [1130,118.0582,123.7427,129.9328], [1190,117.6236,128.7088,129.0308],
-  [1270,133.1589,134.937,135.2]
+  [1130,119.4973,127.0862,132.7204], [1190,119.5275,135.0645,135.3328],
+  [1270,133.1995,135.0645,135.3126]
 ]) {
   const p=tr.at(s);
   for (const [i,d] of [-12,0,14].entries())
@@ -319,13 +319,14 @@ AP.landmarks.bridges({
   },
 }, tr, land);
 assert(foundDeck);
-// Sample between sections as well as on them. The upper street now
-// descends from the bridge while the circuit below climbs towards it.
+// Sample between sections as well as on them. The upper street
+// stays level while the circuit below climbs towards it.
 const {road,sections,lane:upperLane}=land.promenade;
 assert.equal(road.length,159);
 for(let i=1;i<sections.length;i++) {
   const from=sections[i-1][0],to=sections[i][0];
   assert(from[0]>to[0]);
+  assert(Math.abs(to[1]-tr.tufilla.deck)<0.001);
   const strip=upperLane(road[i]);
   if(strip) assert(strip[0][2]>=road[i].z && strip[1][2]<=to[2]);
   for(let j=0;j<=4;j++) {
@@ -343,6 +344,27 @@ assert.equal(rings.length,2);
 for(const [, ,pts] of rings) for(const [x,z] of pts) {
   const h=land.streetLevel(x,z);
   assert(h>land.high(x,z) && Math.abs(h-tr.tufilla.deck)<0.3,"Giacomini ring buried");
+}
+// Walk both pavements and the centreline through the OSM junctions.
+// The former DEM step near Via Vidacilio affected all three.
+const corso=file("geo/osm.json").roads.filter(r=>r[3]==="Corso Trento e Trieste");
+for(const offset of [-4,0,4]) {
+  const level=(x,z)=>land.streetLevel(x+offset,z);
+  assert(Math.abs(level(-425.4,-290)-tr.tufilla.deck)<0.5);
+  assert(Math.abs(level(-413,-29.7)-158.8)<0.25);
+  for(const [,,line] of corso) for(let j=1;j<line.length;j++) {
+    const [x,z]=line[j], [u,v]=line[j-1];
+    if(v>0) continue;
+    const steps=Math.ceil(v-z);
+    let last=level(x,z);
+    for(let i=1;i<=steps;i++) {
+      const a=AP.lerp(x,u,i/steps), b=AP.lerp(z,v,i/steps);
+      const h=level(a,b), grade=(h-last)*steps/(v-z);
+      assert(grade>=-0.005 && grade<0.10,"Corso grade at "+b);
+      assert(h>land.high(a+offset,b),"Buried Corso paving at "+b);
+      last=h;
+    }
+  }
 }
 const buildings = file("geo/osm.json").buildings;
 assert(!AP.landmarks.romanSite(buildings[919][2]), "The house beside Porta Gemina must stay");
@@ -411,7 +433,7 @@ for (const [, , poly] of ruins) {
 const depth = (p) => p.y - land.high(p.x, -390);
 assert(Math.abs(depth(crossing) - depth(tr.at(1010))) < 0.15);
 assert(Math.abs(crossing.y + tr.tufilla.bankRise(crossing) - tr.tufilla.deck) < 0.01);
-// The street from the bridge comes down to the road at the right-hander.
+// The lower road reaches the upper street at the right-hander.
 assert(tr.tufilla.bankRise(tr.at(1147)) > 4 && Math.abs(tr.tufilla.bankRise(tr.at(1186))) < 0.05);
 assert(crossing.y + tr.tufilla.spring + tr.tufilla.radius < tr.tufilla.deck - 0.9);
 for (let s = 270; s <= tr.tufilla.bankEnd; s++) {

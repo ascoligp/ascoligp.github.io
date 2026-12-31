@@ -17,15 +17,19 @@ for (let s = 520; s <= 1084; s++)
 for (const p of tr.pit.nodes) if (p.s < 120) assert(Math.abs(p.k) < 0.07);
 assert.equal(tr.at(1147).w,3.98);
 assert.equal(tr.at(1085).w,5);
-for(let s=1280;s<=1326;s++) assert(Math.abs(tr.at(s).y-tr.tufilla.deck)<0.001);
-assert(tr.at(1280).y-tr.at(1085).y>13);
-// The climb from the underpass to Corso Mazzini used to reach 16.7%.
-// It must stay within half of that, without a step or a descent.
+const {junction,deck,bankEnd}=tr.tufilla;
+assert(Math.abs(tr.at(junction).y-deck)<0.01);
+for(let s=junction+1;s<bankEnd-1;s++) assert(Math.abs(tr.at(s).y-deck)<0.001);
+assert(deck-tr.at(1085).y>13);
+// The short lower ramp ends at the junction. The climb after
+// Intervineas keeps the tighter grade and curvature limits.
 for(let s=1085;s<=1860;s++) {
   const rise=tr.at(s+1).y-tr.at(s).y;
-  assert(rise>-0.001 && rise<0.0836,"Slope at "+s);
-  assert(tr.at(s).grade<0.0836,"Grade at "+s);
-  assert(Math.abs(tr.at(s+4).y-2*tr.at(s).y+tr.at(s-4).y)<0.06,"Crest at "+s);
+  const limit=s<junction ? 0.168 : 0.0836;
+  assert(rise>-0.001 && rise<limit,"Slope at "+s);
+  assert(tr.at(s).grade<limit,"Grade at "+s);
+  const bend=tr.at(s+4).y-2*tr.at(s).y+tr.at(s-4).y;
+  assert(Math.abs(bend)<(s<junction+5 ? 0.18 : 0.06),"Crest at "+s);
 }
 // The line clears the Baptistery before using the space beside the new landing.
 for(let s=3294;s<=3319;s+=0.25) assert(tr.at(s).w>=2.85);

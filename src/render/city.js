@@ -7,7 +7,7 @@
   // Join the city to the BACK of the upper promenade. Measure inland
   // from the surveyed road, never from the river or the old DEM hollows.
   function joinCentre(X,Z,H,tr,high,nearest) {
-    const { upper }=tr.tufilla;
+    const { deck }=tr.tufilla;
     // Parallel sections into town cannot cross on the two tight bends.
     // In this frame u is constant along each section and decreases along
     // the whole road. Use the local tangent to preserve the bank width.
@@ -39,11 +39,37 @@
         if (margin<=22) continue;
         const run=(end-d)/scale;
         const top=high(x-skew*run,z+run);
-        const street=upper(s), level=lerp(street,Math.max(street,top),Math.max(0,d-start)/(end-start));
+        const level=lerp(deck,Math.max(deck,top),Math.max(0,d-start)/(end-start));
         const weight=AP.smooth((s-515)/57)*AP.smooth((1328-s)/55)*
           AP.smooth(Math.min(d-start+2,margin-22)/2)*AP.smooth((end-d)/7);
         const index=j*X.length+i;
         H[index]=lerp(H[index],Math.max(H[index],level),weight);
+      }
+    }
+  }
+
+  // The DEM climbs over rooftops just outside Piazza Santa Maria
+  // Intervineas. Grade the Corso as far as Via Cino del Duca. The axis
+  // follows the OSM junctions, with Z increasing towards the centre.
+  function gradeCorso(X,Z,H,tr,osm,surface) {
+    const axis=osm.roads.filter(r=>r[3]==="Corso Trento e Trieste" ||
+      r[3]==="Piazza Santa Maria Intervineas").flatMap(r=>r[2]).filter(([,z])=>z<0).sort((a,b)=>a[1]-b[1]);
+    const start=-308, [endX,end]=axis.at(-1);
+    const grade=AP.climb(start,end,28,tr.tufilla.deck-0.34,surface(endX,end));
+    for(let j=0;j<Z.length;j++) {
+      const z=Z[j];
+      if(z<=start || z>=end) continue;
+      const k=axis.findIndex(p=>p[1]>=z);
+      const [x0,z0]=axis[k-1], [x1,z1]=axis[k];
+      const centre=lerp(x0,x1,(z-z0)/(z1-z0)), y=grade(z);
+      const along=AP.smooth(Math.min((z-start)/10,(end-z)/26));
+      for(let i=0;i<X.length;i++) {
+        const d=Math.abs(X[i]-centre);
+        if(d>=90) continue;
+        // Keep both pavements on the same cross section, blending the
+        // side streets and courtyards back into the existing hillside.
+        const index=j*X.length+i;
+        H[index]=lerp(H[index],y,along*AP.smooth((90-d)/80));
       }
     }
   }
@@ -69,17 +95,18 @@
     // Deeper lots already had tall downhill basements. Preserve their
     // exposed height relative to the lowest corner of each footprint.
     for (const [id,datum] of previous) block([id],datum);
+    // Packed basements at the north end of the Corso predate the DEM
+    // hollow. Use their own survey datum so the balconies clear the walk.
+    for(const [id,datum] of [[144,136.69],[146,140.47],[151,145.38],[154,135.82],[159,149.61]])
+      block([id],datum);
     // The fronts on Lungotronto Bartolomei and up to Via Cairoli open
     // straight onto the road. Terraced plots move as a single block.
     for (const ids of [[181],[186,195],[201,206],[217],[226],
       [198,202],[236],[245],[269,273],[287],[293],[336],[352,368],[367],[308],[275],[254]])
       block(ids,0,frontage(ids));
-    // Those beside the gate face the street coming down from the bridge.
-    for (const [id,datum] of [[234,128.88],[246,128.41],[251,128.41]]) {
-      const levels=osm.buildings[id][2].map(([x,z])=>nearest(x,z))
-        .filter(({p,d})=>p && d<p.w+17).map(({p})=>tr.tufilla.upper(p.s));
-      block([id],datum,(Math.min(...levels)+Math.max(...levels))/2-0.28);
-    }
+    // The plots beside Porta Tufilla face the level upper street.
+    for (const [id,datum] of [[234,128.88],[246,128.41],[251,128.41]])
+      block([id],datum,tr.tufilla.deck-0.28);
     block([297,309],128.35);
     block([435],127.51);
     block([535,543],123.79);
@@ -190,7 +217,7 @@
             y = lerp(y, p.y - 0.15 - r * 0.06, taper * blend);
           } else {
             const rise = AP.smooth((r - 5.7) / 8.5);
-            const bank = lerp(p.y - 0.4, tr.tufilla.upper(p.s), rise);
+            const bank = lerp(p.y - 0.4, tr.tufilla.deck, rise);
             y = lerp(y, bank, taper * AP.smooth((31 - r) / 10));
           }
         }
@@ -200,7 +227,7 @@
         if (p && p.s>1100 && p.s<1348) {
           const left=(z-p.z)*p.dx < (x-p.x)*p.dz;
           const weight=AP.smooth((p.s-1100)/28)*AP.smooth((1348-p.s)/20);
-          const level=left ? lerp(p.y-0.65,tr.tufilla.upper(p.s)-0.26,AP.smooth((d-p.w-5)/7)) : p.y-0.65;
+          const level=left ? lerp(p.y-0.65,tr.tufilla.deck-0.26,AP.smooth((d-p.w-5)/7)) : p.y-0.65;
           y=lerp(y,level,weight*AP.smooth(((left?32:16)-d)/9));
         }
       }
@@ -218,9 +245,14 @@
     }
     const secondRow=[141,152,178,180,188,196,242,265,278,291,296,335,383,431,
       516,557,578,604,622,625,630,634,683,684,686];
+    // Blocks along Corso Trento e Trieste with the same datum as the
+    // original terrain. The first row by the square is handled separately.
+    secondRow.push(5,8,10,11,19,20,27,28,29,33,41,46,50,54,60,65,73,
+      76,77,86,88,89,102,103,105,112,115,116,117,119,126,127,128);
     const previous=secondRow.map(id=>[id,Math.min(...osm.buildings[id][2].map(
       ([x,z])=>surface(x,z)))]);
     joinCentre(east,south,heights,tr,high,nearest);
+    gradeCorso(east,south,heights,tr,osm,surface);
     // A single platform for the roundabout and all three exits.
     // Fade back into the inland slope beyond the south kerb.
     for(let j=0;j<south.length;j++) {

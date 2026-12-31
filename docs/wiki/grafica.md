@@ -12,7 +12,7 @@ Three.js con script classici, senza moduli. `createWorld` costruisce la scena un
 | `src/render/aerial.js` | Elicottero e droni TV | `posts`, `flight`, `cruise` |
 | `src/render/crew.js`, `src/render/pit-suit.js` | Squadra ai box e pose | `pitCrew`, `corner`, `pitSuit` |
 | `src/render/geometry.js` | Materiali disegnati su canvas e unione delle geometrie | `materials`, `batches`, `at`, `adj`, `tex`, `lit`, `pane` |
-| `src/render/city.js` | Terreno, tetti, isolati generici | `landBuilder`, `city`, `hipRoof`, `neighbourhood` |
+| `src/render/city.js` | Terreno, raccordo di corso Trento e Trieste, basamenti, tetti, isolati generici | `landBuilder`, `gradeCorso`, `foundations`, `city`, `hipRoof`, `neighbourhood` |
 | `src/render/model.js` | Città modellata in `geo/city.bin` | `load`, `parse`, `build` |
 | `src/render/landmarks.js` | Ponti, piazza Giacomini, Porta Tufilla, Porta Gemina, campanile, lampioni | `gate`, `bridges`, `promenade`, `giacomini`, `romana`, `campanile`, `streetLights` |
 | `src/render/sector.js` | Tufilla, Lungotronto, fiumi, Campo Squarcia, statua di Rozzi, ombre fisse del sole anche sulle auto | `buildings`, `grade`, `rivers`, `squarcia`, `rozzi`, `sunlight`, `cover` |
