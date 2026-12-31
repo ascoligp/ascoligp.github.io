@@ -83,6 +83,12 @@ Per la [scalinata Giacomo Leopardi](https://www.openstreetmap.org/way/54990921) 
 
 ![Scalinata Giacomo Leopardi vista dal rettilineo](circuito/leopardi.jpg)
 
+### Da via Vecchi ai box e dal Tronto al centro
+
+Il piano superiore di via Candido Augusto Vecchi coincide con lo sbarco della scalinata. Nel modello, 52 alzate da 15 cm portano da 156,16 a 163,96 m. I giardini sul lato sinistro di viale De Gasperi seguono la discesa verso il Campo dei Giochi, con muri di contenimento e un varco in corrispondenza di via San Germano. Le quote intermedie sono stime ricavate dalle viste satellitari e dalle strade del gioco.
+
+Tra via Porta Tufilla e Lungo Tronto Bartolomei il raccordo parte dietro la passeggiata e sale verso il centro lungo sezioni rettilinee. La strada e la sponda conservano il profilo precedente. Gli edifici interessati si spostano per isolato, mantenendo allineati basamenti, finestre e coperture.
+
 ### Umberto I e la torre
 
 Tra via Pietro Marucci e via Emidio Clementi, le due facciate della scuola condividono il basamento in travertino e le fasce di pietra che seguono lo spigolo. La foto di riferimento ha guidato la scelta del mattone, le cornici delle finestre e la sommità chiara ad archi. Il portone alla base della torre e la distanza fra le finestre sono ricostruzioni indicative.
