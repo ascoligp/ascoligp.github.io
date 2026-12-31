@@ -164,6 +164,7 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
     assert(panel() && saved()[name] === false);
     await act(name);
   }
+  assert(els.inside.innerHTML.indexOf('data-act="commentary"') < els.inside.innerHTML.indexOf("data-keyname"), "the voices are at the top of the panel");
   for (const name of ["wear","qualifying"]) {
     await act(name);
     assert(panel() && saved()[name]);
