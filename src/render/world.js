@@ -139,17 +139,24 @@
     });
     let pixels = Math.min(global.devicePixelRatio || 1.25, 1.55),
       coef = 1,
+      tuning = {},
       lastW = 0,
       lastH = 0,
       curWeather = -1;
     let fog = new T.FogExp2(0xe4e9e9, 0.00109);
     scene.fog = fog;
     const service=AP.pitCrew(scene,renderer,camera);
+    // Canvas pixels per CSS pixel. The benchmark can halve it or ask for the display's own.
+    function density() {
+      const area = innerWidth * innerHeight;
+      if (tuning.native) return Math.min(global.devicePixelRatio || 1, Math.sqrt(12e6 / area));
+      return Math.min(pixels, Math.sqrt(2350000 / area)) * coef * (tuning.half ? 0.5 : 1);
+    }
     function size() {
       const w = innerWidth,
         h = innerHeight;
       camera.aspect = w / h;
-      const scale = Math.min(pixels, Math.sqrt(2350000 / (w * h))) * coef;
+      const scale = density();
       if (w !== lastW || h !== lastH || renderer.getPixelRatio() !== scale) {
         renderer.setPixelRatio(scale);
         renderer.setSize(w, h, false);
@@ -160,7 +167,7 @@
     const overcast = new T.Color();
     function condition(w, run) {
       const warm = w === 1, clouds = run?.clouds ?? +(w === 2), water = run?.water ?? clouds;
-      if (shadow) shadow.value = (warm ? 0.53 : 0.46) * (1 - 0.82 * clouds);
+      if (shadow) shadow.value = tuning.shadows === false ? 0 : (warm ? 0.53 : 0.46) * (1 - 0.82 * clouds);
       const key = warm ? -2 : Math.round(clouds * 200) * 201 + Math.round(water * 200);
       if (key === curWeather) return;
       curWeather = key;
@@ -355,6 +362,11 @@
       render,
       scale(v) {
         coef = clamp(v, 0.48, 1);
+      },
+      // Options measured by ui/bench.js. No argument restores the game's own.
+      tune(options = {}) {
+        tuning = options;
+        return density();
       },
       renderer,
     };

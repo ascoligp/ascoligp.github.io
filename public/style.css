@@ -506,6 +506,19 @@ kbd {
   border-radius: 4px;
   background: #ffffff10;
 }
+#benchText {
+  width: 100%;
+  margin-top: 18px;
+  padding: 10px 12px;
+  color: #d5dce5;
+  background: #0007;
+  border: 1px solid #ffffff20;
+  border-radius: 8px;
+  font: 13px/1.45 monospace;
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
+}
 .record {
   font: italic 800 58px Race;
   color: #fff;

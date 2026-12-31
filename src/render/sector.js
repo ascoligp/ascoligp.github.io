@@ -778,8 +778,8 @@
         ` + shader.fragmentShader.replace("#include <opaque_fragment>", `
             // Every surface is drawn on both sides. The one turned away from
             // the sun needs no map, and a slope climbs across the filter.
-            float facing = gl_FrontFacing ? towardsSun : -towardsSun, shade = 1.;
-            if (facing > 0.) {
+            float facing = gl_FrontFacing ? towardsSun : -towardsSun, shade = shadeAmount > 0. ? 1. : 0.;
+            if (facing > 0. && shade > 0.) {
               float climb = min(sqrt(1.-min(facing*facing,1.))/facing,5.);
               float fine = 1.-smoothstep(.47,.495,sunEdge(lapCoord.xy));
               float margin = sunEdge(cityCoord.xy), cover = 0.;
