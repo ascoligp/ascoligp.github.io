@@ -163,7 +163,7 @@ AP.sound = function (cfg, isDriving) {
     source.start();
   }
   // The recorded clip of a sentence of ui/lines.js. The engineer goes through the narrow band of a radio.
-  async function play({ id, channel }, language, ended) {
+  async function play({ id, channel, language }, ended) {
     const token = call, { ctx } = audio, holder = voice = { stop() {} };
     const done = () => {
       if (voice !== holder) return;
@@ -195,7 +195,7 @@ AP.sound = function (cfg, isDriving) {
     } catch { done(); }
   }
   // The voice of the device reads the sentence, lower and slower for the engineer.
-  function read({ text, channel }, language, ended) {
+  function read({ text, channel, language }, ended) {
     const words = new SpeechSynthesisUtterance(text), engineer = channel === "radio";
     words.lang = language === "it" ? "it-IT" : "en-GB";
     words.rate = engineer ? 1.1 : 1.2;
@@ -212,13 +212,13 @@ AP.sound = function (cfg, isDriving) {
     words.onend = words.onerror = finish;
     speech.speak(words);
   }
-  function say(line, language, ended) {
+  function say(line, ended) {
     stopRadio();
     if (!cfg.audio) return;
-    if (AP.lines.recorded[language]) { if (audio) play(line, language, ended); }
+    if (AP.lines.recorded[line.language][line.channel]) { if (audio) play(line, ended); }
     else if (speech) {
       if (line.channel === "radio") tone(1200);
-      read(line, language, ended);
+      read(line, ended);
     }
   }
   const speaking = () => !!voice;

@@ -1,6 +1,7 @@
-// Lists the sentences to record as JSON: node tools/voices/script.mjs it|en
-// Each entry has the name of the clip (id), the channel (tv or radio) and the text.
+// Lists the sentences to record as JSON: node tools/voices/script.mjs it tv | en tv | en radio
+// Each clip goes to public/assets/voice/<language>/<id>.mp3.
 import "../../src/simulation/track.js";
 import "../../src/simulation/field.js";
 import "../../src/ui/lines.js";
-console.log(JSON.stringify(AP.lines.script(process.argv[2] || "it"), null, 1));
+const [language = "it", channel = "tv"] = process.argv.slice(2);
+console.log(JSON.stringify(AP.lines.script(language, channel), null, 1));

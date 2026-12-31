@@ -1,4 +1,4 @@
-// Every sentence of the race commentary (tv) and of the race engineer (radio), in Italian and English.
+// Every sentence of the race commentary (tv), in Italian and English, and of the race engineer (radio), in English.
 // Each one can be recorded: AP.lines.script lists them with the name of the clip.
 (function () {
   // Priority: 4 interrupts, 3 waits its turn for a while, 2 only if there is room, 1 fills the silence.
@@ -67,72 +67,71 @@
       ["Piazza Arringo, sotto la cattedrale di Sant'Emidio.", "Piazza Arringo, right below the cathedral of Sant'Emidio."],
       ["Ecco Piazza Arringo, nel cuore della città delle cento torri.", "This is Piazza Arringo, in the heart of the city of a hundred towers."]],
   };
+  // As in real racing, the radio is always in English.
   const radio = {
     ready: [3, 0,
-      ["Radio ok. Buona gara.", "Radio check. Have a good race."]],
+      "Radio check. Have a good race."],
     place: [2, 30,
-      ["Sei {place}.", "You are {place}."]],
+      "You are P {place}."],
     drs: [2, 60,
-      ["Sei sotto il secondo, hai il DRS.", "You are within a second. DRS is available."]],
+      "You are within a second. DRS is available."],
     behind: [2, 45,
-      ["Attento, ce l'hai alle spalle. Difenditi.", "Careful, he is right behind you. Defend."]],
+      "Careful, the car behind is very close. Defend."],
     tyres: [3, 60,
-      ["Gomme al limite, pensiamo alla sosta.", "The tyres are finished. Think about a stop."]],
+      "The tyres are finished. Think about a stop."],
     clouds: [3, 90,
-      ["Radar aggiornato, sta arrivando la pioggia.", "Radar update. Rain is on the way."]],
+      "Radar update. Rain is on the way."],
     wets: [3, 60,
-      ["La pista è bagnata, rientra per le gomme da pioggia.", "The track is wet. Box for wet tyres."]],
+      "The track is wet. Box for wet tyres."],
     slicks: [3, 60,
-      ["La pista si asciuga, è il momento delle slick.", "The track is drying. It's time for slicks."]],
+      "The track is drying. It's time for slicks."],
     yellow: [3, 20,
-      ["Bandiera gialla, rallenta. Niente sorpassi.", "Yellow flag, slow down. No overtaking."]],
+      "Yellow flag, slow down. No overtaking."],
     blue: [3, 20,
-      ["Bandiera blu, lascia passare.", "Blue flag, let him through."]],
+      "Blue flag, let the faster car through."],
     penalty: [3, 10,
-      ["Abbiamo preso una penalità.", "We have a time penalty."]],
+      "We have a time penalty."],
     limits: [2, 20,
-      ["Attento ai limiti della pista.", "Watch the track limits."]],
+      "Watch the track limits."],
     damage: [3, 30,
-      ["Abbiamo un danno. Valuta la sosta.", "We have damage. Consider a stop."]],
+      "We have damage. Consider a stop."],
     last: [3, 0,
-      ["Ultimo giro, dai tutto.", "Last lap, give it everything."]],
+      "Last lap, give it everything."],
     won: [4, 0,
-      ["Hai vinto! Grandissimo!", "You won! What a drive!"]],
+      "You won! What a drive!"],
     podium: [4, 0,
-      ["È podio! Bravissimo!", "That's a podium! Brilliant job!"]],
+      "That's a podium! Brilliant job!"],
     done: [4, 0,
-      ["Bandiera a scacchi. Bel lavoro, porta l'auto ai box.", "Chequered flag. Good job, bring the car home."]],
+      "Chequered flag. Good job, bring the car home."],
     best: [3, 0,
-      ["Miglior giro! Continua così.", "That's your best lap! Keep it up."]],
+      "That's your best lap! Keep it up."],
     invalid: [2, 20,
-      ["Giro annullato, riprova.", "Lap deleted. Go again."]],
+      "Lap deleted. Go again."],
     minutes: [3, 0,
-      ["Mancano due minuti alla fine.", "Two minutes left."]],
+      "Two minutes left."],
   };
-  const places = [["primo", "first"], ["secondo", "second"], ["terzo", "third"], ["quarto", "fourth"], ["quinto", "fifth"],
-    ["sesto", "sixth"], ["settimo", "seventh"], ["ottavo", "eighth"], ["nono", "ninth"], ["decimo", "tenth"],
-    ["undicesimo", "eleventh"], ["dodicesimo", "twelfth"]];
+  const places = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
   const channels = { tv, radio };
-  const lang = (language) => +(language === "en");
   const variants = (channel, key) => channels[channel][key].length - 2;
   // One sentence, with the name of its clip. who is the sestiere from 0 to 5, or the place from 1 to 12.
-  function line(language, channel, key, variant, who) {
-    const pair = channels[channel][key][2 + variant], open = /\{(team|place)\}/.exec(pair[0])?.[1];
-    const name = !open ? "" : open === "team" ? AP.teams[who].name : places[who - 1][lang(language)];
-    return { id: [channel, key, variant, ...(open ? [who] : [])].join("-"), channel, text: pair[lang(language)].replace("{" + open + "}", name) };
+  function line(game, channel, key, variant, who) {
+    const source = channels[channel][key][2 + variant], language = channel === "radio" ? "en" : game;
+    const text = channel === "radio" ? source : source[+(language === "en")];
+    const named = /\{(team|place)\}/.test(text);
+    return { id: [channel, key, variant, ...(named ? [who] : [])].join("-"), channel, language,
+      text: named ? text.replace("{team}", AP.teams[who]?.name).replace("{place}", places[who - 1]) : text };
   }
-  // Everything to record for one language.
-  function script(language) {
+  // Every sentence of a channel, to record it.
+  function script(language, channel) {
     const all = [];
-    for (const channel in channels) for (const key in channels[channel])
-      for (let i = 0; i < variants(channel, key); i++) {
-        const source = channels[channel][key][2 + i][0];
-        const who = source.includes("{team}") ? AP.teams.map((_, t) => t) : source.includes("{place}") ? places.map((_, n) => n + 1) : [null];
-        for (const w of who) all.push(line(language, channel, key, i, w));
-      }
+    for (const key in channels[channel]) for (let i = 0; i < variants(channel, key); i++) {
+      const source = String(channels[channel][key][2 + i]);
+      const who = source.includes("{team}") ? AP.teams.map((_, t) => t) : source.includes("{place}") ? places.map((_, n) => n + 1) : [null];
+      for (const w of who) all.push(line(language, channel, key, i, w));
+    }
     return all;
   }
-  // A language becomes true when all its clips are in public/assets/voice. Until then the device reads the text.
-  const recorded = { it: false, en: false };
+  // True once all the clips of that voice are in public/assets/voice. Until then the device reads the text.
+  const recorded = { it: { tv: false }, en: { tv: false, radio: false } };
   AP.lines = { channels, variants, line, script, recorded };
 })();

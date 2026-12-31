@@ -267,7 +267,7 @@
         pick(cameraSetting(), cfg.camera),
         toggle("audio", "Audio", "", cfg.audio),
         toggle("commentary", txt("Telecronaca", "Commentary"), txt("Una voce racconta gara e qualifiche", "A voice follows the race and qualifying"), cfg.commentary),
-        toggle("teamRadio", "Team radio", txt("L’ingegnere ti parla in cuffia", "Your engineer talks to you"), cfg.teamRadio),
+        toggle("teamRadio", "Team radio", txt("L’ingegnere ti parla in inglese, come nelle gare vere", "Your engineer talks to you"), cfg.teamRadio),
         link("language", txt("Lingua", "Language"), txt("Italiano", "English")),
       ]) +
       (racing ? "<p>" + txt("Tipo di guida, modalità, meteo, danni e auto si cambiano dal menu principale.", "Change driving mode, session, weather, damage and car from the main menu.") + "</p>" : "") +
@@ -636,7 +636,7 @@
   }
   const { prepareAudio, quiet, tone, motor, radio, say, speaking } = AP.sound(cfg, () => state === "drive" || state === "retiring");
   const voices = AP.commentary.director({
-    say: (line, ended) => say(line, language, ended),
+    say,
     busy: speaking,
     wants: (channel) => cfg.audio && (channel === "tv" ? cfg.commentary : cfg.teamRadio),
     language: () => language,

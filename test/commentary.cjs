@@ -6,15 +6,16 @@ require("../src/ui/lines.js");
 require("../src/ui/commentary.js");
 const { script, line, recorded } = AP.lines;
 
-// Both languages have the same clips, and a sentence never shows its placeholder.
-const [it, en] = ["it", "en"].map(script);
+// Both languages have the same commentary clips, the radio is only in English, and no placeholder is left.
+const [it, en, radio] = [["it", "tv"], ["en", "tv"], ["en", "radio"]].map(([language, channel]) => script(language, channel));
 assert.deepEqual(it.map((l) => l.id), en.map((l) => l.id));
-assert.equal(new Set(it.map((l) => l.id)).size, it.length);
-for (const { id, text } of [...it, ...en]) assert(/^[^{}]{5,}[.!]$/.test(text) && !text.includes("undefined"), id);
-assert.equal(line("it", "radio", "place", 0, 3).text, "Sei terzo.");
+assert.equal(new Set([...en, ...radio].map((l) => l.id)).size, en.length + radio.length);
+for (const { id, text } of [...it, ...en, ...radio]) assert(/^[^{}]{5,}[.!]$/.test(text) && !text.includes("undefined"), id);
+assert.deepEqual(line("it", "radio", "place", 0, 3), { id: "radio-place-0-3", channel: "radio", language: "en", text: "You are P three." });
 assert.equal(line("en", "tv", "lead", 0, 5).text, "Sant’Emidio takes the lead!");
-for (const [language, list] of [["it", it], ["en", en]])
-  if (recorded[language]) for (const { id } of list) assert(fs.existsSync("public/assets/voice/" + language + "/" + id + ".mp3"), language + " " + id);
+assert(line("it", "tv", "lead", 0, 5).text.startsWith("Sant’Emidio passa"));
+for (const { id, language, channel } of [...it, ...en, ...radio])
+  if (recorded[language][channel]) assert(fs.existsSync("public/assets/voice/" + language + "/" + id + ".mp3"), language + " " + id);
 
 const tr = AP.trackFrom(JSON.parse(fs.readFileSync("public/geo/track.json", "utf8")));
 function stage(cfg, on = { tv: true, radio: true }) {
@@ -104,4 +105,4 @@ for (const [time, valid, key] of [[100, true, null], [98, true, "radio-best"], [
   if (key) assert(alone.heard(key), key);
   else assert.equal(alone.said.length, 0);
 }
-console.log("Commentary OK · " + it.length + " clips per language");
+console.log("Commentary OK · " + it.length + " commentary clips per language, " + radio.length + " for the radio");

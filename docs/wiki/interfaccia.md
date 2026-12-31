@@ -11,7 +11,7 @@
 | `src/ui/bench.js` | Prova delle prestazioni aperta con `?bench` | `variants`, `session`, `measure`, `race` |
 | `src/ui/audio.js` | Motore, gomme, toni, radio, voci | `motor`, `radio`, `say`, `tone`, `prepareAudio`, `quiet` |
 | `src/ui/commentary.js` | Regia di telecronaca e team radio: eventi, priorità, silenzi | `director`, `changed`, `began`, `speak` |
-| `src/ui/lines.js` | Frasi in italiano e inglese con priorità e attesa | `tv`, `radio`, `script`, `recorded` |
+| `src/ui/lines.js` | Frasi con priorità e attesa: telecronaca in due lingue, radio solo in inglese | `tv`, `radio`, `script`, `recorded` |
 | `src/ui/livery.js` | Colori dell'auto in copertina | `paintCover` |
 
 L'HTML è in `public/index.html`, lo stile in `public/style.css`. Lo sterzo analogico è in `ui/steer.js` ([fisica](fisica.md)).
@@ -22,7 +22,7 @@ L'HTML è in `public/index.html`, lo stile in `public/style.css`. Lo sterzo anal
 - **Testo in gara:** elementi con `id` in `index.html`, riempiti da `hud`. La via attuale è già in `street`, i settori in `drawMap` e `split0`–`split2`. In qualifica `timing` e `splits` lasciano il posto a `quali`, in gara `timing` lascia il posto a `tower`. `timing` resta per la prova a tempo, `?fps` e `?physics`.
 - **Classifica in gara:** `Trail` ricorda quando ogni auto è passata in ogni punto e va aggiornato a ogni fotogramma; le righe cambiano ogni mezzo secondo. Sugli schermi piccoli restano il primo e le auto vicine al giocatore (`compact`, classe `far`).
 - **Frase nuova:** variante in `lines.js`, sotto `tv` o `radio`. Un evento nuovo si riconosce in `commentary.js` con `began` (comincia) o `changed` (cambia e dura).
-- **Voci registrate:** `node tools/voices/script.mjs it` elenca nome e testo di ogni clip. I file vanno in `public/assets/voice/<lingua>/<nome>.mp3`, senza effetto radio perché lo aggiunge `play`; la cartella va aggiunta a `scripts/build.mjs`, le fonti a `docs/SOURCES.md` e la lingua messa a `true` in `recorded`. Finché è `false` legge la voce del dispositivo.
+- **Voci registrate:** `node tools/voices/script.mjs it tv` (oppure `en tv`, `en radio`) elenca nome e testo di ogni clip. I file vanno in `public/assets/voice/<lingua>/<nome>.mp3`, senza effetto radio perché lo aggiunge `play`; la cartella va aggiunta a `scripts/build.mjs`, le fonti a `docs/SOURCES.md` e la voce messa a `true` in `recorded`. Finché è `false` legge la voce del dispositivo.
 - **Mappa in gara:** `drawMap(true)` disegna su `liveMap`. Il percorso resta in cache in `mapLayer` e si ridisegna solo se cambiano colori o dimensioni; ciò che si muove va disegnato dopo.
 - **Tasto o pulsante:** attributo `data-act` e relativo `case` nel gestore dei clic; tasti nel gestore `keydown`; elenco dei comandi in `help`.
 
