@@ -77,3 +77,10 @@ The “Are you OK?” clip is original synthetic speech generated with Piper and
 (speaker 0, length scale 1.15). The [LibriTTS-R corpus](https://www.openslr.org/141/)
 by Koizumi et al. is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 The clip is resampled to mono 24 kHz with compression, radio filtering and synthetic static.
+
+## Commentary and engineer voices
+
+The clips in `public/assets/voice` are original synthetic speech made with
+[Qwen3-TTS](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign), licensed under
+[Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). Each voice was designed from a written
+description and imitates no real person. The sentences are in `src/ui/lines.js`.

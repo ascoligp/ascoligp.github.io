@@ -18,6 +18,7 @@ const types = {
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".wav": "audio/wav",
+  ".mp3": "audio/mpeg",
   ".png": "image/png",
   ".txt": "text/plain; charset=utf-8",
 };

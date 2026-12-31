@@ -7,7 +7,7 @@ await rm("dist", { recursive: true, force: true });
 await mkdir("dist");
 // Only ship runtime resources. Research exports must stay outside the web root.
 for (const path of [
-  "index.html", "style.css", "assets/grid.png", "assets/tv-aircraft.bin", "assets/covers", "assets/box.wav", "assets/are-you-ok.wav", "assets/stay-out.wav", "assets/fonts", "vendor",
+  "index.html", "style.css", "assets/grid.png", "assets/tv-aircraft.bin", "assets/covers", "assets/box.wav", "assets/are-you-ok.wav", "assets/stay-out.wav", "assets/voice", "assets/fonts", "vendor",
   "geo/credits.txt", "geo/city.bin", "geo/land.json", "geo/osm.json", "geo/roofs.json", "geo/track.json", "geo/satellite.jpg",
 ]) {
   await cp("public/" + path, "dist/" + path, { recursive: true });

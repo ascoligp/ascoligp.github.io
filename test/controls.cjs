@@ -158,6 +158,12 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   await act("lapStep", { val: 1 });
   assert(panel() && els.inside.innerHTML.includes("<output>4</output>"));
   await act("lapStep", { val: -1 });
+  for (const name of ["commentary","teamRadio"]) {
+    assert(els.inside.innerHTML.includes('data-act="' + name + '" aria-pressed="true"'), name);
+    await act(name);
+    assert(panel() && saved()[name] === false);
+    await act(name);
+  }
   for (const name of ["wear","qualifying"]) {
     await act(name);
     assert(panel() && saved()[name]);
