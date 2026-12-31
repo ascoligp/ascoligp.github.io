@@ -174,7 +174,10 @@ async function skylight() {
     const dome = new THREE.Mesh(box,new THREE.ShaderMaterial()), house = new THREE.Mesh(box,lit), tree = new THREE.Mesh(box,leaf);
     scene.add(dome,house,tree);
     let pictures = 0, slices = 0, target = null, waits = 0;
-    const renderer = { autoClear: true, clear() {}, setRenderTarget(t) { target = t; }, readRenderTargetPixels() {},
+    let alpha = 1, limit = 4096;
+    const renderer = { autoClear: true, clear() { assert.equal(alpha,0,"The sums must start from nothing"); },
+      getClearAlpha: () => alpha, setClearAlpha(v) { alpha = v; },
+      getContext: () => ({ MAX_3D_TEXTURE_SIZE: 1, MAX_TEXTURE_SIZE: 2, getParameter: () => limit }), setRenderTarget(t) { target = t; }, readRenderTargetPixels() {},
       render(what) {
         if (what !== scene) return void slices++;
         pictures++;
@@ -187,6 +190,9 @@ async function skylight() {
     assert(dome.visible && tree.visible && house.material === lit && renderer.autoClear && target === null);
     const shader = { uniforms: {}, ...THREE.ShaderLib.basic };
     lit.onBeforeCompile(shader);
+    assert.equal(alpha,1);
+    limit = 512;
+    assert.equal(await AP.ambient(renderer,scene,dome,tr,land.high,{}), null, "A small GPU keeps the even light");
     if (slow) assert(light === null && pictures === 5 && !slices && !shader.fragmentShader.includes("skyVolume"));
     else assert(light.amount.value === 1 && pictures === sky.length && slices > 0 && waits === 3 && shader.fragmentShader.includes("skyVolume,cell"));
   }

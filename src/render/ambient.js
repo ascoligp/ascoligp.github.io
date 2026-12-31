@@ -142,6 +142,8 @@
   async function ambient(renderer, scene, sky, tr, high, sun, rest) {
     const box = frame([...tr.nodes, ...tr.pit.nodes]);
     const wide = Math.ceil(box.width / cell / 2) * 2, deep = Math.ceil(box.depth / cell / 2) * 2;
+    const gl = renderer.getContext(), room = (name) => gl.getParameter(gl[name]);
+    if (room("MAX_3D_TEXTURE_SIZE") < wide || room("MAX_TEXTURE_SIZE") < tile[0] * across) return null;
     // Ground under the volume, one sample every 4 m.
     const cols = Math.ceil(box.width / 4), rows = Math.ceil(box.depth / 4), ground = new Uint16Array(cols * rows);
     let low = Infinity, top = -Infinity;
@@ -184,7 +186,7 @@
     screen.frustumCulled = false;
     slice.add(screen);
     const passes = [[seen, gather(box, floor, true)], [bounce, gather(box, floor, false)]];
-    const autoClear = renderer.autoClear;
+    const autoClear = renderer.autoClear, clearAlpha = renderer.getClearAlpha();
     let late = false, start = 0;
     for (let b = 0; b < batches; b++) {
       const towards = all.slice(b * views, (b + 1) * views), eyes = [];
@@ -222,7 +224,12 @@
         for (let k = 0; k < layers; k++) {
           u.level.value = height * (k / (layers - 1)) ** 2;
           renderer.setRenderTarget(target, k);
-          if (!b) renderer.clear(true, false, false);
+          // The game's canvas is opaque, and an opaque clear would fill the sums before they start.
+          if (!b) {
+            renderer.setClearAlpha(0);
+            renderer.clear(true, false, false);
+            renderer.setClearAlpha(clearAlpha);
+          }
           renderer.render(slice, camera);
         }
       }
