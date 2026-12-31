@@ -16,4 +16,6 @@ Ogni browser simula la propria auto con la stessa `Session` del gioco singolo; i
 
 In gara la classifica con i nomi è `boardList`, disegnata da `hud` in `src/ui/lobby.js`. La torre TV di `src/ui/tower.js` resta nascosta.
 
+La telecronaca di `src/ui/commentary.js` parla anche in una stanza, ma senza il giro veloce: `run.net` porta solo i tempi del proprio pilota.
+
 Protocollo, limiti e fasi di una stanza: `docs/MULTIPLAYER.md` su `develop`. Se cambi il formato dei messaggi aumenta `VERSION`.
