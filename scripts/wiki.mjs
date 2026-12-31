@@ -96,10 +96,11 @@ export function check({ root = fileURLToPath(new URL("../", import.meta.url)), r
 }
 
 // Pages whose files changed between base and ref after the page was last edited or confirmed. A commit confirms
-// pages with a line such as "Wiki-ok: gara, fisica". Merges are skipped: the commits they bring in count.
+// pages with a line such as "Wiki-ok: gara, fisica". A merge counts for the files
+// whose conflicts were resolved by hand: the rest comes from the commits it brings in.
 export function review({ root = fileURLToPath(new URL("../", import.meta.url)), base, ref = "HEAD", pages }) {
-  const commits = lines(git(root, "rev-list", "--no-merges", "--reverse", "--topo-order", base + ".." + ref)).map((id) => ({
-    id, files: lines(git(root, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", id)),
+  const commits = lines(git(root, "rev-list", "--reverse", "--topo-order", base + ".." + ref)).map((id) => ({
+    id, files: lines(git(root, "show", "--remerge-diff", "--format=", "--name-only", id)),
     confirmed: [...git(root, "show", "-s", "--format=%B", id).matchAll(/^Wiki-ok:(.*)$/gim)].flatMap((m) => m[1].split(/[\s,]+/)),
   }));
   const earlier = new Map();

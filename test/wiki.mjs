@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { check, review } from "../scripts/wiki.mjs";
-import { merging, place } from "../scripts/wiki-hook.mjs";
+import { merging, place, repository } from "../scripts/wiki-hook.mjs";
 
 assert.deepEqual(check().errors, [], "docs/wiki no longer matches the code");
 
@@ -63,6 +63,19 @@ try {
   commit("Side\n\nWiki-ok: b");
   git("merge", "-q", "--no-edit", "main");
   assert.equal(stale(base), "b");
+  // A conflict resolved by hand is a change of its own, even between two confirmed ones.
+  git("checkout", "-q", "-b", "left", base);
+  put("src/a.js", "function aFn() { return 3; }\n");
+  commit("Left\n\nWiki-ok: a");
+  git("checkout", "-q", "-b", "right", base);
+  put("src/a.js", "function aFn() { return 4; }\n");
+  commit("Right\n\nWiki-ok: a");
+  assert.throws(() => git("merge", "-q", "left"));
+  put("src/a.js", "function aFn() { return 5; }\n");
+  commit("Merge left");
+  assert.equal(stale(base), "a");
+  git("commit", "-q", "--amend", "-m", "Merge left\n\nWiki-ok: a");
+  assert.equal(stale(base), "");
   // Pages of the other branch are left alone, and the checks also read a commit that is not checked out.
   page("m", "src/net.js", "Esistono **solo su `develop`**.");
   assert.equal(errors(), "");
@@ -82,6 +95,8 @@ assert.deepEqual(bash("npm test && git -C /x push -u origin main"), { source: "m
 assert.deepEqual(bash("git push"), { source: "HEAD", target: "" });
 for (const other of ["git push -u origin game/box", "git push origin main:game/x", "git push --dry-run origin main", "git merge origin/main",
   "gh api repos/o/r/pulls/12", "git status", "git log --grep push", "git push origin :develop"]) assert.equal(bash(other), null, other);
+for (const url of ["https://github.com/O/r.git", "https://github.com/o/r", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git"])
+  assert.equal(repository(url), "o/r", url);
 assert.equal(place("cd /a/b && git push", "/c"), "/a/b");
 assert.equal(place("git -C ../b push", "/a/c"), "/a/b");
 assert.equal(place("git push", "/c"), "/c");

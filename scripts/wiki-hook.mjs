@@ -41,6 +41,9 @@ export function place(command = "", cwd = process.cwd()) {
   return found ? resolve(cwd, found[1].replace(/["']/g, "")) : cwd;
 }
 
+// owner/name of a remote: https://host/owner/name.git, git@host:owner/name.git or ssh://git@host/owner/name
+export const repository = (url) => url.toLowerCase().replace(/\/$/, "").replace(/\.git$/, "").split(/[/:]/).slice(-2).join("/");
+
 function main() {
   const call = JSON.parse(readFileSync(0, "utf8"));
   const merge = merging(call.tool_name || "", call.tool_input);
@@ -50,8 +53,7 @@ function main() {
   let root, base, ref;
   try {
     root = run("git", "rev-parse", "--show-toplevel");
-    const own = run("git", "remote", "get-url", "origin").replace(/\.git$/, "").toLowerCase();
-    if (merge.repo && !own.endsWith("/" + merge.repo.toLowerCase())) return;
+    if (merge.repo && merge.repo.toLowerCase() !== repository(run("git", "remote", "get-url", "origin"))) return;
     if (merge.pull !== undefined) {
       const number = merge.pull || run("gh", "pr", "view", "--json", "number", "--jq", ".number");
       base = run("gh", "api", "repos/{owner}/{repo}/pulls/" + number, "--jq", ".base.ref");
