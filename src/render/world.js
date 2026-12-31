@@ -60,6 +60,7 @@
       alpha: false,
       powerPreference: "high-performance",
     });
+    renderer.toneMapping = T.CustomToneMapping;
     const scene = new T.Scene(),
       camera = new T.PerspectiveCamera(61, 1, 0.13, 6500);
     const sun = new T.DirectionalLight(0xffeed9, 2.12);
@@ -75,6 +76,7 @@
           horizon: { value: new T.Color(0xfff4da) },
           glow: { value: new T.Color(0xffe6ae) },
           opacitySun: { value: 1 },
+          grading: { value: AP.look.grading },
         },
         side: T.BackSide,
         depthWrite: false,
@@ -88,6 +90,7 @@
   c=mix(c,vec3(.99,.97,.94),smoothstep(.54,.77,n)*smoothstep(.02,.23,h)*.77);
   float s=clamp(dot(d,normalize(vec3(.84,.34,-.31))),0.,1.);c+=glow*opacitySun*(.64*pow(s,14.)+1.5*pow(s,440.)+3.*pow(s,2000.));
   gl_FragColor=vec4(c,1.);
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
   }`,
       }),
@@ -110,8 +113,12 @@
     const lamps = roads(B, tr, scene);
     B.flush(scene);
     const shadow = AP.sector.sunlight(renderer, scene, sky, tr);
+    const wear = shadow && AP.look.asphalt(m.tarmac, tr);
+    const effects = AP.effects(scene, tr, m.plain.color, shadow?.maps);
+    const halos = effects.halos(m.plain.userData.lanterns);
     const debris=AP.debris(scene,tr), aerial=AP.aerial(scene,tr);
-    const users = new Map(), bots = AP.grid.map(makeRival);
+    const shaded = car => shadow ? shadow.cover(car) : car;
+    const users = new Map(), bots = AP.grid.map(d => shaded(makeRival(d)));
     const ghost = makeRival({ number: "", team: { color: "#82f6ff", accent: "#fff", name: "Ghost" } });
     const glass = new T.MeshBasicMaterial({ color: 0x7deeff, transparent: true, opacity: 0.26,
       depthWrite: false, side: T.FrontSide });
@@ -167,10 +174,13 @@
     const overcast = new T.Color();
     function condition(w, run) {
       const warm = w === 1, clouds = run?.clouds ?? +(w === 2), water = run?.water ?? clouds;
-      if (shadow) shadow.value = tuning.shadows === false ? 0 : (warm ? 0.53 : 0.46) * (1 - 0.82 * clouds);
+      if (shadow) shadow.strength.value = tuning.shadows === false ? 0 : (warm ? 0.53 : 0.46) * (1 - 0.82 * clouds);
       const key = warm ? -2 : Math.round(clouds * 200) * 201 + Math.round(water * 200);
       if (key === curWeather) return;
       curWeather = key;
+      AP.look.grade(warm, clouds);
+      m.plain.userData.dusk.value = +warm;
+      halos.visible = warm;
       const mix = (color, dry, rain, sunset) =>
         color.set(warm ? sunset : dry).lerp(overcast.set(rain), clouds);
       mix(fog.color, 0xd9e4ec, 0x9caab5, 0xf6c29d);
@@ -187,6 +197,7 @@
       fill.intensity = warm ? 1.35 : 1.75 - 0.41 * clouds;
       mix(fill.color, 0xfffffe, 0xcbd9f9, 0xffc7b1);
     }
+    const lens = { run: null, t: 0, fov: 58 };
     const offset = (p, d, h, f) => new V(...at(p, d, h, f));
     const footprint=AP.chassis.footprint();
     function align(car, p, r, lean = 0, steer = 0, rig = null, scatter = true) {
@@ -220,6 +231,9 @@
         s = view.run,
         d = cfg.camera || 0;
       debris.update(touring || s.red?.staged ? null : s);
+      effects.update(touring || s.red?.staged ? null : s);
+      if (tuning.effects === false) effects.air.visible = effects.rubber.visible = false;
+      else effects.rubber.visible = true;
       marker.visible = touring;
       traces[0].visible = touring && view.overview;
       traces[1].visible = touring && !view.overview;
@@ -273,7 +287,7 @@
         let p = s.sample,
           r = s.player;
         if (!users.has(r.id)) {
-          users.set(r.id, makeCar(r));
+          users.set(r.id, shaded(makeCar(r)));
           scene.add(users.get(r.id));
         }
         const user = users.get(r.id);
@@ -323,7 +337,13 @@
           camera.position.y += (2.755 - 7.85*grade)*scale;
           const lateral = Math.sin(yaw);
           camera.near = clamp(back - (room-0.4)/Math.max(0.01,Math.abs(lateral)),0.1,4.8);
-          camera.fov = 61;
+          // Widen with speed, and ease back after a crash instead of jumping.
+          const target = 58 + r.v * 0.115, dt = s.t - lens.t;
+          if (lens.run !== s || dt < 0 || dt > 1) lens.fov = target;
+          else lens.fov = lerp(lens.fov, target, 1 - Math.exp(-6 * dt));
+          lens.run = s;
+          lens.t = s.t;
+          camera.fov = lens.fov;
         } else {
           const back = clamp((room-0.4)/Math.max(0.01,Math.abs(Math.sin(yaw))),3.5,11.8);
           camera.position.copy(cockpit ? point(0.37,1.34+r.heave) : point(-back,5.22+0.4*r.heave));
@@ -368,8 +388,12 @@
       // Options measured by ui/bench.js. No argument restores the game's own.
       tune(options = {}) {
         tuning = options;
+        if (wear) wear.value = options.asphalt === false ? 0 : 1;
+        renderer.toneMapping = options.grade === false ? T.NoToneMapping : T.CustomToneMapping;
         return density();
       },
+      // Follow a race without drawing it, so that the smoke and marks of a skipped stretch are there.
+      follow: effects.update,
       renderer,
     };
   }

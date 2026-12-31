@@ -69,6 +69,8 @@ for (const m of [
   "simulation/breakage", "simulation/vehicle", "simulation/engine",
   "simulation/body",
   "render/car",
+  "render/look",
+  "render/effects",
   "render/debris",
   "render/geometry",
   "render/landmarks",
@@ -123,7 +125,8 @@ assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shop
   let bakes = 0;
   const renderer = { capabilities: { isWebGL2: true, maxTextureSize: 4096 }, setRenderTarget() {},
     render() { bakes++; assert(!sky.visible && wall.material.isMeshDepthMaterial); } };
-  assert.equal(AP.sector.sunlight(renderer,scene,sky,tr).value, 0.46);
+  const sunlight = AP.sector.sunlight(renderer,scene,sky,tr);
+  assert.equal(sunlight.strength.value, 0.46);
   assert(bakes === 2 && sky.visible && wall.material === lit && leaf.material === cutout);
   const { vertexShader, fragmentShader } = THREE.ShaderLib.basic;
   const shader = { uniforms: {}, vertexShader, fragmentShader };
@@ -132,6 +135,19 @@ assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shop
   const facing = box.attributes.sunFacing, normal = box.attributes.normal;
   for (let i=0;i<facing.count;i++) if (normal.getY(i)) assert(Math.sign(facing.getX(i)) === normal.getY(i) && Math.abs(facing.getX(i)) > 0.8);
   assert(shader.vertexShader.includes("lapCoord =") && shader.fragmentShader.includes("shadeAmount * shade"));
+  // Cars read the same map. Lit paint loses the sun alone, and the brake light keeps its power.
+  const car = new THREE.Group(), [paint, decal, lamp] = [new THREE.MeshPhongMaterial(), new THREE.MeshBasicMaterial(),
+    new THREE.MeshBasicMaterial({ name: "brake light" })];
+  for (const material of [paint, decal, lamp]) car.add(new THREE.Mesh(box,material));
+  sunlight.cover(car);
+  const patch = (material, lib) => {
+    const s = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
+    material.onBeforeCompile(s);
+    return s;
+  };
+  assert(patch(paint,THREE.ShaderLib.phong).fragmentShader.includes("directLight.color *= 1.-shaded"));
+  assert(patch(decal,THREE.ShaderLib.basic).fragmentShader.includes("outgoingLight *= 1.-.5*shaded"));
+  assert.equal(patch(lamp,THREE.ShaderLib.basic).fragmentShader, THREE.ShaderLib.basic.fragmentShader);
 }
 const sector = new THREE.Scene(), batches = AP.geometry.batches({});
 const risers = [], merli = [], spires = new Set();
@@ -471,7 +487,9 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
     world.render({run:chase,count:0},{weather:0,camera:0});
     const pivot = drawn.children.find(o=>o.visible && o.name.startsWith("CT27")).position;
     assert(Math.abs(eye.position.distanceTo(pivot)-Math.hypot(7.85,2.755))<1e-6);
-    assert.equal(eye.fov,61);
+    // The view widens with speed. The clock stands still between these three, so it cannot ease yet.
+    if (!s) assert.equal(eye.fov,58);
+    assert(eye.fov>=58 && eye.fov<=58+0.115*75);
   }
   // Measure wheel bottoms against the rendered triangles independently
   // of the simulation sampler, including off-centre cars on the ramp.

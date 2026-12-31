@@ -5,21 +5,28 @@
   // waits for the GPU after every frame, says what each graphics option costs.
   const cfg = { mode: 1, weather: 0, assist: 0, camera: 0, car: 0, number: 27, laps: 3, compound: 0,
     qualifying: false, wear: false, damage: 0, gearbox: 0 };
-  const seconds = 30, poses = [2, 7, 12, 17, 22, 27];
+  const seconds = 30;
   // Add a graphics option here, and to tune() in world.js, to have it measured.
   const variants = [
     { id: "now", it: "Grafica attuale", en: "Current graphics" },
     { id: "bare", it: "Senza ombre dei palazzi", en: "No building shadows", shadows: false },
+    { id: "clean", it: "Senza fumo e segni", en: "No smoke or marks", effects: false },
+    { id: "road", it: "Asfalto semplice", en: "Plain asphalt", asphalt: false },
+    { id: "flat", it: "Senza resa colori", en: "No colour grading", grade: false },
     { id: "half", it: "Metà risoluzione", en: "Half resolution", half: true },
     { id: "native", it: "Risoluzione dello schermo", en: "Display resolution", native: true },
+    { id: "rain", it: "Pioggia", en: "Rain", weather: 2 },
+    { id: "dry", it: "Pioggia senza spruzzi", en: "Rain without spray", weather: 2, effects: false },
   ];
+  // Moments of the race that are drawn with every option, for each weather.
+  const poses = { 0: [2, 7, 12, 17, 22, 27], 2: [8, 16, 24] };
   // The same grid and numbers on every device. The assisted car follows the lap on full throttle.
-  function session(tr) {
+  function session(tr, weather = 0) {
     const random = Math.random;
     let seed = 27;
     Math.random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
     try {
-      return new AP.Session(tr, cfg);
+      return new AP.Session(tr, { ...cfg, weather, compound: weather });
     } finally {
       Math.random = random;
     }
@@ -75,44 +82,49 @@
     return { ...pace(frames), work: mean(work) };
   }
   async function cost(host) {
-    const { world, now } = host, run = session(host.tr), view = { run, count: -5 };
+    const { world, now } = host;
     const list = variants.filter((v) => !v.native || world.tune(v) > world.tune() * 1.05)
       .map((v) => ({ ...v, passes: [[], []], submit: [] }));
     const gl = world.renderer.getContext(), pixel = new Uint8Array(4);
     // Reading one pixel back waits for the whole frame, in every browser.
     const finish = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
     let scene = null, done = 0;
-    for (const time of poses) {
-      for (let i = 1; run.t < time; i++) {
-        run.step(1 / 90, { go: true });
-        if (i % 45 === 0) await host.frame();
-      }
-      // Forwards, then backwards: a GPU that warms up or slows down affects them all alike.
-      for (const pass of [0, 1]) for (const v of pass ? list.slice().reverse() : list) {
-        await host.frame();
-        if (!host.active()) return null;
-        world.tune(v);
-        for (let i = 0; i < 2; i++) {
-          world.render(view, cfg);
-          finish();
+    const total = list.reduce((sum, v) => sum + 2 * poses[v.weather || 0].length, 0);
+    for (const weather of [0, 2]) {
+      const run = session(host.tr, weather), view = { run, count: -5 }, group = list.filter((v) => (v.weather || 0) === weather);
+      for (const time of poses[weather]) {
+        for (let i = 1; run.t < time; i++) {
+          run.step(1 / 90, { go: true });
+          if (i % 3 === 0) world.follow(run);
+          if (i % 45 === 0) await host.frame();
         }
-        const canvas = world.renderer.domElement, start = now();
-        let frames = 0, submit = 0;
-        do {
-          const before = now();
-          world.render(view, cfg);
-          submit += now() - before;
-          finish();
-          frames++;
-        } while (frames < 3 || now() - start < 160);
-        v.passes[pass].push((now() - start) / frames);
-        v.submit.push(submit / frames);
-        v.size = [canvas.width, canvas.height];
-        if (v.id === "now") {
-          const { calls, triangles } = world.renderer.info.render;
-          if (!scene || triangles > scene.triangles) scene = { calls, triangles };
+        // Forwards, then backwards: a GPU that warms up or slows down affects them all alike.
+        for (const pass of [0, 1]) for (const v of pass ? group.slice().reverse() : group) {
+          await host.frame();
+          if (!host.active()) return null;
+          world.tune(v);
+          for (let i = 0; i < 2; i++) {
+            world.render(view, { ...cfg, weather });
+            finish();
+          }
+          const canvas = world.renderer.domElement, start = now();
+          let frames = 0, submit = 0;
+          do {
+            const before = now();
+            world.render(view, { ...cfg, weather });
+            submit += now() - before;
+            finish();
+            frames++;
+          } while (frames < 3 || now() - start < 160);
+          v.passes[pass].push((now() - start) / frames);
+          v.submit.push(submit / frames);
+          v.size = [canvas.width, canvas.height];
+          if (v.id === "now") {
+            const { calls, triangles } = world.renderer.info.render;
+            if (!scene || triangles > scene.triangles) scene = { calls, triangles };
+          }
+          host.progress(0.6 + (0.4 * ++done) / total);
         }
-        host.progress(0.6 + (0.4 * ++done) / (poses.length * 2 * list.length));
       }
     }
     if (!host.active()) return null;
@@ -145,7 +157,7 @@
   function report(result, { gpu, screen, browser }, txt) {
     const n = (v, digits = 1) => v.toFixed(digits), { lap, scene } = result;
     return [
-      "ASCOLI GP BENCH 1",
+      "ASCOLI GP BENCH 2",
       "GPU: " + gpu,
       txt("Schermo: ", "Display: ") + screen + " · " + n(result.hertz, 0) + " Hz",
       txt("Gara: ", "Race: ") + n(lap.fps) + " FPS · " + txt("1% peggiore ", "worst 1% ") + n(lap.low) + " · p95 " + n(lap.p95) +

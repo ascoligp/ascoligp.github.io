@@ -270,7 +270,7 @@
       for (let i=0;i<cols;i++) for (let j=0;j<rows;j++) {
         const x = step*(i-(cols-1)/2), y = j*floor, w = Math.min(1.95,step*0.52);
         panel(p,x,y,0,w+0.32,2.24,0xd7c9b8);
-        panel(p,x,y+0.1,0.025,w,2, (i+3*j)%4 ? glass : 0x585954);
+        panel(p,x,y+0.1,0.025,w,2, AP.geometry.pane((i+3*j)%4 ? glass : 0x585954,adj(p,x,y+0.1)));
         panel(p,x,y+0.1,0.05,0.075,2,0xb6b0a7);
         block(p,x,y-0.1,0,w+0.55,0.14,0.38,0xe8dac7,"plain");
         if (!balcony || i%3 === 0) continue;
@@ -751,14 +751,21 @@
     for (const [mesh, m] of originals) if (!m.alphaTest) faceSun(mesh,towards);
     const strength = { value: 0.46 };
     const span = { value: strip.far-strip.near };
+    const fine = { lapSun: lap.matrix, lapDepth: lap.map, lapTexel: lap.texel, sunSpan: span, shadeAmount: strength };
+    const lookup = `
+          float sunShade(highp sampler2DShadow map, highp vec3 p, vec2 texel, float bias) {
+            vec2 d = texel*.75;
+            float z = p.z - bias;
+            return 1. - .25*(texture(map,vec3(p.xy+d,z)) + texture(map,vec3(p.xy-d,z)) +
+              texture(map,vec3(p.xy+vec2(d.x,-d.y),z)) + texture(map,vec3(p.xy+vec2(-d.x,d.y),z)));
+          }
+        `;
     for (const m of new Set(originals.values())) {
       if (m.alphaTest || m.isShaderMaterial) continue;
+      const own = m.onBeforeCompile;
       m.onBeforeCompile = shader => {
-        Object.assign(shader.uniforms, {
-          citySun: city.matrix, cityDepth: city.map, cityTexel: city.texel,
-          lapSun: lap.matrix, lapDepth: lap.map, lapTexel: lap.texel,
-          sunSpan: span, shadeAmount: strength
-        });
+        own.call(m,shader);
+        Object.assign(shader.uniforms, fine, { citySun: city.matrix, cityDepth: city.map, cityTexel: city.texel });
         shader.vertexShader = "uniform mat4 citySun, lapSun; attribute float sunFacing;\nvarying vec3 cityCoord, lapCoord; varying float towardsSun;\n" +
           shader.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
             towardsSun = sunFacing;
@@ -769,13 +776,7 @@
           uniform vec2 cityTexel, lapTexel; uniform float sunSpan; uniform float shadeAmount;
           varying highp vec3 cityCoord, lapCoord; varying float towardsSun;
           float sunEdge(vec2 uv) { return max(abs(uv.x-.5),abs(uv.y-.5)); }
-          float sunShade(highp sampler2DShadow map, highp vec3 p, vec2 texel, float bias) {
-            vec2 d = texel*.75;
-            float z = p.z - bias;
-            return 1. - .25*(texture(map,vec3(p.xy+d,z)) + texture(map,vec3(p.xy-d,z)) +
-              texture(map,vec3(p.xy+vec2(d.x,-d.y),z)) + texture(map,vec3(p.xy+vec2(-d.x,d.y),z)));
-          }
-        ` + shader.fragmentShader.replace("#include <opaque_fragment>", `
+        ` + lookup + shader.fragmentShader.replace("#include <opaque_fragment>", `
             // Every surface is drawn on both sides. The one turned away from
             // the sun needs no map, and a slope climbs across the filter.
             float facing = gl_FrontFacing ? towardsSun : -towardsSun, shade = shadeAmount > 0. ? 1. : 0.;
@@ -793,7 +794,31 @@
             #include <opaque_fragment>`);
       };
     }
-    return strength;
+    // A car takes the shade of the buildings around it. The sun's light goes and that of the sky
+    // stays, as on the road. Cars never leave the finer map, and cast nothing into it.
+    const patched = new WeakSet();
+    function cover(car) {
+      car.traverse(mesh => {
+        const m = mesh.material;
+        if (!m || m.transparent || m.name === "brake light" || patched.has(m)) return;
+        patched.add(m);
+        m.onBeforeCompile = shader => {
+          Object.assign(shader.uniforms, fine);
+          shader.vertexShader = "uniform mat4 lapSun; varying highp vec3 lapCoord;\n" + shader.vertexShader.replace("#include <project_vertex>",
+            "#include <project_vertex>\nlapCoord = (lapSun*modelMatrix*vec4(transformed,1.)).xyz*.5+.5;");
+          shader.fragmentShader = `uniform highp sampler2DShadow lapDepth; uniform vec2 lapTexel; uniform float sunSpan, shadeAmount;
+            varying highp vec3 lapCoord;` + lookup + shader.fragmentShader
+            .replace("#include <map_fragment>", `
+              float shaded = shadeAmount > 0. ? min(1.9*shadeAmount,1.)*sunShade(lapDepth,lapCoord,lapTexel,.12/sunSpan) : 0.;
+              #include <map_fragment>`)
+            .replace("#include <lights_fragment_begin>", T.ShaderChunk.lights_fragment_begin.replace(
+              /getDirectionalLightInfo\([^;]*;/, "$& directLight.color *= 1.-shaded;"))
+            .replace("#include <opaque_fragment>", (m.isMeshPhongMaterial ? "" : "outgoingLight *= 1.-.5*shaded;\n") + "#include <opaque_fragment>");
+        };
+      });
+      return car;
+    }
+    return { strength, cover, maps: fine };
   }
   // Store the cosine between each face and the sun in its vertices. Working it
   // out per pixel flickers on thin posts and on walls almost along the light.
