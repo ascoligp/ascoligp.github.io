@@ -138,11 +138,23 @@ assert(hairpin.player.s>=310 && partial>15 && !hairpin.penalty && hairpin.lastIm
 assert(peakError<1);
 console.log("Matteotti", (ticks*dt).toFixed(2),"s",peakError.toFixed(2),"m peak error");
 
-// The understeer setting: a full key under braking turns tighter at each lower level.
+// With both keyboard settings off a key is a plain rack and the pedals are raw.
+for(const assist of [1,2]) {
+  const r=new AP.Session(tr,{assist,weather:0,mode:0,keySteer:0,keyPedals:0}), p=r.player;
+  Object.assign(p,{s:0,pit:-1,outLap:0,v:36,lat:0});
+  for(let i=0;i<20;i++) {
+    const v=p.v;
+    r.step(dt,{right:true,stop:true});
+    assert(Math.abs(p.delta-AP.vehicle.steeringRange(v)*p.steer)<1e-9 && p.pressure===1);
+  }
+  assert(p.steer>0.8);
+}
+
+// The understeer setting: a full strip under braking turns tighter at each lower level.
 const braking = understeer => {
   const r=new AP.Session(tr,{assist:1,weather:0,mode:0,understeer}), p=r.player;
   Object.assign(p,{s:0,pit:-1,outLap:0,v:50,lat:0});
-  for(let i=0;i<40;i++) r.step(dt,{stop:true,right:true});
+  for(let i=0;i<40;i++) r.step(dt,{stop:true,tilt:1});
   assert(r.lastImpact<0 && Math.abs(p.slide)<0.15);
   return p.v/p.yawRate;
 };
@@ -151,25 +163,46 @@ assert(radii[0]<radii[1]*0.95 && radii[1]<radii[2]*0.92);
 assert.equal(braking(undefined),radii[AP.vehicle.stockUndersteer]);
 console.log("Understeer levels, radius (m)",radii.map(x=>x.toFixed(0)).join(" "));
 
-// Full power after a turn: in Sport TC and stability braking arrest
-// the slide. Expert has neither: the car countersteers and eases the throttle instead.
-const slide = assist => {
+// Keys are all or nothing. A key held on full throttle must not spin the car, one held under
+// full braking must still turn it, and a released key must leave it straight.
+for(const assist of [1,2]) for(const side of [-1,1]) for(const v of [17,25,36]) {
+  const hold=(pedal,ticks,after=0) => {
+    const r=road(assist,v), p=r.player;
+    Object.assign(p,{s:2560,lat:-side*3});
+    let slide=0;
+    for(let i=0;i<ticks+after && r.lastImpact<0;i++) {
+      r.step(dt,{...pedal,left:i<ticks && side<0,right:i<ticks && side>0});
+      slide=Math.max(slide,Math.abs(p.slide));
+    }
+    return {p,slide};
+  };
+  const gas=hold({go:true},40,60);
+  assert(gas.slide<0.3,"Keys spin the car: "+[assist,v,gas.slide.toFixed(2)]);
+  assert(Math.abs(gas.p.steer)<1e-9);
+  const brake=hold({stop:true},Math.min(45,v*1.5)).p;
+  assert(brake.yawRate*side>0.35,"Keys do not turn under braking: "+[assist,v,brake.yawRate.toFixed(2)]);
+}
+
+// Full power after a turn: in Sport TC and stability braking arrest the slide. Expert has
+// neither: the car countersteers and eases the throttle instead, with analog inputs and with keys.
+const slide = (assist,key,ticks=30) => {
   const r=road(assist,30);
   r.player.s=30;
-  for(let i=0;i<70;i++) r.step(dt,{go:true,right:i<30});
+  for(let i=0;i<70;i++) r.step(dt,{go:true,...(i<ticks ? key : key.tilt && {tilt:0})});
   assert(r.lastImpact<0);
   return Math.abs(r.player.slide);
 };
-const sport=slide(1), expert=slide(2);
-assert(sport<0.08 && expert<0.25);
-console.log("Power slide (rad)",sport.toFixed(3),expert.toFixed(3));
+const sport=slide(1,{right:true}), expert=slide(2,{tilt:1},20), keys=slide(2,{right:true});
+console.log("Power slide (rad): Sport",sport.toFixed(3),"Expert",expert.toFixed(3),"Expert with keys",keys.toFixed(3));
+assert(sport<0.08 && expert<0.25 && keys<0.08);
 
-// Open asphalt, so a barrier cannot end the manoeuvre. Sport forgives a turn that
-// is released in time, but a key held at full lock takes the car round.
+// Open asphalt, so a barrier cannot end the manoeuvre. Sport forgives a turn that is released
+// in time. A key held at full lock takes the car round on the plain rack, not with the keyboard help.
 const open={L:1e9,at:s=>({s,i:0,x:s,z:0,dx:1,dz:0,y:0,grade:0,k:0,w:1e8}),
   ground:(i,x,z,hit)=>Object.assign(hit,{base:0,height:0,debris:0}),wallDistance:()=>1e8};
-function rotation(assist,kmh,seconds,key) {
+function rotation(assist,kmh,seconds,key,help=1) {
   const r=road(assist,kmh/3.6), p=r.player;
+  Object.assign(r.cfg,{keySteer:help,keyPedals:help});
   Object.assign(r,{tr:open,updateDrs(){}});
   p.heat=90;
   let peak=0;
@@ -181,14 +214,16 @@ function rotation(assist,kmh,seconds,key) {
   return [peak,Math.abs(p.slide)];
 }
 for(const kmh of [60,80,110,150,200]) {
-  const [caught,settled]=rotation(1,kmh,4,t=>({go:true,right:t<1}));
-  assert(caught<0.25 && settled<0.05,"Sport must recover a released turn at "+kmh);
+  for(const help of [0,1]) {
+    const [caught,settled]=rotation(1,kmh,4,t=>({go:true,right:t<1}),help);
+    assert(caught<0.25 && settled<0.05,"Sport must recover a released turn at "+kmh);
+  }
   assert(rotation(1,kmh,4,()=>({go:true,tilt:0.6}))[0]<0.1);
   assert(rotation(1,kmh,4,()=>({go:true,tilt:1}))[0]<0.15,"Phone steering stays assisted at "+kmh);
 }
-const spun=rotation(1,200,4,()=>({right:true}))[0], power=rotation(1,150,4,()=>({go:true,right:true}))[0];
-assert(spun>1.2 && power>1.2);
-console.log("Full lock held (rad)",spun.toFixed(2),"lifting at 200 km/h",power.toFixed(2),"on power at 150 km/h");
+const [plain,helped]=[0,1].map(help=>[rotation(1,200,4,()=>({right:true}),help)[0],rotation(1,150,4,()=>({go:true,right:true}),help)[0]])
+  .map((held,help)=>(assert(help ? Math.max(...held)<0.15 : Math.min(...held)>1.2),held.map(x=>x.toFixed(2)).join(" ")));
+console.log("Full lock held, lifting at 200 and on power at 150 km/h (rad): plain rack",plain,"with help",helped);
 
 // A stationary car can back away from the wall without a reset.
 const trapped=road(1,0);

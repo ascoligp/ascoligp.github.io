@@ -110,6 +110,7 @@
     const mk = (key, map = null, opts = {}) =>
       (m[key] = new T.MeshBasicMaterial({ name: key, side: T.DoubleSide, vertexColors: true, map, ...opts }));
     mk("plain");
+    AP.look.evening(m.plain);
     AP.trees.materials(mk);
     mk(
       "stone",
@@ -185,21 +186,6 @@
           let x = rand() * w;
           c.fillStyle = rand() < 0.6 ? "#00000004" : "#ffffff03";
           c.fillRect(x, rand() * h, rand() * 3, rand() * 98);
-        }
-        for (let x of [351, 508, 673]) {
-          let g = c.createLinearGradient(x - 115, 0, x + 115, 0);
-          g.addColorStop(0, "#171a1f00");
-          g.addColorStop(0.5, x===508 ? "#0c111808" : "#0c11181c");
-          g.addColorStop(1, "#171a1f00");
-          c.fillStyle = g;
-          c.fillRect(x - 115, 0, 230, h);
-        }
-        for (let x of [0, w]) {
-          let g = c.createLinearGradient(x, 0, x === 0 ? 130 : w - 130, 0);
-          g.addColorStop(0, "#090d1660");
-          g.addColorStop(1, "#0c121800");
-          c.fillStyle = g;
-          c.fillRect(Math.min(x, w - 130), 0, 130, h);
         }
         grit(c, w, h, 21);
       }),
@@ -458,6 +444,10 @@
       const b = section(name, all, m, pts[0][0], pts[0][2]);
       let i = b.pos.length / 3;
       col.set(color).multiplyScalar(shade);
+      const level = name === "plain" ? color >> 24 : 0;
+      col.r += 2 * level;
+      if (level === AP.look.lamp && m.plain)
+        AP.look.lantern(m.plain.userData.lanterns, ...[0, 1, 2].map((k) => pts.reduce((sum, p) => sum + p[k], 0) / pts.length));
       for (let j = 0; j < pts.length; j++) {
         let p = pts[j];
         b.pos.push(p[0], p[1], p[2]);
@@ -507,5 +497,8 @@
     }
     return { quad, push, box, flush };
   }
-  AP.geometry = { rand, pick, add, at, adj, tex, materials, batches };
+  // A colour on "plain" that also lights up in the evening: some of the windows, and every lamp.
+  const lit = (color, level = AP.look.lamp) => color | (level << 24);
+  const pane = (color, { x, y, z }) => lit(color, AP.look.glow(x, y, z));
+  AP.geometry = { lit, pane, rand, pick, add, at, adj, tex, materials, batches };
 })(globalThis);

@@ -27,7 +27,7 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0, understeer: AP.vehicle.stockUndersteer }, get("game", {})),
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0, understeer: AP.vehicle.stockUndersteer, keySteer: 1, keyPedals: 1 }, get("game", {})),
     records = get("times-ct27-v3", []);
   // Preserve the saved transmission on the existing profile. Defaults apply
   // only on first selection of another profile.
@@ -41,6 +41,7 @@
     sensor = AP.tilt(), padInput = AP.gamepad(),
     diagnostics = new URLSearchParams(window.location?.search).has("physics"),
     fps = new URLSearchParams(window.location?.search).has("fps") && { n: 0, ms: 0 };
+  const benchmark = new URLSearchParams(window.location?.search).has("bench");
   const ghostKey = () => "ghost-ct27-v3-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
   let language = get("language", "it") === "en" ? "en" : "it";
   const txt = (it, en) => language === "en" ? en : it;
@@ -87,7 +88,7 @@
           txt("Arcade · Tieni premuto il gas e scegli la traiettoria. La vettura aiuta a curvare e frenare.", "Arcade · Hold the throttle and pick your line. Steering and braking assistance."),
         ],
         ["steer", "Sport", txt("Simcade · Sterzo e frenata manuali, gas progressivo, ABS e controllo di trazione.", "Simcade · Manual steering and braking, progressive throttle, ABS and traction control.")],
-        ["expert", txt("Esperta", "Expert"), txt("Simulazione · Gas diretto, nessun aiuto. Dosa i pedali per evitare pattinamenti e bloccaggi.", "Simulation · Direct throttle, no aids. Modulate both pedals to avoid wheelspin and lock-ups.")],
+        ["expert", txt("Esperta", "Expert"), txt("Simulazione · Gas diretto, senza ABS né controllo di trazione. Dosa i pedali per evitare pattinamenti e bloccaggi.", "Simulation · Direct throttle, no ABS or traction control. Modulate both pedals to avoid wheelspin and lock-ups.")],
       ],
     ],
   ];
@@ -116,6 +117,23 @@
       ["steer", txt("Minimo", "Minimal"), txt("Il muso segue subito lo sterzo, anche se freni in curva. Meno fedele a un’auto vera.", "The nose follows the steering at once, even when braking into a corner. Less true to a real car.")],
       ["steer", txt("Ridotto", "Reduced"), txt("Una via di mezzo: il muso allarga un po’ a sterzo pieno.", "A middle ground: the nose runs slightly wide at full lock.")],
       ["steer", txt("Realistico", "Realistic"), txt("A sterzo pieno e in frenata il muso allarga, come su un’auto vera. Frena prima e sterza con dolcezza.", "At full lock and under braking the nose runs wide, as in a real car. Brake earlier and steer smoothly.")],
+    ],
+  ];
+  // Keys are all or nothing: these two decide how the car reads them in Sport and Esperta.
+  const keySteerSetting = () => [
+    "keySteer",
+    txt("Sterzo da tastiera", "Keyboard steering"),
+    [
+      ["steer", txt("Diretto", "Direct"), txt("Il tasto porta subito lo sterzo al massimo, anche oltre il limite delle gomme.", "A key goes straight to full lock, even beyond what the tyres can hold.")],
+      ["steer", txt("Graduale", "Gradual"), txt("Il tasto chiede una curva che le gomme reggono. L’auto controsterza se scivola.", "A key asks for a bend the tyres can hold. The car countersteers when it slides.")],
+    ],
+  ];
+  const keyPedalsSetting = () => [
+    "keyPedals",
+    txt("Gas e freno da tastiera", "Keyboard pedals"),
+    [
+      ["steer", txt("Diretti", "Direct"), txt("Sempre tutto o niente, anche se le ruote pattinano o si bloccano.", "Always all or nothing, even when the wheels spin or lock.")],
+      ["steer", txt("Dosati", "Eased"), txt("L’auto toglie gas se scivola dietro. In Esperta alleggerisce il freno se le ruote si bloccano.", "The car lifts off when the rear slides. In Expert it eases the brake when the wheels lock.")],
     ],
   ];
   const cameraSetting = () => [
@@ -225,7 +243,7 @@
   function settingsPanel() {
     const { pick, toggle, step, link, section } = AP.settingsPanel;
     const racing = state === "pause", d = AP.grid[cfg.car];
-    if (racing) Object.assign(run.cfg, { gearbox: cfg.gearbox, understeer: cfg.understeer });
+    if (racing) Object.assign(run.cfg, { gearbox: cfg.gearbox, understeer: cfg.understeer, keySteer: cfg.keySteer, keyPedals: cfg.keyPedals });
     const focus = document.activeElement?.dataset, scroll = modal.scrollTop;
     const [mode, weather, assist] = settings;
     const driving = [
@@ -237,6 +255,10 @@
     ];
     show(txt("Impostazioni", "Settings"), '<div class="config">' +
       section(txt("Al volante", "At the wheel"), driving) +
+      (tiltable ? "" : section(txt("Tastiera · Sport ed Esperta", "Keyboard · Sport and Expert"), [
+        pick(keySteerSetting(), cfg.keySteer),
+        pick(keyPedalsSetting(), cfg.keyPedals),
+      ])) +
       (racing ? "" : section(txt("Sessione", "Session"), [
         pick(mode, cfg.mode),
         cfg.mode && step("lapStep", txt("Giri di gara", "Race laps"), cfg.laps, txt("Un giro in meno", "One lap fewer"), txt("Un giro in più", "One lap more"), cfg.laps <= 1, cfg.laps >= 12),
@@ -514,7 +536,8 @@
       }
     }
     // Only the dots move every frame. Repaint the route when a sector changes colour.
-    const colors = AP.sectors.map((_, i) => live ? run.sectorColor(i) : AP.sectorColors.neutral);
+    const colors = AP.sectors.map((_, i) => live && !(run.qualifying && i >= AP.qualifying.progress(run).sectors)
+      ? run.sectorColor(i) : AP.sectorColors.neutral);
     const key = colors.join("/") + "/" + w + "/" + h;
     const screen = c;
     if (live) {
@@ -682,6 +705,94 @@
       );
       $("reason").textContent = txt("Il circuito non si è caricato. ", "The circuit could not be loaded. ") + e.message;
     }
+  }
+  function benchCard() {
+    show(txt("Prova prestazioni", "Performance test"),
+      "<p>" + txt("Una gara di 30 secondi si guida da sola, poi il gioco misura quanto costa ogni opzione grafica. Dura circa un minuto.",
+        "A 30-second race drives itself, then the game measures the cost of each graphics option. It takes about a minute.") + "</p><p>" +
+      txt("Chiudi le altre app, togli il risparmio energetico e tieni questa scheda in primo piano.",
+        "Close other apps, turn off power saving and keep this tab in the foreground.") +
+      '</p><div class="stack">' + action("bench", txt("Avvia la prova", "Start the test"), true) + "</div>");
+  }
+  let benchReport = "", benching = false;
+  async function bench() {
+    if (state === "boot" || benching) return;
+    benching = true;
+    if (modal.open) modal.close();
+    release();
+    quiet();
+    cancelAnimationFrame(frameId);
+    state = "boot";
+    $("loading").hidden = false;
+    let awake = null, away = false;
+    const leave = () => { away ||= document.hidden; };
+    document.addEventListener("visibilitychange", leave);
+    try {
+      if (!await init()) throw Error(txt("Il gioco richiede WebGL.", "The game requires WebGL."));
+      // A minute without touches can dim a phone. Only secure pages may prevent it.
+      try { awake = await navigator.wakeLock.request("screen"); } catch {}
+      $("game").classList.remove("retired");
+      $("menu").hidden = $("loading").hidden = $("explore").hidden = $("retirement").hidden = $("touch").hidden = true;
+      $("game").hidden = $("race").hidden = false;
+      $("inTools").innerHTML = btn("menu", "x", txt("Interrompi la prova (Esc)", "Stop the test (Esc)"));
+      state = "bench";
+      count = -5;
+      flashEnd = 0;
+      world.scale(1);
+      const label = (share) => {
+        $("hint").textContent = txt("Prova in corso · ", "Testing · ") + Math.round(share * 100) + "%";
+      };
+      const result = await AP.bench.measure({
+        tr, world,
+        frame: () => new Promise((resolve) => requestAnimationFrame(resolve)),
+        now: () => performance.now(),
+        active: () => state === "bench" && !away,
+        hud(race) { run = race; hud(); },
+        progress: label,
+      });
+      if (state !== "bench") return;
+      state = "end";
+      quiet();
+      if (!result) {
+        show(txt("Prova interrotta", "Test interrupted"), "<p>" + txt("La scheda è finita in secondo piano e le misure non sono valide.",
+          "The tab went to the background, so the measurements are not valid.") + '</p><div class="stack">' +
+          action("bench", txt("Ripeti", "Run again"), true) + action("menu", txt("Menu principale", "Main menu")) + "</div>", "menu");
+        return;
+      }
+      benchReport = AP.bench.report(result, AP.bench.device(world.renderer.getContext()), txt);
+      const row = (name, value) => '<div class="statline"><span>' + name + "</span><b>" + value + "</b></div>";
+      show(txt("Risultato", "Result"),
+        '<div class="record">' + Math.round(result.lap.fps) + " FPS</div>" +
+        row(txt("Momenti peggiori", "Worst moments"), Math.round(result.lap.low) + " FPS") +
+        result.variants.map((v) => row(txt(v.it, v.en), v.ms.toFixed(1) + " ms")).join("") +
+        '<textarea id="benchText" readonly rows="6"></textarea><div class="stack">' +
+        action("benchCopy", txt("Copia il riepilogo", "Copy the summary"), true) + action("bench", txt("Ripeti", "Run again")) +
+        action("menu", txt("Menu principale", "Main menu")) + "</div>", "menu");
+      $("inside").querySelector("textarea").value = benchReport;
+    } catch (e) {
+      console.error(e);
+      toMenu();
+      show(txt("Prova non riuscita", "Test failed"), '<p></p><div class="stack">' +
+        action("bench", txt("Riprova", "Try again"), true) + "</div>");
+      $("inside").querySelector("p").textContent = e.message;
+    } finally {
+      document.removeEventListener("visibilitychange", leave);
+      awake?.release();
+      world?.scale(renderScale);
+      benching = false;
+    }
+  }
+  async function copyBench(button) {
+    // The clipboard needs a secure page. Over plain HTTP select the text and copy that.
+    try {
+      await navigator.clipboard.writeText(benchReport);
+    } catch {
+      const text = $("inside").querySelector("textarea");
+      text.focus();
+      text.select();
+      if (!document.execCommand("copy")) return;
+    }
+    button.textContent = txt("Copiato", "Copied");
   }
   // Let the actual crash, suspension and debris play out. Time is bounded
   // by the animation clock, independent of how many laps the grid has left.
@@ -1068,6 +1179,12 @@
       case "start":
         launch(false);
         break;
+      case "bench":
+        bench();
+        break;
+      case "benchCopy":
+        copyBench(b);
+        break;
       case "tour":
         launch(true);
         break;
@@ -1153,7 +1270,7 @@
       launch(false);
       return;
     }
-    if (state === "tour" && e.code === "Escape") return toMenu();
+    if ((state === "tour" || state === "bench") && e.code === "Escape") return toMenu();
     if (state !== "drive") return;
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") key.pressure=key.throttle=0.55;
     if (keys[e.code]) {
@@ -1369,6 +1486,7 @@
     pedal.gas = lerp(pedal.gas, p.throttle, f);
     pedal.brake = lerp(pedal.brake, run.onLimiter ? +p.brakes : p.pressure, f);
   }
+  const qualifyingCard = AP.qualifying.card(txt, fmt);
   function hud() {
     let p = run.player,
       s = run.sample,
@@ -1417,6 +1535,10 @@
     tele.ready = ready;
     $("gapBox").hidden = run.t >= run.gapUntil;
     if (!$("gapBox").hidden) $("gap").textContent = "+" + run.sectorGap.toFixed(3) + " s";
+    $("quali").hidden = !run.qualifying;
+    $("splits").hidden = run.qualifying;
+    $("timing").hidden = run.qualifying && !fps && !diagnostics;
+    if (run.qualifying) qualifyingCard(run);
     const elapsed = run.time - run.lapStart;
     $("clock").textContent = fmt(run.qualifying ? Math.max(0,600 - run.t) : run.race ? run.time : elapsed);
     $("lap").textContent = (p.outLap ? "OUT LAP" : run.qualifying ? (run.t>=600 ? txt("ULTIMO GIRO","FINAL LAP") : "Q" + (p.completed+1)) :
@@ -1700,4 +1822,5 @@
     }
     frameId = requestAnimationFrame(frame);
   }
+  if (benchmark) benchCard();
 })();
