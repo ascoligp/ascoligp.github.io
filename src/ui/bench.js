@@ -10,6 +10,7 @@
   const variants = [
     { id: "now", it: "Grafica attuale", en: "Current graphics" },
     { id: "bare", it: "Senza ombre dei palazzi", en: "No building shadows", shadows: false },
+    { id: "even", it: "Senza luce riflessa", en: "No reflected light", ambient: false },
     { id: "clean", it: "Senza fumo e segni", en: "No smoke or marks", effects: false },
     { id: "road", it: "Asfalto semplice", en: "Plain asphalt", asphalt: false },
     { id: "flat", it: "Senza resa colori", en: "No colour grading", grade: false },

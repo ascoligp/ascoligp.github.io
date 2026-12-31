@@ -113,6 +113,8 @@
     const lamps = roads(B, tr, scene);
     B.flush(scene);
     const shadow = AP.sector.sunlight(renderer, scene, sky, tr);
+    const ambient = shadow && await AP.ambient(renderer, scene, sky, tr, land.high, shadow.city,
+      () => loading(92, "Luce del cielo", "Light from the sky"));
     const wear = shadow && AP.look.asphalt(m.tarmac, tr);
     const effects = AP.effects(scene, tr, m.plain.color, shadow?.maps);
     const halos = effects.halos(m.plain.userData.lanterns);
@@ -388,6 +390,7 @@
       // Options measured by ui/bench.js. No argument restores the game's own.
       tune(options = {}) {
         tuning = options;
+        if (ambient) ambient.amount.value = options.ambient === false ? 0 : 1;
         if (wear) wear.value = options.asphalt === false ? 0 : 1;
         renderer.toneMapping = options.grade === false ? T.NoToneMapping : T.CustomToneMapping;
         return density();

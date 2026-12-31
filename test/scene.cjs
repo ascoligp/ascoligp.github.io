@@ -78,6 +78,7 @@ for (const m of [
   "render/arringo",
   "render/centro",
   "render/sector",
+  "render/ambient",
   "render/city",
   "render/model",
   "render/circuit",
@@ -149,6 +150,49 @@ assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shop
   assert(patch(decal,THREE.ShaderLib.basic).fragmentShader.includes("outgoingLight *= 1.-.5*shaded"));
   assert.equal(patch(lamp,THREE.ShaderLib.basic).fragmentShader, THREE.ShaderLib.basic.fragmentShader);
 }
+// The light from the sky. Its volume holds the lap, and every view from the sky holds the volume.
+async function skylight() {
+  const nodes = [...tr.nodes,...tr.pit.nodes], box = AP.ambient.frame(nodes), sky = AP.ambient.directions();
+  for (const p of nodes) {
+    const u = p.x*box.c+p.z*box.s-box.left, v = p.z*box.c-p.x*box.s-box.top;
+    assert(Math.min(u,v,box.width-u,box.depth-v) > 44);
+  }
+  const mean = sky.reduce((sum,d) => sum.add(d),new THREE.Vector3()).divideScalar(sky.length);
+  assert(Math.hypot(mean.x,mean.z) < 0.03 && Math.abs(mean.y-0.5) < 0.01, "The sky is brighter on one side");
+  const corners = [0,1].flatMap(u => [0,1].flatMap(v => [110,200].map(y => new THREE.Vector3(box.at(u,v)[0],y,box.at(u,v)[1]))));
+  for (const d of sky) {
+    const eye = AP.ambient.viewpoint(d,corners,new THREE.Vector3(box.c,0,box.s));
+    for (const p of corners) {
+      const q = p.clone().project(eye);
+      assert(Math.max(Math.abs(q.x),Math.abs(q.y),Math.abs(q.z)) < 1);
+    }
+    assert(new THREE.Vector3(0,0,-1).transformDirection(eye.matrixWorld).dot(d) < -0.999);
+  }
+  const wall = () => new THREE.MeshBasicMaterial({ vertexColors: true });
+  for (const slow of [false,true]) {
+    const scene = new THREE.Scene(), box = new THREE.BoxGeometry(), lit = wall(), leaf = new THREE.MeshBasicMaterial({ alphaTest: 0.4 });
+    const dome = new THREE.Mesh(box,new THREE.ShaderMaterial()), house = new THREE.Mesh(box,lit), tree = new THREE.Mesh(box,leaf);
+    scene.add(dome,house,tree);
+    let pictures = 0, slices = 0, target = null, waits = 0;
+    const renderer = { autoClear: true, clear() {}, setRenderTarget(t) { target = t; }, readRenderTargetPixels() {},
+      render(what) {
+        if (what !== scene) return void slices++;
+        pictures++;
+        assert(target && !dome.visible && !tree.visible && house.visible && house.material !== lit);
+      } };
+    const patience = AP.ambient.patience;
+    if (slow) AP.ambient.patience = -1;
+    const light = await AP.ambient(renderer,scene,dome,tr,land.high,{},async () => { waits++; });
+    AP.ambient.patience = patience;
+    assert(dome.visible && tree.visible && house.material === lit && renderer.autoClear && target === null);
+    const shader = { uniforms: {}, ...THREE.ShaderLib.basic };
+    lit.onBeforeCompile(shader);
+    if (slow) assert(light === null && pictures === 5 && !slices && !shader.fragmentShader.includes("skyVolume"));
+    else assert(light.amount.value === 1 && pictures === sky.length && slices > 0 && waits === 3 && shader.fragmentShader.includes("skyVolume,cell"));
+  }
+  console.log("Light from the sky OK");
+}
+skylight();
 const sector = new THREE.Scene(), batches = AP.geometry.batches({});
 const risers = [], merli = [], spires = new Set();
 const schoolRows = new Map(), brickFronts = [];

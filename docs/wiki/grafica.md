@@ -16,6 +16,7 @@ Three.js con script classici, senza moduli. `createWorld` costruisce la scena un
 | `src/render/model.js` | Città modellata in `geo/city.bin` | `load`, `parse`, `build` |
 | `src/render/landmarks.js` | Ponti, piazza Giacomini, Porta Tufilla, Porta Gemina, campanile, lampioni | `gate`, `bridges`, `promenade`, `giacomini`, `romana`, `campanile`, `streetLights` |
 | `src/render/sector.js` | Tufilla, Lungotronto, fiumi, Campo Squarcia, statua di Rozzi, ombre fisse del sole anche sulle auto | `buildings`, `grade`, `rivers`, `squarcia`, `rozzi`, `sunlight`, `cover` |
+| `src/render/ambient.js` | Luce del cielo e luce riflessa sulla città, calcolate al caricamento | `ambient`, `gather`, `receive`, `patience` |
 | `src/render/centro.js` | Centro storico e casa accanto a Porta Gemina (isolato OSM 919) | `umberto`, `merli`, `sanFrancesco` |
 | `src/render/arringo.js` | Via Angelini, Piazza Roma, Piazza Arringo, Viale De Gasperi | `churches`, `terrace`, `avenue` |
 | `src/render/trees.js` | Alberi e verde | `landscape` |
@@ -39,6 +40,7 @@ Three.js con script classici, senza moduli. `createWorld` costruisce la scena un
 - Un vetro o un lampione che si accende va colorato con `pane` o `lit`: il segnale sta nel canale rosso dei colori dei vertici.
 - La gommatura segue le coordinate UV dell'asfalto di `circuit.js`: box e vie di fuga le hanno negative.
 - Uno `ShaderMaterial` che include il tone mapping deve avere l'uniform `grading`.
+- `ambient.js` si spegne da solo senza GPU: in un browser headless alza `AP.ambient.patience` prima di creare il mondo, altrimenti non vedi la luce riflessa.
 - I dati Street View restano in `modeling/`, fuori da `public/`. Regole in [STREETVIEW.md](../STREETVIEW.md), fonti in [SOURCES.md](../SOURCES.md).
 
 ## Test

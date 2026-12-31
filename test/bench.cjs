@@ -18,7 +18,7 @@ assert(Math.abs(steady.fps - 1000 / 10.9) < 1e-9 && steady.low === 10 && steady.
 assert(steady.start > steady.end);
 
 // A pretend GPU with a known cost per option, on a 60 Hz display.
-const price = { now: 8, bare: 6, clean: 7, road: 7.5, flat: 7.8, half: 5, native: 20, rain: 10, dry: 9 };
+const price = { now: 8, bare: 6, even: 7.2, clean: 7, road: 7.5, flat: 7.8, half: 5, native: 20, rain: 10, dry: 9 };
 function host(ratio, stopAt = Infinity) {
   let clock = 0, current = {}, frames = 0, pending = 0;
   const seen = [];
@@ -49,6 +49,6 @@ function host(ratio, stopAt = Infinity) {
     assert.deepEqual(left.left, {});
   }
   const text = bench.report(result, { gpu: "Test GPU", screen: "640×360 @1", browser: "Test" }, (it) => it);
-  assert(text.includes("Test GPU") && text.includes("Grafica attuale: 8.00 ms ±0.00") && text.includes("60 Hz") && text.split("\n").length === 15);
+  assert(text.includes("Test GPU") && text.includes("Grafica attuale: 8.00 ms ±0.00") && text.includes("60 Hz") && text.split("\n").length === 16);
   console.log("Benchmark lap, options and summary OK");
 })().catch((e) => { console.error(e); process.exit(1); });

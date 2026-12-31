@@ -1031,10 +1031,10 @@
       });
       return car;
     }
-    return { strength, cover, maps: fine };
+    return { strength, cover, maps: fine, city: { citySun: city.matrix, cityDepth: city.map } };
   }
-  // Store the cosine between each face and the sun in its vertices. Working it
-  // out per pixel flickers on thin posts and on walls almost along the light.
+  // Store the normal of each face, and its cosine with the sun, in its vertices. Working
+  // it out per pixel flickers on thin posts and on walls almost along the light.
   function faceSun(mesh, towards) {
     const { index, attributes: { position } } = mesh.geometry, count = index ? index.count : position.count;
     const normals = new Float32Array(position.count*3), facing = new Float32Array(position.count);
@@ -1048,7 +1048,12 @@
         normals[j*3] += b.x; normals[j*3+1] += b.y; normals[j*3+2] += b.z;
       }
     }
-    for (let j=0;j<facing.length;j++) facing[j] = a.fromArray(normals,j*3).normalize().dot(towards);
+    const sides = new Int8Array(position.count*4);
+    for (let j=0;j<facing.length;j++) {
+      facing[j] = a.fromArray(normals,j*3).normalize().dot(towards);
+      sides.set([a.x*127,a.y*127,a.z*127],j*4);
+    }
+    mesh.geometry.setAttribute("facing",new THREE.BufferAttribute(sides,4,true));
     mesh.geometry.setAttribute("sunFacing",new THREE.BufferAttribute(facing,1));
   }
   // Roll the sun's camera until the lap, plus a margin in metres, fits the
