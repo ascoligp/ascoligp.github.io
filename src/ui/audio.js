@@ -178,11 +178,16 @@ AP.sound = function (cfg, isDriving) {
       source.buffer = buffer;
       if (channel === "radio") {
         const low = ctx.createBiquadFilter(), high = ctx.createBiquadFilter();
+        // The band alone is quieter than the commentator, and plain gain would clip its peaks.
+        const level = ctx.createDynamicsCompressor(), gain = ctx.createGain();
+        level.threshold.value = -36;
+        level.ratio.value = 8;
+        gain.gain.value = 1.25;
         low.type = "highpass";
         low.frequency.value = 450;
         high.type = "lowpass";
         high.frequency.value = 2800;
-        source.connect(low).connect(high).connect(ctx.destination);
+        source.connect(low).connect(high).connect(level).connect(gain).connect(ctx.destination);
       } else source.connect(ctx.destination);
       source.onended = done;
       holder.stop = () => source.stop();
