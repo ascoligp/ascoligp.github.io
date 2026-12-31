@@ -288,9 +288,9 @@
           if (part.name === "plain" && Math.abs(x+620.21)<0.02 &&
               Math.abs(z+405.98)<0.6 && Math.min(ay,ay+ey,ay+fy)>167.49) {
             if (!crossBuilt) {
-              const foot = {x:-620.21,y:167.46,z:-405.98,dx:1,dz:0};
+              const foot = {x:-620.21,y:167.46+lift(-620.21,-405.98),z:-405.98,dx:1,dz:0};
               deck.box(foot,0.12,1.91,0.12,0x374940);
-              deck.box({...foot,y:168.7},1.13,0.12,0.12,0x374940);
+              deck.box({...foot,y:foot.y+1.24},1.13,0.12,0.12,0x374940);
               crossBuilt = true;
             }
             continue;
@@ -334,7 +334,12 @@
             tx = -nz / flat; tz = nx / flat;
             bx = -tz * ny; by = tz * nx - tx * nz; bz = tx * ny;
           }
-          const rise = masonry || hex==="#67743f" ? 0 : lift(x,z);
+          let rise = masonry || hex==="#67743f" ? 0 : lift(x,z);
+          // The parapet above the river runs along the edge of the road.
+          if (land && !rise && x > -700 && x < -440 && z > -460 && z < -270) {
+            const { p, d } = land.nearest(x,z);
+            if (p && d < p.w+5) rise = p.shift;
+          }
           const quad = r < start + quads, corners = quad ? 4 : 3;
           for (let c = 0; c < corners; c++) {
             const s = c === 1 || (quad && c === 2) ? 1 : 0, t = c === corners - 1 || (quad && c === 2) ? 1 : 0;
