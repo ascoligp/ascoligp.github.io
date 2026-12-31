@@ -254,6 +254,11 @@
       tiltable && cfg.tilt && pick(sensitivitySetting(), cfg.sensitivity),
     ];
     show(txt("Impostazioni", "Settings"), '<div class="config">' +
+      section(txt("Audio e voci", "Sound and voices"), [
+        toggle("audio", "Audio", "", cfg.audio),
+        toggle("commentary", txt("Telecronaca", "Commentary"), txt("Una voce racconta gara e qualifiche", "A voice follows the race and qualifying"), cfg.commentary),
+        toggle("teamRadio", "Team radio", txt("L’ingegnere ti parla in inglese, come nelle gare vere", "Your engineer talks to you"), cfg.teamRadio),
+      ]) +
       section(txt("Al volante", "At the wheel"), driving) +
       (tiltable ? "" : section(txt("Tastiera · Sport ed Esperta", "Keyboard · Sport and Expert"), [
         pick(keySteerSetting(), cfg.keySteer),
@@ -268,11 +273,8 @@
         pick(damageSetting(), cfg.damage),
         link("car", txt("Sestiere e numero", "Team and number"), livery(d) + d.team.name + " · " + cfg.number),
       ])) +
-      section(txt("Schermo e audio", "Display and sound"), [
+      section(txt("Schermo e lingua", "Display and language"), [
         pick(cameraSetting(), cfg.camera),
-        toggle("audio", "Audio", "", cfg.audio),
-        toggle("commentary", txt("Telecronaca", "Commentary"), txt("Una voce racconta gara e qualifiche", "A voice follows the race and qualifying"), cfg.commentary),
-        toggle("teamRadio", "Team radio", txt("L’ingegnere ti parla in inglese, come nelle gare vere", "Your engineer talks to you"), cfg.teamRadio),
         link("language", txt("Lingua", "Language"), txt("Italiano", "English")),
       ]) +
       (racing ? "<p>" + txt("Tipo di guida, modalità, meteo, danni e auto si cambiano dal menu principale.", "Change driving mode, session, weather, damage and car from the main menu.") + "</p>" : "") +
