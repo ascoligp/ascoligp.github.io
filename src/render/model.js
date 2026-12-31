@@ -219,6 +219,7 @@
       const span = spans[name] || (name === "coppi" || name === "lastricato" ? 4 : 1);
       const own = name[0] === "@";
       let v = 0, k = 0;
+      const lamps = [];
       for (const [hex, i, j, quads, triangles, start, first] of part.groups) {
         color.set(name === "coppi" ? 0xfff4e7 : masonry ? 0xe9dfca : surface === "plain" ? 0x564738 : surface ? 0xfff4e7 : hex);
         const x0 = (i + 0.5) * cell, z0 = (j + 0.5) * cell;
@@ -367,6 +368,12 @@
             tint[v * 3] = color.r * shade; tint[v * 3 + 1] = color.g * shade; tint[v * 3 + 2] = color.b * shade;
             v++;
           }
+          // Lamps and some of the windows light up in the evening. The shop canopies, over
+          // a metre deep, share the material of the lamps.
+          const small = Math.max(Math.hypot(ex,ey,ez),Math.hypot(fx,fy,fz)) < 0.7;
+          const shine = part.name !== "plain" ? 0 : hex === "#f4efe4" ? (small ? AP.look.lamp : 0) : hex === "#2a343b" ? AP.look.glow(x,ay,z) : 0;
+          if (shine) for (let c = v - corners; c < v; c++) tint[c * 3] += 2 * shine;
+          if (shine === AP.look.lamp) lamps.push(v - corners);
           index[k++] = v - corners; index[k++] = v - corners + 1; index[k++] = v - corners + 2;
           if (quad) {
             index[k++] = v - 4; index[k++] = v - 2; index[k++] = v - 1;
@@ -376,6 +383,8 @@
       if (!k) continue;
       const positions = position.subarray(0, v * 3);
       if (land) fit(positions, land);
+      for (const i of lamps)
+        AP.look.lantern(materials.plain.userData.lanterns, ...[0,1,2].map(k => (positions[i*3+k]+positions[i*3+6+k])/2));
       const geometry = new T.BufferGeometry();
       geometry.setAttribute("position", new T.BufferAttribute(positions, 3));
       geometry.setAttribute("uv", new T.BufferAttribute(uv.subarray(0, v * 2), 2));

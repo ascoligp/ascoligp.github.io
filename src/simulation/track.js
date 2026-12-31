@@ -142,7 +142,7 @@
   // solid line the car is still on the right of Corso Vittorio Emanuele.
   const pitExit = { start: 480, line: 545, parallel: 552, join: 260, offset: 4.12, width: 2.25 };
   const sectors = [{ start: 0 }, { start: 1200 }, { start: 2340 }];
-  const sectorColors = { neutral: "#dce3ed", slower: "#ffda32", personal: "#39e88d", fastest: "#ff49d2" };
+  const sectorColors = { neutral: "#dce3ed", slower: "#ffda32", personal: "#39e88d", fastest: "#b566ff" };
   // Taper the bevel into the white line at both ends of the step guard.
   // Leave the full-height kerb on the opposite apex.
   function arringoKerb(s,side) {

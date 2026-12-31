@@ -565,13 +565,13 @@
     block(dante,0,-2.5,0.12,dante.width,18.55,0.38,0xffdb94,"intonaco");
     for(let i=0;i<11;i++) {
       const x=(i-5)*3.84, base=pit.at(70-x).y-155;
-      panel(dante,x,base,0.34,3.38,3.74-base,glass);
+      panel(dante,x,base,0.34,3.38,3.74-base,AP.geometry.pane(glass,adj(dante,x,base)));
       panel(dante,x,base,0.37,0.11,3.74-base,metal);
       block(dante,x,3.73,0.53,3.56,0.16,0.56,cream,"plain");
       for(let j=0;j<4;j++) {
         const y=4.18+j*2.9;
         panel(dante,x,y,0.34,1.68,2.19,cream);
-        panel(dante,x,y,0.36,1.39,2.04,glass);
+        panel(dante,x,y,0.36,1.39,2.04,AP.geometry.pane(glass,adj(dante,x,y)));
         panel(dante,x,y+1.55,0.38,1.39,0.49,0x76513b);
         if((i+j)%3) balcony(adj(dante,x,y,0.38),2.52,(i+j)%4===1);
       }
@@ -775,7 +775,7 @@
         block(shade,side*(u>0?0.31:-0.48),0,0,1.21,0.075,0.08,metal,"plain");
         ring(shade,-0.36,0.04,0.36,0.04,metal,"plain",6);
         ring(shade,-0.56,0.41,0.24,0.14,metal,"plain",8);
-        ring(shade,-0.62,0.31,0.06,0.36,0xffedc4,"plain",8);
+        ring(shade,-0.62,0.31,0.06,0.36,AP.geometry.lit(0xffedc4),"plain",8);
       }
     }
     for(const s of [58,82,125,155,185,215,245,273,327,353,379,404,429,453,481]) lamp(s,-1);

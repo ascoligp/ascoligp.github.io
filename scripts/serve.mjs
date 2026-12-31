@@ -3,6 +3,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { gzip } from "node:zlib";
 import { promisify } from "node:util";
+import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { resolve, sep, extname, join } from "node:path";
 process.chdir(fileURLToPath(new URL("../", import.meta.url)));
@@ -94,9 +95,15 @@ try {
   console.log("Multiplayer off:", error.message.split("\n")[0]);
 }
 await readFile(join(base, "index.html"));
-server.listen(check ? 0 : Number(process.env.PORT || 8080), "127.0.0.1", async () => {
+// HOST=0.0.0.0 opens the game to the local network, for a try on a phone.
+const host = (!check && process.env.HOST) || "127.0.0.1";
+server.listen(check ? 0 : Number(process.env.PORT || 8080), host, async () => {
   const url = "http://127.0.0.1:" + server.address().port + "/";
   console.log(url);
+  if (host === "0.0.0.0") {
+    for (const { family, internal, address } of Object.values(networkInterfaces()).flat())
+      if (family === "IPv4" && !internal) console.log("http://" + address + ":" + server.address().port + "/");
+  }
   if (!check) return;
   // Smoke-test the actual entry point and every packaged resource on an ephemeral port.
   let count = 0;
