@@ -56,7 +56,7 @@ Open [the game](http://127.0.0.1:8080/) in a modern browser. Use HTTP because th
 
 A standard gamepad uses the left stick for steering, RT and LT for throttle and brake, RB and LB to shift up and down. Add `?physics` for live handling data. See [measurements and phone checks](docs/HANDLING.md).
 
-Touch controls appear on small or touch screens. The steering strip is analog: the further your thumb is from its centre, the more the car steers, and the ends give full lock. One thumb slides between GAS and FRENO without leaving the screen. With the sequential gearbox, the − paddle on the left and the + paddle on the right shift down and up, also in tilt mode. On phones with a motion sensor, the **Accelerometro** switch on the home screen replaces the strip with tilt steering. Turn the phone like a steering wheel. The way you hold it during the countdown, or when you resume from a pause, is straight ahead, so you can play upright, leaning back or lying down. **Sensibilità** sets full lock at 36°, 26° or 18° of turn. Add `?fps` to the address to show the frame rate under the lap timer. Settings and best times are stored per browser origin. The CT27 physics update uses separate records and ghost laps. Previous records remain in browser storage.
+Touch controls appear on small or touch screens. The steering strip is analog: the further your thumb is from its centre, the more the car steers, and the ends give full lock. One thumb slides between GAS and FRENO without leaving the screen. With the sequential gearbox, the − paddle on the left and the + paddle on the right shift down and up, also in tilt mode. On phones with a motion sensor, the **Accelerometro** switch on the home screen replaces the strip with tilt steering. Turn the phone like a steering wheel. The way you hold it during the countdown, or when you resume from a pause, is straight ahead, so you can play upright, leaning back or lying down. **Sensibilità** sets full lock at 36°, 26° or 18° of turn. Add `?fps` to the address to show the frame rate under the lap timer, or `?bench` for the [performance test](docs/ARCHITECTURE.md#performance-test). Settings and best times are stored per browser origin. The CT27 physics update uses separate records and ghost laps. Previous records remain in browser storage.
 
 ## Contributing
 
@@ -70,7 +70,7 @@ The source lives on **main**. Publish the contents of **dist** at the root of **
 | --- | --- |
 | npm run dev | Serve the editable public and src directories. Reload the page after saving. |
 | npm run build | Clean dist and copy the site and readable JS modules into it. |
-| npm start | Serve dist on loopback. |
+| npm start | Serve dist on loopback. Set `HOST=0.0.0.0` to open it to the local network, for example to try a phone. |
 | npm test | Exercise simulation, traffic, scene construction, controls and local assets. |
 | npm run verify | Build, run the suite, launch an ephemeral HTTP server, GET every build file, compare bytes and shut down. |
 | node scripts/check-pages.mjs | After verification, check a clean main checkout and its static build before releasing. This command never pushes. |

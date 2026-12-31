@@ -142,7 +142,7 @@
         B.box(pole,0.14,6.21,0.14,iron);
         B.box(adj(pole,-0.52*side,6.08),1.16,0.13,0.16,iron);
         B.box(adj(pole,-side,5.98),0.56,0.19,0.4,iron);
-        B.box(adj(pole,-side,5.79),0.46,0.21,0.34,0xf4efe4);
+        B.box(adj(pole,-side,5.79),0.46,0.21,0.34,AP.geometry.lit(0xf4efe4));
       }
     }
   }
@@ -163,7 +163,7 @@
         for (const f of [-0.56,0,0.56]) {
           const y=f===0 ? 4.1 : 3.36;
           B.box(adj(p,0,y-0.05,f),0.35,0.09,0.35,iron);
-          B.box(adj(p,0,y,f),0.28,0.44,0.28,0xffefd1);
+          B.box(adj(p,0,y,f),0.28,0.44,0.28,AP.geometry.lit(0xffefd1));
           B.box(adj(p,0,y+0.44,f),0.4,0.11,0.4,iron);
           B.box(adj(p,0,y+0.55,f),0.16,0.08,0.16,iron);
         }
