@@ -4,6 +4,87 @@
     { clamp, lerp } = AP,
     pi = Math.PI;
   const { rand, pick, add, adj, tex } = AP.geometry;
+  // Join the city to the BACK of the upper promenade. Measure inland
+  // from the surveyed road, never from the river or the old DEM hollows.
+  function joinCentre(X,Z,H,tr,high,nearest) {
+    const { deck }=tr.tufilla;
+    // Parallel sections into town cannot cross on the two tight bends.
+    // In this frame u is constant along each section and decreases along
+    // the whole road. Use the local tangent to preserve the bank width.
+    const skew=0.48, sections=[];
+    for (let s=1330;s>=510;s-=4) {
+      const p=tr.at(s), a=tr.at(s-14), b=tr.at(s+14);
+      const dx=a.x-b.x, dz=a.z-b.z;
+      const scale=(dx+skew*dz)/Math.hypot(dx,dz);
+      sections.push({u:p.x+skew*p.z,z:p.z,scale,s});
+    }
+    for (let j=0;j<Z.length;j++) {
+      const z=Z[j];
+      if (z< -348 || z>0) continue;
+      let next=1;
+      for (let i=0;i<X.length;i++) {
+        const x=X[i], u=x+skew*z;
+        if (u<sections[0].u) continue;
+        while (next<sections.length && u>sections[next].u) next++;
+        if (next===sections.length) break;
+        const a=sections[next-1], b=sections[next], t=(u-a.u)/(b.u-a.u);
+        const s=lerp(a.s,b.s,t), scale=lerp(a.scale,b.scale,t);
+        const d=(z-lerp(a.z,b.z,t))*scale;
+        // The eastern hollow extends farther inland than on Bartolomei.
+        const start=25-2*AP.smooth((s-1090)/50);
+        const end=116-53*AP.smooth((s-810)/175)-12*AP.smooth((s-1120)/130);
+        if (d<start-2 || d>=end) continue;
+        // Inside a bend the other leg can still be close to this cell.
+        const margin=nearest(x,z).d;
+        if (margin<=22) continue;
+        const run=(end-d)/scale;
+        const top=high(x-skew*run,z+run);
+        const level=lerp(deck,Math.max(deck,top),Math.max(0,d-start)/(end-start));
+        const weight=AP.smooth((s-515)/57)*AP.smooth((1328-s)/55)*
+          AP.smooth(Math.min(d-start+2,margin-22)/2)*AP.smooth((end-d)/7);
+        const index=j*X.length+i;
+        H[index]=lerp(H[index],Math.max(H[index],level),weight);
+      }
+    }
+  }
+
+  // Survey datum of the ground storey in city.bin (including its 8 m
+  // foundation). The shared edges of adjoining plots must move together.
+  // Choose one rise per block, even where the back is uphill of the door.
+  function foundations(osm,tr,high,previous) {
+    const lifts=new Map();
+    function block(ids,datum,level) {
+      const corners=ids.flatMap(id=>osm.buildings[id][2]);
+      const low=Math.min(...corners.map(([x,z])=>high(x,z)));
+      const rise=(level ?? low)-datum;
+      for(const id of ids) lifts.set(id,rise);
+    }
+    // Deeper lots already had tall downhill basements. Preserve their
+    // exposed height relative to the lowest corner of each footprint.
+    for (const [id,datum] of previous) block([id],datum);
+    const pavement=tr.tufilla.deck-0.28;
+    block([181],134.92,pavement);
+    block([186,195],133.97,pavement);
+    block([201,206],131.76,pavement);
+    block([217],130.64,pavement);
+    block([226],130.09,pavement);
+    block([234],128.88,pavement);
+    block([246,251],128.41,pavement);
+    block([297,309],128.35);
+    block([435],127.51);
+    block([535,543],123.79);
+    block([659,677],130.93);
+    block([632],132.86);
+    block([237],156.38);
+    block([266],156.66);
+    block([314],155.78);
+    block([406],157.83);
+    block([451,486],155.26);
+    // The villa stands above the curved retaining wall on De Gasperi.
+    block([540],152.32,high(121,76));
+    return lifts;
+  }
+
   function landBuilder(map, osm, sat, sc, tr) {
     let X = map.x,
       Z = map.z,
@@ -114,6 +195,20 @@
       }
       heights.push(y);
     }
+    const secondRow=[141,152,178,180,188,196,242,265,278,291,296,335,383,431,
+      516,557,578,604,622,625,630,634,683,684,686];
+    const previous=secondRow.map(id=>[id,Math.min(...osm.buildings[id][2].map(
+      ([x,z])=>surface(x,z)))]);
+    joinCentre(east,south,heights,tr,high,nearest);
+    const terrace=AP.arringo.terrace(tr.pit);
+    for(let j=0;j<south.length;j++) {
+      const z=south[j];
+      if (z<12 || z>124) continue;
+      for(let i=0;i<east.length;i++) {
+        const x=east[i], index=j*east.length+i;
+        if (x> -152 && x<148) heights[index]=terrace.grade(x,z,heights[index]);
+      }
+    }
     X = east;
     Z = south;
     H = heights;
@@ -180,6 +275,7 @@
     sc.add(mesh);
     // Sample the same diagonal used by the terrain index buffer.
     function surface(x, z) {
+      const X=east, Z=south, H=heights, n=X.length;
       const i = idx(X, x),
         j = idx(Z, z),
         u = (x - X[i]) / (X[i + 1] - X[i]),
@@ -193,12 +289,12 @@
     }
     function streetLevel(x, z) {
       const h = surface(x, z), q = nearest(x, z);
-      if (!q.p) return h + 0.09;
+      if (!q.p || terrace.upper(x,z)) return h + 0.09;
       const t = clamp((q.d - q.p.w - 5) / 19, 0, 1);
       const grade = q.p.grade * ((x - q.p.x) * q.p.dx + (z - q.p.z) * q.p.dz);
       return lerp(q.p.y + grade - 0.25, h + 0.09, t * t * (3 - 2 * t));
     }
-    return { high: surface, nearest, streetLevel, waterLevel };
+    return { high: surface, nearest, streetLevel, waterLevel, terrace, lifts:foundations(osm,tr,surface,previous) };
   }
   function neighbourhood(B, land, osm) {
     const palette = {
