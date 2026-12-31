@@ -319,6 +319,17 @@
       }
     },false),{alphaTest:0.31});
 
+    mk("lawn",AP.geometry.tex(128,128,c=>{
+      c.fillStyle="#697f43";
+      c.fillRect(0,0,128,128);
+      // Local seed keeps the rest of the city planting deterministic.
+      let seed=139;
+      for(let i=0;i<4700;i++) {
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        c.fillStyle=i%2 ? "#29412471" : "#c2ba6345";
+        c.fillRect(seed&127,(seed>>8)&127,1+(seed>>16&3),1+(seed>>20&3));
+      }
+    }));
     // Eight bands of glazed tile, one selected per riser.
     mk("leopardi",AP.geometry.tex(256,512,c=>{
       const glaze=["#204a82","#d69239","#1f8883","#b54c32","#4c729d"];
@@ -409,11 +420,65 @@
     pediment(adj(p,0,7.33,0.6),2.27,0.61);
   }
 
+  // Scalinata Leopardi reaches the same upper street as the gardens.
+  const stairFoot=156.16, stairRise=0.15, stairCount=52;
+  const landingLevel=stairFoot+stairRise*stairCount;
+  // Surveyed bends of Via Vecchi, with intermediate levels estimated
+  // from the stair landing, the fall of Via Dante and the eastern junction.
+  const vecchi=[
+    [-152,35.5,156.7],[-113.1,47.8,157.5],[-90.1,56.9,158.7],
+    [-71.1,63.2,160.4],[-52.8,60.9,161.5],[-22,55.3,163.5],
+    [-9,53,landingLevel],[7,53.5,landingLevel],[25.3,55.5,landingLevel],
+    [42.9,58.1,163.2],[87.6,60.5,159.6],[119,62,155.7],[148,62,149.5],
+  ];
+  function terrace(pit) {
+    // At a given easting the two streets enclose a single section.
+    // Store it once per terrain column, including the curved east wall.
+    const edge=[];
+    for(let s=119;s<=456;s++) {
+      const p=pit.at(s);
+      edge.push([p.x,p.z,p.y,s,p.dx]);
+    }
+    function sample(line,x) {
+      let i=1;
+      while(i<line.length-1 && line[i][0]<x) i++;
+      const a=line[i-1], b=line[i];
+      const f=AP.clamp((x-a[0])/(b[0]-a[0]),0,1);
+      return a.map((v,k)=>AP.lerp(v,b[k],f));
+    }
+    const columns=new Map();
+    function section(x) {
+      if(!columns.has(x)) {
+        const [,street,height]=sample(vecchi,x);
+        const [,lane,base,s,dx]=sample(edge,x);
+        // Keep the side street at Via San Germano open to the lower lane.
+        const garden=AP.smooth((s-185)/18)*AP.smooth((291-s)/18)+
+          AP.smooth((s-365)/20)*AP.smooth((450-s)/20);
+        const lip=base+Math.min(3.45,Math.max(0,height-base-0.45))*garden;
+        columns.set(x,{street,height,lane,base,dx,lip});
+      }
+      return columns.get(x);
+    }
+    function grade(x,z,y) {
+      const {street,height,lane,base,dx,lip}=section(x);
+      const d=(lane-z)*dx;
+      if(d<9) return y;
+      const north=AP.smooth((z-12)/25);
+      const fade=AP.smooth((x+152)/36)*AP.smooth((148-x)/17);
+      const t=AP.clamp((z-street-4)/Math.max(1,lane-street-4-16/dx),0,1);
+      const bed=AP.lerp(height-0.09,lip-0.16,t);
+      const level=AP.lerp(base-0.48,bed,AP.smooth((d-9)/7));
+      return AP.lerp(y,level,north*fade);
+    }
+    const upper=(x,z)=>x> -145 && x<143 && z>=28 && z<124 && z<section(x).lane-12;
+    return {grade,upper,section};
+  }
+
   function leopardi(B,{point,block,ring}) {
     // OSM 54990921 runs south between the corner buildings. Preserve a
     // service passage on the east and reconnect the top to Via Vecchi.
-    const p=point(2.42,156.16,7.06,Math.atan2(17.5,0.6));
-    const cream=0xfff7e5, rise=0.15, landing=1.04, tread=(Math.hypot(17.5,0.6)-3*landing)/52;
+    const p=point(2.42,stairFoot,7.06,Math.atan2(17.5,0.6));
+    const cream=0xfff7e5, rise=stairRise, landing=1.04, tread=(Math.hypot(17.5,0.6)-3*landing)/stairCount;
     const half=1.46;
     block(p,0,-2,1.1,4,2,2.21,cream,"lastricato");
     function flight(a,b,y,h) {
@@ -428,7 +493,7 @@
       }
     }
     let f=0, y=0;
-    for(let j=0;j<52;j++) {
+    for(let j=0;j<stairCount;j++) {
       if(j%13===0) {
         if(j) {
           flight(f,f+landing,y,y);
@@ -452,10 +517,10 @@
       ring(q,0,0.095,0.35,0.05,cream,"stone",6);
       ring(q,0.35,0.05,0.43,0.101,cream,"stone",6);
     }
-    // Raised walk and its two retaining walls.
+    // The existing street surface takes over at z=38, level with the walk.
     let prev=[at(p,-1.77,y,f),at(p,1.77,y,f)];
-    for(const [x,h,z] of [[3.09,163.96,26],[4.4,163.3,31.3],[6.7,162.2,38.7],[7,160.75,53.5]]) {
-      const next=[[x+1.77,h,z],[x-1.77,h,z]];
+    for(const [x,z] of [[3.09,26],[4.4,31.3],[6.48,38]]) {
+      const next=[[x+1.77,landingLevel,z],[x-1.77,landingLevel,z]];
       B.quad("lastricato",...prev,next[1],next[0],cream,1,1,(z-prev[0][2])/3);
       for(const i of [0,1]) {
         const low=([x,,z])=>[x,154,z];
@@ -550,7 +615,7 @@
     for(let i=-6;i<=6;i++) windowArch(adj(college,i*4.04,0.44,0.14),0.79,2.25);
     for(const y of [0,3.76,10.96,11.47]) block(college,0,y,0.13,college.width+0.24,0.24,0.54,cream);
     for(const i of [0,1,2]) {
-      const villa=edge(540,i,152.32);
+      const villa=edge(540,i,152.32+land.lifts.get(540));
       facade(adj(villa,0,0.53,0.12),villa.width-0.18,2,3,3.38,0x51382b);
       block(villa,0,6.85,0,villa.width+0.68,0.24,0.86,cream);
     }
@@ -629,15 +694,61 @@
       if(h) for(const s of [start,end])
         block(pit.at(s),side*(r+0.2),-4,0,0.58,4+h,0.18,cream);
     }
+    // The DEM grid is coarser than the pavement. Join the coping to the
+    // first full row of lawn with a planted strip and close both returns.
+    function garden(start,end,r) {
+      function section(s) {
+        const p=pit.at(s);
+        const top=land.terrace.section(adj(p,-r).x).lip;
+        const h=Math.max(0.52,top-p.y);
+        const back=adj(p,-18);
+        return {
+          foot:at(p,-r,-2), lip:at(p,-r,h), cap:at(p,-r-0.44,h),
+          soil:at(p,-r-0.44,h-0.13), back:at(back,0,land.high(back.x,back.z)-back.y-0.02),
+          rail:at(p,-r-0.21,h), head:at(p,-r-0.21,h+1.08),
+          coping:at(p,-r+0.07,h-0.17), edge:at(p,-r+0.07,h),
+          hedge:at(p,-r-0.81,h+0.56), inner:at(p,-r-1.6,h+0.49),
+          root:at(p,-r-1.6,h-0.19), p,h
+        };
+      }
+      function post({p,h}) {
+        block(p,-r-0.21,h,0,0.085,1.14,0.085,metal,"plain");
+      }
+      let a=section(start);
+      for(let s=start;s<end;s+=3) {
+        const b=section(Math.min(end,s+3));
+        post(a);
+        B.quad("travertine",a.foot,b.foot,b.lip,a.lip,stone,0.95,0.75,(a.h+2)/4);
+        B.quad("stone",a.coping,b.coping,b.edge,a.edge,cream,1,1,0.09);
+        B.quad("stone",a.edge,b.edge,b.cap,a.cap,cream,1,1,0.18);
+        B.quad("stone",a.cap,b.cap,b.soil,a.soil,stone,1,1,0.08);
+        B.quad("grille",a.rail,b.rail,b.head,a.head,metal,1,2);
+        B.quad("lawn",a.soil,b.soil,b.back,a.back,0xe2e1cd,1,0.78,3);
+        B.quad("lawn",a.soil,b.soil,b.hedge,a.hedge,0x829e77,1,1,0.33);
+        B.quad("lawn",a.hedge,b.hedge,b.inner,a.inner,0xc0cf9f,1,1,0.29);
+        B.quad("lawn",a.inner,b.inner,b.root,a.root,0x748665,1,1,0.33);
+        if(s===start || s+3>=end) {
+          const e=s===start ? a : b;
+          const down=([x,,z])=>[x,e.foot[1],z];
+          B.quad("stone",e.foot,down(e.cap),e.cap,e.lip,stone,0.91,0.15,1);
+          B.quad("travertine",down(e.soil),down(e.back),e.back,e.soil,stone,0.91,3,1);
+          B.quad("lawn",e.soil,e.hedge,e.inner,e.root,0x829e77);
+        }
+        a=b;
+      }
+      post(a);
+    }
     verge(-1,46,99,7,0);
     verge(1,63,118,6.8,0);
     verge(-1,119,189,6.3,0);
-    verge(-1,189,273,6,1.18,true);
+    verge(-1,189,273,6,0);
+    garden(189,273,6);
     verge(-1,273,331,5.7,0);
     verge(1,271,315,6.1,0.83,true);
     verge(1,315,400,7.8,0);
     verge(-1,333,382,6.2,0);
-    verge(-1,382,435,5.27,2.52,true);
+    verge(-1,382,435,5.27,0);
+    garden(382,435,5.27);
     verge(1,400,465,6.3,2.09,true);
     verge(1,465,487,6.3,0.76);
     const gate=turn(adj(pit.at(476),6.51),-pi/2);
@@ -938,6 +1049,7 @@
     frontage(398,2,3,158.17,5);
     frontage(398,3,4,158.17,5);
     const fountain=ground(79.9,109.2);
+    fountain.y=land.high(fountain.x,fountain.z)+0.04;
     ring(fountain,-1,2.55,1.64,2.55,stone);
     ring(fountain,0.64,2.17,0.05,0,0x75b7b2,"plain");
     ring(fountain,0.67,0.46,1.08,0.22,trim);
@@ -959,5 +1071,5 @@
       for(const f of [-2,2]) block(shelter,0,-0.5,f,0.48,1.04,0.13,bronze,"plain");
     }
   }
-  AP.arringo={setback,buildings,shops,build,materials};
+  AP.arringo={terrace,setback,buildings,shops,build,materials};
 })();

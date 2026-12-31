@@ -159,6 +159,41 @@ for (const [i,[low,,high]] of risers.entries()) {
     assert(Math.abs(low[1]-risers[i-1][2][1])<1e-6);
   }
 }
+// Via Vecchi takes over at the top of the last flight. The gardens
+// overlook the lower pit road without lifting the driving surface.
+const landing = risers.at(-1)[2][1];
+for (const [x,z] of [[6.48,38],[7,53.5]]) {
+  assert(Math.abs(land.streetLevel(x,z)-landing)<0.001);
+}
+assert(landing>tr.pit.at(283).y+5);
+for (const s of [220,255,390,410]) {
+  const p=tr.pit.at(s);
+  assert(land.high(p.x+17*p.dz,p.z-17*p.dx)>p.y+2);
+}
+for (let s=120;s<=450;s++) {
+  const p=tr.pit.at(s);
+  for (const r of [-p.w,0,p.w])
+    assert(land.high(p.x+r*p.dz,p.z-r*p.dx)<p.y,"Pit road buried at "+s);
+}
+
+// Reference profiles before the city-side repair. Protect the river,
+// road and bank while checking the grade behind the promenade.
+for (const [s,...levels] of [
+  [610,121.9157,122.3227,126.5787], [780,121.5866,121.8284,126.3048],
+  [950,121.2101,121.4319,126.0452], [1080,121.0453,121.2895,126.3763],
+  [1130,119.4973,127.0862,132.7204], [1190,119.5275,135.0645,135.3328],
+  [1270,133.1995,135.0645,135.3135]
+]) {
+  const p=tr.at(s);
+  for (const [i,d] of [-12,0,14].entries())
+    assert(Math.abs(land.high(p.x+d*p.dz,p.z-d*p.dx)-levels[i])<0.001);
+}
+for (let s=600;s<=1250;s+=10) {
+  const p=tr.at(s);
+  const height=d=>land.high(p.x+d*p.dz,p.z-d*p.dx);
+  for (let d=28;d<(s>920 ? 58 : 100);d+=2)
+    assert(height(d+2)>=height(d)-0.07,"Inland hollow at "+s+" + "+d);
+}
 assert.equal(merli.length,2);
 assert.equal(merli[0],merli[1]);
 assert.equal(spires.size,2);
@@ -438,6 +473,17 @@ let run = new AP.Session(tr, { mode: 1, weather: 0, assist: 0 });
     const centre=new THREE.Vector3((x+u)/2,y,(z+v)/2);
     const probe=new THREE.Raycaster(centre.addScaledVector(inward,-0.2),inward,0.17,0.23);
     assert(probe.intersectObjects(modelled,false).length, "Missing party wall on building "+id);
+  }
+  // The yellow building between the Tufilla bends and its neighbour
+  // used to split at the windows when the ramp deformed each vertex.
+  for (const [id,i] of [[217,0],[217,2],[206,1]]) {
+    const poly=buildings[id][2], [x,z]=poly[i], [u,v]=poly[(i+1)%poly.length];
+    const inward=new THREE.Vector3(v-z,0,x-u).normalize();
+    const probe=new THREE.Raycaster(new THREE.Vector3(),inward,0,1.8);
+    for (const t of [0.07,0.25,0.43,0.61,0.79,0.97]) for (const y of [137,138,140,142]) {
+      probe.ray.origin.set(x+(u-x)*t,y,z+(v-z)*t).addScaledVector(inward,-0.4);
+      assert(probe.intersectObjects(modelled,false).length,"Split facade "+[id,i,t,y]);
+    }
   }
   assert(AP.sector.replaced(-404.69,-328.56,osm), "Detached eave above the Intervineas house");
   const maggiore = modelled.filter(o => o.name === "city-maggiore");
