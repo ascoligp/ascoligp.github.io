@@ -87,7 +87,18 @@ Per la [scalinata Giacomo Leopardi](https://www.openstreetmap.org/way/54990921) 
 
 Il piano superiore di via Candido Augusto Vecchi coincide con lo sbarco della scalinata. Nel modello, 52 alzate da 15 cm portano da 156,16 a 163,96 m. I giardini sul lato sinistro di viale De Gasperi seguono la discesa verso il Campo dei Giochi, con muri di contenimento e un varco in corrispondenza di via San Germano. Le quote intermedie sono stime ricavate dalle viste satellitari e dalle strade del gioco.
 
-Tra via Porta Tufilla e Lungo Tronto Bartolomei il raccordo parte dietro la passeggiata e sale verso il centro lungo sezioni rettilinee. La strada e la sponda conservano il profilo precedente. Gli edifici interessati si spostano per isolato, mantenendo allineati basamenti, finestre e coperture.
+Tra via Porta Tufilla e Lungo Tronto Bartolomei il raccordo parte dietro la passeggiata e sale verso il centro lungo sezioni rettilinee. La sponda conserva il profilo precedente. Gli edifici interessati si spostano per isolato, mantenendo allineati basamenti, finestre e coperture.
+
+### La salita da Porta Tufilla a Corso Mazzini
+
+La pendenza massima scende dal 16,7% all’8,3%. Il dislivello complessivo resta di circa 37 m, distribuito su un tratto più lungo.
+
+| Tratto | Prima | Adesso |
+| --- | --- | --- |
+| Dal sottopasso di Ponte Nuovo a Lungotronto Bartolomei | 14 m in 100 m, poi 140 m in piano | 14 m in 195 m |
+| Da Largo del Cremore a via Clementi | Fino al 12,5% | 7,6% costante, 8,3% al centro della curva di via Cairoli |
+
+La strada che scende da Ponte Nuovo accanto alla porta si ricongiunge alla pista alla curva a destra. Gli edifici affacciati si spostano in altezza insieme alla strada.
 
 ### Umberto I e la torre
 

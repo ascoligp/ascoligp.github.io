@@ -7,7 +7,7 @@
   // Join the city to the BACK of the upper promenade. Measure inland
   // from the surveyed road, never from the river or the old DEM hollows.
   function joinCentre(X,Z,H,tr,high,nearest) {
-    const { deck }=tr.tufilla;
+    const { upper }=tr.tufilla;
     // Parallel sections into town cannot cross on the two tight bends.
     // In this frame u is constant along each section and decreases along
     // the whole road. Use the local tangent to preserve the bank width.
@@ -39,7 +39,7 @@
         if (margin<=22) continue;
         const run=(end-d)/scale;
         const top=high(x-skew*run,z+run);
-        const level=lerp(deck,Math.max(deck,top),Math.max(0,d-start)/(end-start));
+        const street=upper(s), level=lerp(street,Math.max(street,top),Math.max(0,d-start)/(end-start));
         const weight=AP.smooth((s-515)/57)*AP.smooth((1328-s)/55)*
           AP.smooth(Math.min(d-start+2,margin-22)/2)*AP.smooth((end-d)/7);
         const index=j*X.length+i;
@@ -51,7 +51,7 @@
   // Survey datum of the ground storey in city.bin (including its 8 m
   // foundation). The shared edges of adjoining plots must move together.
   // Choose one rise per block, even where the back is uphill of the door.
-  function foundations(osm,tr,high,previous) {
+  function foundations(osm,tr,high,previous,nearest) {
     const lifts=new Map();
     function block(ids,datum,level) {
       const corners=ids.flatMap(id=>osm.buildings[id][2]);
@@ -59,17 +59,27 @@
       const rise=(level ?? low)-datum;
       for(const id of ids) lifts.set(id,rise);
     }
+    // Change of the street along a facade, compared with the survey.
+    // Keep every door clear of the pavement.
+    function frontage(ids) {
+      const near=ids.flatMap(id=>osm.buildings[id][2]).map(([x,z])=>nearest(x,z))
+        .filter(({p,d})=>p && d<p.w+5).map(({p})=>p.shift);
+      return Math.max(...near);
+    }
     // Deeper lots already had tall downhill basements. Preserve their
     // exposed height relative to the lowest corner of each footprint.
     for (const [id,datum] of previous) block([id],datum);
-    const pavement=tr.tufilla.deck-0.28;
-    block([181],134.92,pavement);
-    block([186,195],133.97,pavement);
-    block([201,206],131.76,pavement);
-    block([217],130.64,pavement);
-    block([226],130.09,pavement);
-    block([234],128.88,pavement);
-    block([246,251],128.41,pavement);
+    // The fronts on Lungotronto Bartolomei and up to Via Cairoli open
+    // straight onto the road. Terraced plots move as a single block.
+    for (const ids of [[181],[186,195],[201,206],[217],[226],
+      [198,202],[236],[245],[269,273],[287],[293],[336],[352,368],[367],[308],[275],[254]])
+      block(ids,0,frontage(ids));
+    // Those beside the gate face the street coming down from the bridge.
+    for (const [id,datum] of [[234,128.88],[246,128.41],[251,128.41]]) {
+      const levels=osm.buildings[id][2].map(([x,z])=>nearest(x,z))
+        .filter(({p,d})=>p && d<p.w+17).map(({p})=>tr.tufilla.upper(p.s));
+      block([id],datum,(Math.min(...levels)+Math.max(...levels))/2-0.28);
+    }
     block([297,309],128.35);
     block([435],127.51);
     block([535,543],123.79);
@@ -164,6 +174,7 @@
         ? [x, lerp(x, axis[i + 1], 0.5)] : [x]);
     }
     const east = refine(X, -510, 504), south = refine(Z, -526, 190);
+    const climb = tr.nodes.filter(p=>p.s>tr.tufilla.town[0] && p.s<tr.tufilla.town[1]);
     const heights = [];
     for (const z of south) for (const x of east) {
       let y = high(x, z);
@@ -179,7 +190,7 @@
             y = lerp(y, p.y - 0.15 - r * 0.06, taper * blend);
           } else {
             const rise = AP.smooth((r - 5.7) / 8.5);
-            const bank = lerp(p.y - 0.4, tr.tufilla.deck, rise);
+            const bank = lerp(p.y - 0.4, tr.tufilla.upper(p.s), rise);
             y = lerp(y, bank, taper * AP.smooth((31 - r) / 10));
           }
         }
@@ -189,9 +200,19 @@
         if (p && p.s>1100 && p.s<1348) {
           const left=(z-p.z)*p.dx < (x-p.x)*p.dz;
           const weight=AP.smooth((p.s-1100)/28)*AP.smooth((1348-p.s)/20);
-          const level=left ? lerp(p.y-0.65,tr.tufilla.deck-0.26,AP.smooth((d-p.w-5)/7)) : p.y-0.65;
+          const level=left ? lerp(p.y-0.65,tr.tufilla.upper(p.s)-0.26,AP.smooth((d-p.w-5)/7)) : p.y-0.65;
           y=lerp(y,level,weight*AP.smooth(((left?32:16)-d)/9));
         }
+      }
+      // Up to Via Cairoli the streets and plots follow the eased climb.
+      // Fade beyond the paving, which blends into the ground 28 m away.
+      if (x>-700 && x<-430 && z>-460 && z<-260) {
+        let d=1e7, shift=0;
+        for (const p of climb) {
+          const e=Math.hypot(p.x-x,p.z-z);
+          if (e<d) { d=e; shift=p.shift; }
+        }
+        y+=shift*AP.smooth((52-d)/22);
       }
       heights.push(y);
     }
@@ -294,7 +315,7 @@
       const grade = q.p.grade * ((x - q.p.x) * q.p.dx + (z - q.p.z) * q.p.dz);
       return lerp(q.p.y + grade - 0.25, h + 0.09, t * t * (3 - 2 * t));
     }
-    return { high: surface, nearest, streetLevel, waterLevel, terrace, lifts:foundations(osm,tr,surface,previous) };
+    return { high: surface, nearest, streetLevel, waterLevel, terrace, lifts:foundations(osm,tr,surface,previous,nearest) };
   }
   function neighbourhood(B, land, osm) {
     const palette = {

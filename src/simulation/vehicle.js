@@ -14,6 +14,10 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     halfLength: 2.3, halfWidth: 0.99,
   };
   const wheelbase = car.front + car.rear;
+  // Understeer setting: share of the front track that turns wheel drag into yaw.
+  // 1 is the real geometry of the car. The stock setting follows car.scrub, or the full track without one.
+  const understeer = [0, 0.4, 1].map(scrub => ({ ...car, scrub }));
+  const stockUndersteer = understeer.findIndex(x => x.scrub === (car.scrub ?? 1));
   // Steering rates in normalized travel/s. TC reserve controls how much
   // lateral capacity is protected when the driver asks for full power.
   const profiles = [
@@ -176,10 +180,10 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     p.brakes = p.pressure>0;
     if (!pit && !p.finish) run.updateDrs(p);
     run.autoGear(p);
-    const turn = AP.chassis.integrate(run,p,q,profile,grip,dt,car);
+    const turn = AP.chassis.integrate(run,p,q,profile,grip,dt,understeer[run.cfg.understeer] || understeer[stockUndersteer]);
     const next = project(path,p,q,turn,dt);
     wall(run,path,p,next,pit);
     return next.s;
   }
-  AP.vehicle = { car, wheelbase, profiles, steeringRange, analogRange, advance };
+  AP.vehicle = { car, wheelbase, stockUndersteer, profiles, steeringRange, analogRange, advance };
 })(AP);

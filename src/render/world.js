@@ -110,7 +110,7 @@
     const lamps = roads(B, tr, scene);
     B.flush(scene);
     const shadow = AP.sector.sunlight(renderer, scene, sky);
-    const debris=AP.debris(scene,tr);
+    const debris=AP.debris(scene,tr), aerial=AP.aerial(scene,tr);
     const users = new Map(), bots = AP.grid.map(makeRival);
     const ghost = makeRival({ number: "", team: { color: "#82f6ff", accent: "#fff", name: "Ghost" } });
     const glass = new T.MeshBasicMaterial({ color: 0x7deeff, transparent: true, opacity: 0.26,
@@ -260,6 +260,7 @@
         camera.near = 0.85;
         marker.position.set(...at(p, 0, all ? 6 : 0.74));
         marker.scale.setScalar(all ? 2.4 : clamp(r / 800, 0.1, 0.7));
+        aerial(view, view.pos, marker.position, camera, Infinity);
         fog.density = all ? 0.000147 : 0.00049;
       } else {
         let p = s.sample,
@@ -331,6 +332,7 @@
           1.03+2*r.pitch-(innerHeight<=570 ? 0.85 : 0)));
         camera.rotateZ(0.52*r.roll-0.02*r.delta);
         camera.far = 6400;
+        aerial(s, r.s, user.position, camera, 700);
         fog.density = cfg.weather === 1 ? 0.0019 : 0.00145 + 0.00195 * s.clouds;
         lamps.forEach((l, i) =>
           l.material.color.set(
