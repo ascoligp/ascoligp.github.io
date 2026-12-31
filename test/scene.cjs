@@ -81,6 +81,7 @@ for (const m of [
   "render/circuit",
   "render/pit-suit",
   "render/crew",
+  "render/aerial",
   "render/world",
 ])
   file("src/" + m + ".js");
@@ -214,8 +215,8 @@ for (let s=120;s<=450;s++) {
 for (const [s,...levels] of [
   [610,121.9157,122.3227,126.5787], [780,121.5866,121.8284,126.3048],
   [950,121.2101,121.4319,126.0452], [1080,121.0453,121.2895,126.3763],
-  [1130,119.4973,127.0862,132.7204], [1190,119.5275,135.0645,135.3328],
-  [1270,133.1995,135.0645,135.3135]
+  [1130,118.0582,123.7427,129.9328], [1190,117.6236,128.7088,129.0308],
+  [1270,133.1589,134.937,135.2]
 ]) {
   const p=tr.at(s);
   for (const [i,d] of [-12,0,14].entries())
@@ -349,8 +350,10 @@ for (const [, , poly] of ruins) {
 }
 const depth = (p) => p.y - land.high(p.x, -390);
 assert(Math.abs(depth(crossing) - depth(tr.at(1010))) < 0.15);
-assert(Math.abs(crossing.y + tr.tufilla.bankRise(crossing) - tr.at(1200).y) < 0.01);
-assert(crossing.y + tr.tufilla.spring + tr.tufilla.radius < tr.at(1200).y - 0.9);
+assert(Math.abs(crossing.y + tr.tufilla.bankRise(crossing) - tr.tufilla.deck) < 0.01);
+// The street from the bridge comes down to the road at the right-hander.
+assert(tr.tufilla.bankRise(tr.at(1147)) > 4 && Math.abs(tr.tufilla.bankRise(tr.at(1186))) < 0.05);
+assert(crossing.y + tr.tufilla.spring + tr.tufilla.radius < tr.tufilla.deck - 0.9);
 for (let s = 270; s <= tr.tufilla.bankEnd; s++) {
   const p = tr.at(s);
   for (const r of [-p.w, 0, p.w])

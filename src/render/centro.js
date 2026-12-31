@@ -105,7 +105,7 @@
       const [x,z]=start,[u,v]=end, length=Math.hypot(u-x,v-z);
       const p=point((x+u)/2,level,(z+v)/2,bearing(start,end)+pi/2);
       const body=adj(p,0,0,-depth/2);
-      block(body,0,-5,0,length,17.92,depth,stone,"travertine");
+      block(body,0,-7,0,length,19.92,depth,stone,"travertine");
       hip(body,length,depth,12.92);
       facade(turn(adj(p,0,1,-depth-0.06),pi),length,3,Math.floor(length/3.3),4.09,0x444642);
       const half=length/2;
@@ -123,7 +123,7 @@
         const s=-joint;
         B.quad("plain",edge(s,base,0),edge(s,top,0),edge(s,top,offset),edge(s,base,offset),shade);
       };
-      course(-3,0.62,0.13,0xcdbfae);
+      course(-5,0.62,0.13,0xcdbfae);
       course(4.09,12.66,0.04,brick,"brick",1.82);
       for(const y of [4.08,8.48]) {
         course(y-0.16,y,0.17,0xe5d6be);
@@ -402,7 +402,7 @@
 
     // Via Tamburini. The OSM rings for the former churches and today's
     // auditorium overlap. Give them one volume and a six-column portico.
-    const hall=point(-517.8,138.6,-365.37,pi+0.18);
+    const hall=point(-517.8,138.6+land.lifts.get(269),-365.37,pi+0.18);
     block(hall,0,-10,0,22,23.5,23,0xf2d5b9,"brick");
     gable(hall,22,23,13.5,2.7);
     const porch=adj(hall,0,0,13.64);
@@ -429,7 +429,7 @@
 
     // Piazza Ventidio Basso. The survey already includes the textured
     // Romanesque facade of SS. Vincenzo e Anastasio and its bell tower.
-    const onofrio=point(-565.2,143.5,-416.7,pi/2+0.28);
+    const onofrio=point(-565.2,143.5+land.lifts.get(352),-416.7,pi/2+0.28);
     block(onofrio,0,-12,0,10.5,25.9,23,stone);
     gable(onofrio,10.5,23,13.9,1.72);
     const small=adj(onofrio,0,0,11.55);
