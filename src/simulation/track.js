@@ -163,27 +163,53 @@
       return lerp(data.points[i][2], data.points[i + 1][2], u - i);
     }
     const bankEnd=1328, deck=elevation(bankEnd), floor=elevation(1200)-9.6;
+    // Height gained at a steady grade g, eased in and out of the grades
+    // of the road at both ends.
+    function climb(a, b, ease, y, top, ga=0, gb=0) {
+      const g=(top-y-(ga+gb)*ease/2)/(b-a-ease);
+      return s => {
+        const t=s-a, q=b-s;
+        if (t<ease) return y+ga*t+(g-ga)*t*t/(2*ease);
+        if (q<ease) return top-gb*q-(g-gb)*q*q/(2*ease);
+        return y+(ga+g)*ease/2+g*(t-ease);
+      };
+    }
+    const slope = s => (elevation(s+4)-elevation(s-4))/8;
+    // From the underpass to Corso Mazzini the grade never exceeds 8.4%.
+    // The first ramp carries on along Lungotronto Bartolomei. The second
+    // runs from Largo del Cremore to Via Clementi, up to 2.7 m above and
+    // 1.7 m below the survey. The corner at Via Cairoli is shorter than
+    // its stations, so the steady grade stays at 7.6%.
+    const landing=1278, town=[1350,1655];
+    const ramp=climb(crossing,landing,24,floor,deck);
+    const uphill=climb(...town,40,...town.map(elevation),...town.map(slope));
+    // The upper street comes down from Ponte Nuovo to meet the race road
+    // at the right-hander.
+    const lane=climb(crossing+underpass.half+2,junction,14,deck,ramp(junction));
     // Keep the survey ties at Matteotti and Intervineas. Between them
     // the hairpins lose the height, leaving a gentle fall towards the arch.
     function profile(s, y) {
+      if (s > town[0] && s < town[1]) return uphill(s);
       if (s < 270 || s > bankEnd) return y;
-      if (s >= junction) return deck;
+      if (s >= landing) return deck;
       if (s < approach) {
         const t = (s - 270) / (approach - 270);
         return lerp(elevation(270), floor + 0.9, smooth(t)) -
           (approach - 270) * t * (1 - t) * (0.084 * (1 - t) - 0.003 * t);
       }
       if (s <= crossing) return floor + 0.9 * (1 - smooth((s - approach) / (crossing - approach)));
-      const t = (s - crossing) / (junction - crossing);
-      const ramp=0.17;
-      const rise=t<ramp ? t*t/(2*ramp) : t>1-ramp ? 1-ramp-(1-t)**2/(2*ramp) : t-ramp/2;
-      return lerp(floor,deck,rise/(1-ramp));
+      return ramp(s);
+    }
+    function upper(s) {
+      if (s <= crossing+underpass.half+2) return deck;
+      return s < junction ? lane(s) : s < landing ? ramp(s) : deck;
     }
     const tufilla = {
       crossing, approach, junction, bankEnd, deck, floor, oldBridge: 1027, radius:underpass.radius, spring:underpass.spring,
       underpass, gateway, passages,
+      landing, town, upper,
       bankRise(p) {
-        return (deck - p.y) * smooth((p.s - 492) / 32);
+        return (upper(p.s) - p.y) * smooth((p.s - 492) / 32);
       },
     };
     // Smooth only the affected stretches, keeping the surveyed joins and timing distances.
@@ -366,7 +392,9 @@
         const dip = smooth((s - 1010) / (crossing - 1010)) * smooth((junction - s) / (junction - crossing));
         const lowering = loop && s > 270 && s < bankEnd ?
           data.points[i][2] - (elevation(crossing) - floor) * dip - y : 0;
-        return { x, z, y, dx: dx / l, dz: dz / l, grade: (b[2] - a[2]) / l, w, s, i, lowering };
+        // Change from the surveyed street, followed by its buildings.
+        const shift = loop && s >= junction && s < town[1] ? y - data.points[i][2] : 0;
+        return { x, z, y, dx: dx / l, dz: dz / l, grade: (b[2] - a[2]) / l, w, s, i, lowering, shift };
       });
       function point(j) {
         return nodes[idx(j)];
