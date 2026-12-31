@@ -14,7 +14,7 @@
 | `test/aerial.cjs` | Elicottero e droni |
 | `test/effects.cjs` | Fumo, spruzzi, segni, asfalto e colori |
 | `test/bench.cjs` | Prova `?bench` con un renderer finto |
-| `test/controls.cjs` | Interfaccia con DOM finto |
+| `test/controls.cjs` | Interfaccia con DOM finto: menu, comandi, riquadro della qualifica, classifica in gara |
 | `test/sound.cjs` | Suono del motore |
 | `test/assets.mjs` | File pubblici, immagini ammesse, crediti, piè di pagina |
 | `test/wiki.mjs` | Il controllo della wiki, avviato da `test/assets.mjs` |
@@ -32,7 +32,7 @@ Un test nuovo va aggiunto a `scripts.test` in `package.json`, altrimenti `verify
 
 Le tabelle con intestazione **File** dicono quali file descrive ogni pagina. `node scripts/wiki.mjs` fallisce se un file di `src`, `server`, `scripts` o `test` non compare in nessuna pagina, se una pagina cita un file che non c'è più o un nome che non è più in quei file.
 
-Con `--base origin/main` elenca anche le pagine da rileggere: quelle i cui file sono cambiati senza che la pagina sia stata toccata. Rileggi le differenze, poi:
+Con `--base origin/main` elenca anche le pagine da rileggere: quelle i cui file sono cambiati senza che la pagina sia stata toccata. Guarda solo i commit: eseguilo dopo aver fatto il commit. Rileggi le differenze, poi:
 
 - se la pagina non è più esatta, correggila nella stessa PR;
 - se è ancora esatta, aggiungi in fondo a un messaggio di commit la riga `Wiki-ok: gara, fisica` con i nomi delle pagine.
