@@ -508,7 +508,8 @@
       }
     }
     // Only the dots move every frame. Repaint the route when a sector changes colour.
-    const colors = AP.sectors.map((_, i) => live ? run.sectorColor(i) : AP.sectorColors.neutral);
+    const colors = AP.sectors.map((_, i) => live && !(run.qualifying && i >= AP.qualifying.progress(run).sectors)
+      ? run.sectorColor(i) : AP.sectorColors.neutral);
     const key = colors.join("/") + "/" + w + "/" + h;
     const screen = c;
     if (live) {
@@ -1375,6 +1376,7 @@
     pedal.gas = lerp(pedal.gas, p.throttle, f);
     pedal.brake = lerp(pedal.brake, run.onLimiter ? +p.brakes : p.pressure, f);
   }
+  const qualifyingCard = AP.qualifying.card(txt, fmt);
   function hud() {
     let p = run.player,
       s = run.sample,
@@ -1423,6 +1425,10 @@
     tele.ready = ready;
     $("gapBox").hidden = run.t >= run.gapUntil;
     if (!$("gapBox").hidden) $("gap").textContent = "+" + run.sectorGap.toFixed(3) + " s";
+    $("quali").hidden = !run.qualifying;
+    $("splits").hidden = run.qualifying;
+    $("timing").hidden = run.qualifying && !fps && !diagnostics;
+    if (run.qualifying) qualifyingCard(run);
     const elapsed = run.time - run.lapStart;
     $("timer").textContent = fmt(run.qualifying ? Math.max(0,600 - run.t) : run.race ? run.time : elapsed);
     $("lap").textContent = (p.outLap ? "OUT LAP" : run.qualifying ? (run.t>=600 ? txt("ULTIMO GIRO","FINAL LAP") : "Q" + (p.completed+1)) :

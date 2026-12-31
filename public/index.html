@@ -161,6 +161,44 @@
       </div>
       <div id="race">
         <div id="raceTop">
+          <div id="quali" hidden>
+            <div class="card">
+              <div class="driver">
+                <b id="qualiPlace"></b>
+                <i id="qualiLivery"></i>
+                <strong id="qualiTeam"></strong>
+                <span id="qualiTyre"></span>
+              </div>
+              <div class="lap">
+                <b id="qualiLap">0:00.000</b>
+                <div>
+                  <b id="qualiBest"></b>
+                  <span id="qualiHolder"></span>
+                </div>
+              </div>
+              <div class="sectors">
+              <div>
+                <span class="bar"><i id="qualiBar0"></i></span>
+                <b id="qualiName0">S1</b>
+                <span id="qualiSplit0"></span>
+              </div>
+              <div>
+                <span class="bar"><i id="qualiBar1"></i></span>
+                <b id="qualiName1">S2</b>
+                <span id="qualiSplit1"></span>
+              </div>
+              <div>
+                <span class="bar"><i id="qualiBar2"></i></span>
+                <b id="qualiName2">S3</b>
+                <span id="qualiSplit2"></span>
+              </div>
+              </div>
+            </div>
+            <div class="clock">
+              <span id="qualiEnd"></span>
+              <b id="qualiClock"></b>
+            </div>
+          </div>
           <div id="timing">
             <span id="lap"></span>
             <b id="timer">0:00.000</b>
@@ -310,6 +348,7 @@
     <script src="src/ui/settings.js" defer></script>
     <script src="src/ui/steer.js" defer></script>
     <script src="src/ui/livery.js" defer></script>
+    <script src="src/ui/qualifying.js" defer></script>
     <script src="src/ui/bench.js" defer></script>
     <script src="src/ui/game.js" defer></script>
   </body>
