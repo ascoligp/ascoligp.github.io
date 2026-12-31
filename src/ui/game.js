@@ -1246,6 +1246,7 @@
     place(offset);
   }
   function syncPedals() {
+    key.tilt ??= 0; // a thumb is analog even before it reaches the strip
     for (const b of pedalKeys) {
       let amount = 0;
       for (const press of thumbs.values()) {

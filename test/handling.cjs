@@ -150,6 +150,15 @@ for(const assist of [1,2]) {
   assert(p.steer>0.8);
 }
 
+// Keyboard pedals are eased from the first press, before any steering key. Analog ones never are.
+for(const [input,eased] of [[{},true],[{keyPedals:0},false],[{tilt:0},false]]) {
+  const r=new AP.Session(tr,{assist:2,weather:0,mode:0,keyPedals:input.keyPedals}), p=r.player;
+  Object.assign(p,{s:0,pit:-1,outLap:0,v:50,lat:0});
+  let least=1;
+  for(let i=0;i<30;i++) { r.step(dt,{stop:true,tilt:input.tilt}); least=Math.min(least,p.pressure); }
+  assert.equal(least<0.9,eased,JSON.stringify(input)+" "+least);
+}
+
 // The understeer setting: a full strip under braking turns tighter at each lower level.
 const braking = understeer => {
   const r=new AP.Session(tr,{assist:1,weather:0,mode:0,understeer}), p=r.player;
