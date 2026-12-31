@@ -28,7 +28,7 @@
       })();
     </script>
     <link rel="preload" href="assets/fonts/ci900.ttf" as="font" type="font/ttf" crossorigin />
-    <link rel="stylesheet" href="style.css?v=061c0b8d5b18" />
+    <link rel="stylesheet" href="style.css?v=dc31cbca0a2c" />
   </head>
   <body>
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
@@ -161,6 +161,44 @@
       </div>
       <div id="race">
         <div id="raceTop">
+          <div id="quali" hidden>
+            <div class="card">
+              <div class="driver">
+                <b id="qualiPlace"></b>
+                <i id="qualiLivery"></i>
+                <strong id="qualiTeam"></strong>
+                <span id="qualiTyre"></span>
+              </div>
+              <div class="lap">
+                <b id="qualiLap">0:00.000</b>
+                <div>
+                  <b id="qualiBest"></b>
+                  <span id="qualiHolder"></span>
+                </div>
+              </div>
+              <div class="sectors">
+              <div>
+                <span class="bar"><i id="qualiBar0"></i></span>
+                <b id="qualiName0">S1</b>
+                <span id="qualiSplit0"></span>
+              </div>
+              <div>
+                <span class="bar"><i id="qualiBar1"></i></span>
+                <b id="qualiName1">S2</b>
+                <span id="qualiSplit1"></span>
+              </div>
+              <div>
+                <span class="bar"><i id="qualiBar2"></i></span>
+                <b id="qualiName2">S3</b>
+                <span id="qualiSplit2"></span>
+              </div>
+              </div>
+            </div>
+            <div class="clock">
+              <span id="qualiEnd"></span>
+              <b id="qualiClock"></b>
+            </div>
+          </div>
           <div id="timing">
             <span id="lap"></span>
             <b id="timer">0:00.000</b>
@@ -280,34 +318,38 @@
     </div>
     <dialog id="modal"><div id="inside"></div></dialog>
     <script src="vendor/three.min.js?v=170c6789f432" defer></script>
-    <script src="src/simulation/track.js?v=f956dc71b55b" defer></script>
+    <script src="src/simulation/track.js?v=71d85f94e96b" defer></script>
     <script src="src/simulation/field.js?v=2adabbeb2042" defer></script>
     <script src="vendor/cannon-es.min.js?v=aa522f908a90" defer></script>
     <script src="src/simulation/chassis.js?v=e257cb174956" defer></script>
     <script src="src/simulation/breakage.js?v=30fee47eb9c4" defer></script>
     <script src="src/simulation/vehicle.js?v=e7ca6699b9fb" defer></script>
     <script src="src/simulation/flags.js?v=8de1463d626b" defer></script>
-    <script src="src/simulation/engine.js?v=386b0e7805f4" defer></script>
+    <script src="src/simulation/engine.js?v=4df4f2cbcee7" defer></script>
     <script src="src/simulation/body.js?v=c17915a87b08" defer></script>
-    <script src="src/render/car.js?v=628e940d20ed" defer></script>
-    <script src="src/render/geometry.js?v=04d8e78c1f83" defer></script>
-    <script src="src/render/landmarks.js?v=f26b73e76d72" defer></script>
+    <script src="src/render/car.js?v=7b208f2dab9f" defer></script>
+    <script src="src/render/look.js?v=371588f98b96" defer></script>
+    <script src="src/render/effects.js?v=5ea818663c6e" defer></script>
+    <script src="src/render/geometry.js?v=11581fb82b97" defer></script>
+    <script src="src/render/landmarks.js?v=a994eaa299ba" defer></script>
     <script src="src/render/trees.js?v=fedb52cdf12d" defer></script>
-    <script src="src/render/arringo.js?v=1970ce7c6b45" defer></script>
+    <script src="src/render/arringo.js?v=dc921fcccb20" defer></script>
     <script src="src/render/centro.js?v=3960e07776de" defer></script>
-    <script src="src/render/sector.js?v=d4016b6b3f0e" defer></script>
+    <script src="src/render/sector.js?v=a7c906387efb" defer></script>
     <script src="src/render/city.js?v=b05ece853bff" defer></script>
-    <script src="src/render/model.js?v=7597eb25a88e" defer></script>
-    <script src="src/render/circuit.js?v=4e41bef15fcb" defer></script>
+    <script src="src/render/model.js?v=aeaa39974d40" defer></script>
+    <script src="src/render/circuit.js?v=17607310ea14" defer></script>
     <script src="src/render/pit-suit.js?v=7f581e4f52d3" defer></script>
     <script src="src/render/crew.js?v=9dd49cedfaff" defer></script>
     <script src="src/render/debris.js?v=92e48b0204fc" defer></script>
     <script src="src/render/aerial.js?v=398168a75a09" defer></script>
-    <script src="src/render/world.js?v=cb2d3a889ccb" defer></script>
+    <script src="src/render/world.js?v=57d4a0498b9e" defer></script>
     <script src="src/ui/audio.js?v=f39aa2d300a4" defer></script>
     <script src="src/ui/settings.js?v=65a46f584962" defer></script>
     <script src="src/ui/steer.js?v=502949c16e4b" defer></script>
     <script src="src/ui/livery.js?v=0aa88e587e21" defer></script>
-    <script src="src/ui/game.js?v=fee3bff7ce3a" defer></script>
+    <script src="src/ui/qualifying.js?v=f04e033bdbfb" defer></script>
+    <script src="src/ui/bench.js?v=af58156dca61" defer></script>
+    <script src="src/ui/game.js?v=0e2a9269ecaf" defer></script>
   </body>
 </html>

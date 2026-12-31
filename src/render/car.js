@@ -218,7 +218,7 @@
       if (piece) m.userData.tags = [{ part: piece, from: 0, to: m.geometry.index.count }];
       return m;
     }
-    const light = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, color: 0x740400 });
+    const light = new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, color: 0x740400, name: "brake light" });
     const shadow = new T.Mesh(
       new T.PlaneGeometry(2.98, 5.95, 2, 6),
       new T.MeshBasicMaterial({

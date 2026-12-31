@@ -506,6 +506,19 @@ kbd {
   border-radius: 4px;
   background: #ffffff10;
 }
+#benchText {
+  width: 100%;
+  margin-top: 18px;
+  padding: 10px 12px;
+  color: #d5dce5;
+  background: #0007;
+  border: 1px solid #ffffff20;
+  border-radius: 8px;
+  font: 13px/1.45 monospace;
+  resize: vertical;
+  -webkit-user-select: text;
+  user-select: text;
+}
 .record {
   font: italic 800 58px Race;
   color: #fff;
@@ -1775,4 +1788,151 @@ button.cfg-line:active { transform:none; }
   flex:1;
   background:repeating-conic-gradient(#fff 0 25%,#15171a 0 50%) 0/16px 16px;
   mask-image:linear-gradient(to right,transparent,#000);
+}
+/* Qualifying card. Sizes are in em so one font-size scales it for small screens. */
+#quali {
+  flex: 0 1 31.6em;
+  min-width: 0;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-shadow: none;
+  white-space: nowrap;
+}
+#quali .card,
+#quali .clock {
+  background: linear-gradient(100deg, #070c16eb, #0c101bd1);
+  border-radius: 6px;
+  overflow: hidden;
+}
+#quali b,
+#quali strong {
+  font: italic 800 2em/1 Race;
+}
+#quali span {
+  font: 700 max(11px, 1.3em)/1 Race;
+  color: #a9b1be;
+}
+#quali .driver {
+  display: flex;
+  align-items: center;
+  height: 3.4em;
+  background: #101622;
+}
+#qualiPlace {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  min-width: 1.7em;
+  background: #fff;
+  color: #0b0f18;
+}
+#qualiLivery {
+  align-self: stretch;
+  width: 0.8em;
+}
+#quali #qualiTeam {
+  flex: 1;
+  min-width: 0;
+  padding-left: 0.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+}
+#quali #qualiTyre {
+  display: grid;
+  place-items: center;
+  width: 1.65em;
+  height: 1.65em;
+  margin: 0 0.75em;
+  border: 0.2em solid;
+  border-radius: 50%;
+  color: #fff;
+}
+#quali .lap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8em;
+  padding: 1em 1.2em 0.9em;
+}
+#quali #qualiLap {
+  font-size: 4em;
+}
+#quali .lap div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.4em;
+  min-width: 0;
+}
+#quali #qualiBest {
+  font: 700 max(14px, 1.8em)/1 Race;
+}
+#quali #qualiHolder {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#quali .sectors {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.6em;
+  padding: 0 1.2em 1em;
+}
+#quali .sectors > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#quali .bar {
+  display: block;
+  height: max(5px, 0.7em);
+  margin-bottom: 5px;
+  font-size: 1em;
+  background: #ffffff38;
+}
+#quali .bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+}
+#quali .sectors b {
+  margin-right: 0.3em;
+  font: 700 max(11px, 1.3em)/1 Race;
+}
+#quali .sectors b + span {
+  color: #fff;
+}
+#quali .clock {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.8em;
+  margin-top: 0.8em;
+  padding: 0.6em 1.2em;
+}
+#quali .clock span {
+  text-transform: uppercase;
+}
+#quali .clock b {
+  font-size: 1.8em;
+}
+#quali .clock b:empty {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 860px), (max-height: 570px) {
+  #quali { font-size: 7.6px; }
+}
+/* Where the card would reach the middle of the screen, the notice moves below it. */
+@media (max-width: 1080px) and (min-height: 571px) {
+  #quali:not([hidden]) ~ #notice { top: 140px; }
+}
+@media (max-width: 740px) and (orientation: landscape) {
+  #quali:not([hidden]) ~ #notice { top: 108px; }
+}
+@media (max-aspect-ratio: 1/1) {
+  #quali:not([hidden]) ~ #notice { top: 146px; }
+}
+@media (max-width: 460px) and (orientation: portrait) {
+  #raceTop:has(#quali:not([hidden])) { gap: 7px; }
+  #raceTop:has(#quali:not([hidden])) #inTools { flex: none; }
+  #quali { font-size: 6.9px; }
 }

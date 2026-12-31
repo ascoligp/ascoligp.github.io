@@ -59,6 +59,8 @@
             if(j<rows && k<cols) indices.push(a,a+1,b+1,a,b+1,b);
           }
         }
+        // Off the lap, whole tiles below zero tell look.js to leave out the racing line.
+        if(pit) for(let k=1;k<uv.length;k+=2) uv[k]-=1000;
         push("tarmac",points,0xffffff,shade,uv,indices);
         for (let side of [-1, 1]) {
           let a = aw * side,
@@ -78,7 +80,7 @@
           if ((runA || runB) && !(s>=3268 && s<3325)) {
             // The verge continues at road level, even under the kerb.
             // Keep the texture scale constant through both tapers.
-            const v=s/13, u=(s+path.ds)/13;
+            const v=s/13-1000, u=(s+path.ds)/13-1000;
             push("tarmac",[at(p,a),at(p,outer),at(q,end),at(q,b)],0xf2eee6,shade,
               [0.1,v,0.1+runA/12,v,0.1+runB/12,u,0.1,u],[0,1,2,0,2,3]);
             if (first.width || last.width) {

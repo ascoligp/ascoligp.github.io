@@ -41,6 +41,7 @@
     sensor = AP.tilt(), padInput = AP.gamepad(),
     diagnostics = new URLSearchParams(window.location?.search).has("physics"),
     fps = new URLSearchParams(window.location?.search).has("fps") && { n: 0, ms: 0 };
+  const benchmark = new URLSearchParams(window.location?.search).has("bench");
   const ghostKey = () => "ghost-ct27-v3-" + cfg.assist + (cfg.weather === 2 ? "-wet" : "-dry");
   let language = get("language", "it") === "en" ? "en" : "it";
   const txt = (it, en) => language === "en" ? en : it;
@@ -507,7 +508,8 @@
       }
     }
     // Only the dots move every frame. Repaint the route when a sector changes colour.
-    const colors = AP.sectors.map((_, i) => live ? run.sectorColor(i) : AP.sectorColors.neutral);
+    const colors = AP.sectors.map((_, i) => live && !(run.qualifying && i >= AP.qualifying.progress(run).sectors)
+      ? run.sectorColor(i) : AP.sectorColors.neutral);
     const key = colors.join("/") + "/" + w + "/" + h;
     const screen = c;
     if (live) {
@@ -671,6 +673,94 @@
       );
       $("reason").textContent = txt("Il circuito non si è caricato. ", "The circuit could not be loaded. ") + e.message;
     }
+  }
+  function benchCard() {
+    show(txt("Prova prestazioni", "Performance test"),
+      "<p>" + txt("Una gara di 30 secondi si guida da sola, poi il gioco misura quanto costa ogni opzione grafica. Dura circa un minuto.",
+        "A 30-second race drives itself, then the game measures the cost of each graphics option. It takes about a minute.") + "</p><p>" +
+      txt("Chiudi le altre app, togli il risparmio energetico e tieni questa scheda in primo piano.",
+        "Close other apps, turn off power saving and keep this tab in the foreground.") +
+      '</p><div class="stack">' + action("bench", txt("Avvia la prova", "Start the test"), true) + "</div>");
+  }
+  let benchReport = "", benching = false;
+  async function bench() {
+    if (state === "boot" || benching) return;
+    benching = true;
+    if (modal.open) modal.close();
+    release();
+    quiet();
+    cancelAnimationFrame(frameId);
+    state = "boot";
+    $("loading").hidden = false;
+    let awake = null, away = false;
+    const leave = () => { away ||= document.hidden; };
+    document.addEventListener("visibilitychange", leave);
+    try {
+      if (!await init()) throw Error(txt("Il gioco richiede WebGL.", "The game requires WebGL."));
+      // A minute without touches can dim a phone. Only secure pages may prevent it.
+      try { awake = await navigator.wakeLock.request("screen"); } catch {}
+      $("game").classList.remove("retired");
+      $("menu").hidden = $("loading").hidden = $("explore").hidden = $("retirement").hidden = $("touch").hidden = true;
+      $("game").hidden = $("race").hidden = false;
+      $("inTools").innerHTML = btn("menu", "x", txt("Interrompi la prova (Esc)", "Stop the test (Esc)"));
+      state = "bench";
+      count = -5;
+      flashEnd = 0;
+      world.scale(1);
+      const label = (share) => {
+        $("hint").textContent = txt("Prova in corso · ", "Testing · ") + Math.round(share * 100) + "%";
+      };
+      const result = await AP.bench.measure({
+        tr, world,
+        frame: () => new Promise((resolve) => requestAnimationFrame(resolve)),
+        now: () => performance.now(),
+        active: () => state === "bench" && !away,
+        hud(race) { run = race; hud(); },
+        progress: label,
+      });
+      if (state !== "bench") return;
+      state = "end";
+      quiet();
+      if (!result) {
+        show(txt("Prova interrotta", "Test interrupted"), "<p>" + txt("La scheda è finita in secondo piano e le misure non sono valide.",
+          "The tab went to the background, so the measurements are not valid.") + '</p><div class="stack">' +
+          action("bench", txt("Ripeti", "Run again"), true) + action("menu", txt("Menu principale", "Main menu")) + "</div>", "menu");
+        return;
+      }
+      benchReport = AP.bench.report(result, AP.bench.device(world.renderer.getContext()), txt);
+      const row = (name, value) => '<div class="statline"><span>' + name + "</span><b>" + value + "</b></div>";
+      show(txt("Risultato", "Result"),
+        '<div class="record">' + Math.round(result.lap.fps) + " FPS</div>" +
+        row(txt("Momenti peggiori", "Worst moments"), Math.round(result.lap.low) + " FPS") +
+        result.variants.map((v) => row(txt(v.it, v.en), v.ms.toFixed(1) + " ms")).join("") +
+        '<textarea id="benchText" readonly rows="6"></textarea><div class="stack">' +
+        action("benchCopy", txt("Copia il riepilogo", "Copy the summary"), true) + action("bench", txt("Ripeti", "Run again")) +
+        action("menu", txt("Menu principale", "Main menu")) + "</div>", "menu");
+      $("inside").querySelector("textarea").value = benchReport;
+    } catch (e) {
+      console.error(e);
+      toMenu();
+      show(txt("Prova non riuscita", "Test failed"), '<p></p><div class="stack">' +
+        action("bench", txt("Riprova", "Try again"), true) + "</div>");
+      $("inside").querySelector("p").textContent = e.message;
+    } finally {
+      document.removeEventListener("visibilitychange", leave);
+      awake?.release();
+      world?.scale(renderScale);
+      benching = false;
+    }
+  }
+  async function copyBench(button) {
+    // The clipboard needs a secure page. Over plain HTTP select the text and copy that.
+    try {
+      await navigator.clipboard.writeText(benchReport);
+    } catch {
+      const text = $("inside").querySelector("textarea");
+      text.focus();
+      text.select();
+      if (!document.execCommand("copy")) return;
+    }
+    button.textContent = txt("Copiato", "Copied");
   }
   // Let the actual crash, suspension and debris play out. Time is bounded
   // by the animation clock, independent of how many laps the grid has left.
@@ -980,6 +1070,12 @@
       case "start":
         launch(false);
         break;
+      case "bench":
+        bench();
+        break;
+      case "benchCopy":
+        copyBench(b);
+        break;
       case "tour":
         launch(true);
         break;
@@ -1064,7 +1160,7 @@
       launch(false);
       return;
     }
-    if (state === "tour" && e.code === "Escape") return toMenu();
+    if ((state === "tour" || state === "bench") && e.code === "Escape") return toMenu();
     if (state !== "drive") return;
     if (e.code === "ShiftLeft" || e.code === "ShiftRight") key.pressure=key.throttle=0.55;
     if (keys[e.code]) {
@@ -1280,6 +1376,7 @@
     pedal.gas = lerp(pedal.gas, p.throttle, f);
     pedal.brake = lerp(pedal.brake, run.onLimiter ? +p.brakes : p.pressure, f);
   }
+  const qualifyingCard = AP.qualifying.card(txt, fmt);
   function hud() {
     let p = run.player,
       s = run.sample,
@@ -1328,6 +1425,10 @@
     tele.ready = ready;
     $("gapBox").hidden = run.t >= run.gapUntil;
     if (!$("gapBox").hidden) $("gap").textContent = "+" + run.sectorGap.toFixed(3) + " s";
+    $("quali").hidden = !run.qualifying;
+    $("splits").hidden = run.qualifying;
+    $("timing").hidden = run.qualifying && !fps && !diagnostics;
+    if (run.qualifying) qualifyingCard(run);
     const elapsed = run.time - run.lapStart;
     $("timer").textContent = fmt(run.qualifying ? Math.max(0,600 - run.t) : run.race ? run.time : elapsed);
     $("lap").textContent = (p.outLap ? "OUT LAP" : run.qualifying ? (run.t>=600 ? txt("ULTIMO GIRO","FINAL LAP") : "Q" + (p.completed+1)) :
@@ -1597,4 +1698,5 @@
     }
     frameId = requestAnimationFrame(frame);
   }
+  if (benchmark) benchCard();
 })();
