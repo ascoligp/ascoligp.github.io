@@ -48,3 +48,28 @@ assert(peak() > 2 * steady, "a downshift crackles");
 set(2, { gear: 5, rpm: 10300 }, 1, 50);
 assert(params.some((p) => p.owner === "filter" && p.calls.includes(-6)), "an upshift dulls the note");
 console.log("Engine note, gear changes and audio graph OK");
+
+// The voices of the commentary: read aloud by the device, stopped by silence, never by a voice that has already ended.
+const spoken = [];
+global.window = global;
+global.speechSynthesis = { cancelled: 0, speak(words) { if (words.text) spoken.push(words); }, cancel() { this.cancelled++; } };
+global.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+require("../src/ui/lines.js");
+const cfg = { audio: true, teamRadio: true }, sound = AP.sound(cfg, () => true);
+let ended = 0;
+const say = (channel) => sound.say({ id: "x", channel, text: "Prova." }, "it", () => ended++);
+say("tv");
+assert(sound.speaking() && spoken[0].lang === "it-IT");
+spoken[0].onend();
+assert(!sound.speaking() && ended === 1);
+say("radio");
+assert(spoken[1].pitch < spoken[0].pitch, "the engineer sounds different");
+sound.quiet(true);
+assert(sound.speaking());
+sound.quiet();
+spoken[1].onend();
+assert(!sound.speaking() && ended === 1 && speechSynthesis.cancelled === 1);
+cfg.audio = false;
+say("tv");
+assert.equal(spoken.length, 2);
+console.log("Commentary voices OK");

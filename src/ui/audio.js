@@ -109,9 +109,13 @@
   AP.engineSound = { levels, limiter, idle, note, motor };
 })(AP);
 AP.sound = function (cfg, isDriving) {
-  let audio = null, voice = null, call = 0;
+  let audio = null, voice = null, call = 0, unlocked = false;
+  const speech = window.speechSynthesis;
   function prepareAudio() {
     if (!cfg.audio) return;
+    // iPhone only reads aloud later on if the first sentence, even empty, starts inside a tap.
+    if (speech && !unlocked) speech.speak(new SpeechSynthesisUtterance(""));
+    unlocked = true;
     try {
       if (!audio) {
         const ctx = new (window.AudioContext || window.webkitAudioContext)(),
@@ -141,10 +145,12 @@ AP.sound = function (cfg, isDriving) {
   }
   function stopRadio() {
     call++;
-    if (voice) voice.stop();
+    const old = voice;
     voice = null;
+    if (old) old.stop();
   }
   async function radio(requested) {
+    if (!cfg.teamRadio) return;
     stopRadio();
     if (!cfg.audio || !audio) return;
     const token = call, buffer = await audio.clips[requested==="retired" ? 2 : +requested];
@@ -156,8 +162,63 @@ AP.sound = function (cfg, isDriving) {
     voice = source;
     source.start();
   }
-  function quiet() {
+  // The recorded clip of a sentence of ui/lines.js. The engineer goes through the narrow band of a radio.
+  async function play({ id, channel }, language, ended) {
+    const token = call, { ctx } = audio, holder = voice = { stop() {} };
+    const done = () => {
+      if (voice !== holder) return;
+      voice = null;
+      ended();
+    };
+    try {
+      const reply = await fetch("assets/voice/" + language + "/" + id + ".mp3");
+      const buffer = await ctx.decodeAudioData(await reply.arrayBuffer());
+      if (token !== call) return;
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      if (channel === "radio") {
+        const low = ctx.createBiquadFilter(), high = ctx.createBiquadFilter();
+        low.type = "highpass";
+        low.frequency.value = 450;
+        high.type = "lowpass";
+        high.frequency.value = 2800;
+        source.connect(low).connect(high).connect(ctx.destination);
+      } else source.connect(ctx.destination);
+      source.onended = done;
+      holder.stop = () => source.stop();
+      source.start();
+    } catch { done(); }
+  }
+  // The voice of the device reads the sentence, lower and slower for the engineer.
+  function read({ text, channel }, language, ended) {
+    const words = new SpeechSynthesisUtterance(text), engineer = channel === "radio";
+    words.lang = language === "it" ? "it-IT" : "en-GB";
+    words.rate = engineer ? 1.1 : 1.2;
+    words.pitch = engineer ? 0.8 : 1.1;
+    // Some browsers never report the end of a sentence.
+    const timer = setTimeout(() => finish(), 12000);
+    const holder = voice = { words, stop() { clearTimeout(timer); speech.cancel(); } };
+    const finish = () => {
+      clearTimeout(timer);
+      if (voice !== holder) return;
+      voice = null;
+      ended();
+    };
+    words.onend = words.onerror = finish;
+    speech.speak(words);
+  }
+  function say(line, language, ended) {
     stopRadio();
+    if (!cfg.audio) return;
+    if (AP.lines.recorded[language]) { if (audio) play(line, language, ended); }
+    else if (speech) {
+      if (line.channel === "radio") tone(1200);
+      read(line, language, ended);
+    }
+  }
+  const speaking = () => !!voice;
+  function quiet(keepVoice) {
+    if (!keepVoice) stopRadio();
     if (audio) audio.tyres.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.015);
     if (audio) audio.volume.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.015);
   }
@@ -184,5 +245,5 @@ AP.sound = function (cfg, isDriving) {
     audio.tyres.gain.setTargetAtTime(isDriving() ? 0.06*slip : 0, t, 0.04);
     volume.gain.setTargetAtTime(isDriving() ? 0.06 * (voice ? 0.45 : 1) : 0, t, 0.08);
   }
-  return { prepareAudio, quiet, tone, motor, radio };
+  return { prepareAudio, quiet, tone, motor, radio, say, speaking };
 };

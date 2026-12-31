@@ -27,7 +27,7 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0, understeer: AP.vehicle.stockUndersteer, keySteer: 1, keyPedals: 1 }, get("game", {})),
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0, understeer: AP.vehicle.stockUndersteer, keySteer: 1, keyPedals: 1, commentary: true, teamRadio: true }, get("game", {})),
     records = get("times-ct27-v3", []);
   // Preserve the saved transmission on the existing profile. Defaults apply
   // only on first selection of another profile.
@@ -266,6 +266,8 @@
       section(txt("Schermo e audio", "Display and sound"), [
         pick(cameraSetting(), cfg.camera),
         toggle("audio", "Audio", "", cfg.audio),
+        toggle("commentary", txt("Telecronaca", "Commentary"), txt("Una voce racconta gara e qualifiche", "A voice follows the race and qualifying"), cfg.commentary),
+        toggle("teamRadio", "Team radio", txt("L’ingegnere ti parla in cuffia", "Your engineer talks to you"), cfg.teamRadio),
         link("language", txt("Lingua", "Language"), txt("Italiano", "English")),
       ]) +
       (racing ? "<p>" + txt("Tipo di guida, modalità, meteo, danni e auto si cambiano dal menu principale.", "Change driving mode, session, weather, damage and car from the main menu.") + "</p>" : "") +
@@ -632,7 +634,13 @@
     place(0);
     document.querySelectorAll(".held").forEach((e) => e.classList.remove("held"));
   }
-  const { prepareAudio, quiet, tone, motor, radio } = AP.sound(cfg, () => state === "drive" || state === "retiring");
+  const { prepareAudio, quiet, tone, motor, radio, say, speaking } = AP.sound(cfg, () => state === "drive" || state === "retiring");
+  const voices = AP.commentary.director({
+    say: (line, ended) => say(line, language, ended),
+    busy: speaking,
+    wants: (channel) => cfg.audio && (channel === "tv" ? cfg.commentary : cfg.teamRadio),
+    language: () => language,
+  });
   async function launch(isTour, order = null) {
     if (state === "boot") return;
     if (modal.open) modal.close();
@@ -801,7 +809,8 @@
     picking = null;
     state = "end";
     release();
-    quiet();
+    quiet(true);
+    if (!run.player.out) voices.finish();
     tone(1050);
     if (run.qualifying) {
       show((run.player.out ? txt("Ritiro · P","Retired · P") : txt("Qualifiche · P", "Qualifying · P")) + run.position,
@@ -1030,6 +1039,8 @@
       // falls through
       case "wear":
       case "qualifying":
+      case "commentary":
+      case "teamRadio":
         cfg[a] = !cfg[a];
         save("game", cfg);
         setup();
@@ -1635,6 +1646,7 @@
       }
     } else if (state==="flag") {
       const done=run.coolDown(dt);
+      voices.update(run,dt);
       world.render({run,count},cfg);
       wetFx(now);
       hud();
@@ -1699,6 +1711,7 @@
           }
         }
       }
+      if (state==="drive") voices.update(run,dt);
       world.render({ run, count }, cfg);
       if (picking==="red") {
         $("inside").querySelector(".stop-clock").textContent=Math.ceil(run.red.remaining-3)+" s";
