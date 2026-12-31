@@ -47,7 +47,9 @@ A key is on or off. As a plain rack it reaches full lock in about 0.2 s, beyond 
 
 In forward driving in Sport and Esperta, keys now request a curvature within the same limits as the strip. The front wheels stay within 0.14 rad of their direction of travel, the request builds in about 0.4 s and unwinds in a third of a second, and yaw feedback of 0.4 countersteers. The throttle eases in a rear slide as in Sport. In Esperta the brake eases by up to 60% while a wheel is locked. A released key only catches a slide, so a bent wheel still pulls to its side. Assistita, reverse, strip, tilt and stick are unchanged. In Esperta an analog input remains direct, without help.
 
-`node tools/keyboard.cjs` drives with on/off inputs, a 0.2 s delay and presses of at least 0.09 s. Four starts of 100 s for each pace (85% and 95% of the reference speed), Minimo, dry softs. Hits and spins are per km, compared with 9ef463a.
+The settings panel has one row for each half of this help, on by default and available during a session. **Sterzo da tastiera** (`keySteer`): Diretto is the plain rack, Graduale the limited request with countersteer. **Gas e freno da tastiera** (`keyPedals`): Diretti keeps the pedals raw, Dosati eases them. With both on direct the car matches 9ef463a exactly. The rows are hidden on phones with a motion sensor.
+
+`node tools/keyboard.cjs` drives with on/off inputs, a 0.2 s delay and presses of at least 0.09 s. Four starts of 100 s for each pace (85% and 95% of the reference speed), Minimo, dry softs. Hits and spins are per km, compared with 9ef463a. Add `--steer 0` or `--pedals 0` to turn one setting off.
 
 | Profile | Hits | Spins | Average km/h |
 | --- | ---: | ---: | ---: |

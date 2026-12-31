@@ -1,6 +1,6 @@
 // Virtual keyboard driver: every input is on or off, as on a PC keyboard.
 // It sees the road with a 0.2 s delay and holds or releases a key for at least 0.09 s.
-// Run: node tools/keyboard.cjs [--seconds 100] [--seeds 4] [--understeer 0|1|2] [--wet]
+// Run: node tools/keyboard.cjs [--seconds 100] [--seeds 4] [--understeer 0|1|2] [--steer 0|1] [--pedals 0|1] [--wet]
 // Set LAB_SOURCE to the src folder of another checkout to compare two versions.
 const root = process.env.LAB_SOURCE || require("node:path").resolve(__dirname, "../src");
 for (const name of ["track", "field", "vehicle", "engine"]) require(root + "/simulation/" + name + ".js");
@@ -11,6 +11,7 @@ const arg = (name, value) => {
   return i < 0 ? value : Number(process.argv[i + 1]);
 };
 const SECONDS = arg("seconds", 100), SEEDS = arg("seeds", 4), understeer = arg("understeer", 0);
+const keySteer = arg("steer", 1), keyPedals = arg("pedals", 1);
 const weather = process.argv.includes("--wet") ? 2 : 0;
 const random = (a) => () => {
   a = (a + 0x6d2b79f5) >>> 0;
@@ -22,7 +23,7 @@ const random = (a) => () => {
 
 function drive(assist, pace, seed) {
   const rnd = random(seed*7919 + assist*31), seen = [];
-  const run = new AP.Session(tr, { mode: 0, weather, assist, gearbox: 0, understeer }), p = run.player;
+  const run = new AP.Session(tr, { mode: 0, weather, assist, gearbox: 0, understeer, keySteer, keyPedals }), p = run.player;
   Object.assign(p, { s: 300 + (seed*tr.L/7)%tr.L*0.02, pit: -1, outLap: 0, v: 15, lat: 0 });
   const out = { km: 0, hits: 0, spins: 0, resets: 0 };
   let side = 0, pedal = 1, sideUntil = 0, pedalUntil = 0, last = run.lastImpact, spun = false, stopped = 0;

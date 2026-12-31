@@ -138,6 +138,18 @@ assert(hairpin.player.s>=310 && partial>15 && !hairpin.penalty && hairpin.lastIm
 assert(peakError<1);
 console.log("Matteotti", (ticks*dt).toFixed(2),"s",peakError.toFixed(2),"m peak error");
 
+// With both keyboard settings off a key is a plain rack and the pedals are raw.
+for(const assist of [1,2]) {
+  const r=new AP.Session(tr,{assist,weather:0,mode:0,keySteer:0,keyPedals:0}), p=r.player;
+  Object.assign(p,{s:0,pit:-1,outLap:0,v:36,lat:0});
+  for(let i=0;i<20;i++) {
+    const v=p.v;
+    r.step(dt,{right:true,stop:true});
+    assert(Math.abs(p.delta-AP.vehicle.steeringRange(v)*p.steer)<1e-9 && p.pressure===1);
+  }
+  assert(p.steer>0.8);
+}
+
 // The understeer setting: a full strip under braking turns tighter at each lower level.
 const braking = understeer => {
   const r=new AP.Session(tr,{assist:1,weather:0,mode:0,understeer}), p=r.player;

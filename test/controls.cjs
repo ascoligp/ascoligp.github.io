@@ -149,7 +149,7 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   const saved = () => JSON.parse(storage.get("cento27-game"));
   const panel = () => els.modal.open && els.inside.innerHTML.includes('class="config"');
   const offers = (name) => els.inside.innerHTML.includes('data-keyname="' + name + '"');
-  for (const name of ["mode","weather","assist","damage","understeer","camera"]) assert(offers(name), name);
+  for (const name of ["mode","weather","assist","damage","understeer","keySteer","keyPedals","camera"]) assert(offers(name), name);
   for (const name of ["gearbox","audio","car","language"]) assert(els.inside.innerHTML.includes('data-act="' + name + '"'), name);
   assert(!els.inside.innerHTML.includes('data-act="lapStep"'));
   await act("choice", { keyname: "mode", val: 1 });
@@ -202,6 +202,13 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   await act("choice", { keyname: "understeer", val: 0 });
   assert(panel() && live.cfg.understeer === 0);
   await act("choice", { keyname: "understeer", val: AP.vehicle.stockUndersteer });
+  // The keyboard help is on by default and can change halfway too.
+  for (const keyname of ["keySteer","keyPedals"]) {
+    assert(offers(keyname) && live.cfg[keyname] === 1, keyname);
+    await act("choice", { keyname, val: 0 });
+    assert(panel() && live.cfg[keyname] === 0 && saved()[keyname] === 0, keyname);
+    await act("choice", { keyname, val: 1 });
+  }
   await act("gearbox");
   assert.equal(live.cfg.gearbox, 1);
   await act("gearbox");

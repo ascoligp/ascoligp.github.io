@@ -24,6 +24,7 @@
 | `scripts/wiki.mjs` | Controllo di queste pagine |
 | `scripts/wiki-hook.mjs` | Lo esegue prima che Claude Code unisca una PR |
 | `tools/phone/` | Telefono simulato: `lab.cjs` misura la guida, `browser.mjs` prova la pagina vera |
+| `tools/keyboard.cjs` | Pilota simulato con tasti acceso/spento, per misurare urti e testacoda da tastiera |
 
 Un test nuovo va aggiunto a `scripts.test` in `package.json`, altrimenti `verify` non lo esegue.
 

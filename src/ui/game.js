@@ -27,7 +27,7 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0, understeer: AP.vehicle.stockUndersteer }, get("game", {})),
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0, understeer: AP.vehicle.stockUndersteer, keySteer: 1, keyPedals: 1 }, get("game", {})),
     records = get("times-ct27-v3", []);
   // Preserve the saved transmission on the existing profile. Defaults apply
   // only on first selection of another profile.
@@ -88,7 +88,7 @@
           txt("Arcade · Tieni premuto il gas e scegli la traiettoria. La vettura aiuta a curvare e frenare.", "Arcade · Hold the throttle and pick your line. Steering and braking assistance."),
         ],
         ["steer", "Sport", txt("Simcade · Sterzo e frenata manuali, gas progressivo, ABS e controllo di trazione.", "Simcade · Manual steering and braking, progressive throttle, ABS and traction control.")],
-        ["expert", txt("Esperta", "Expert"), txt("Simulazione · Gas diretto, nessun aiuto. Dosa i pedali per evitare pattinamenti e bloccaggi.", "Simulation · Direct throttle, no aids. Modulate both pedals to avoid wheelspin and lock-ups.")],
+        ["expert", txt("Esperta", "Expert"), txt("Simulazione · Gas diretto, senza ABS né controllo di trazione. Dosa i pedali per evitare pattinamenti e bloccaggi.", "Simulation · Direct throttle, no ABS or traction control. Modulate both pedals to avoid wheelspin and lock-ups.")],
       ],
     ],
   ];
@@ -117,6 +117,23 @@
       ["steer", txt("Minimo", "Minimal"), txt("Il muso segue subito lo sterzo, anche se freni in curva. Meno fedele a un’auto vera.", "The nose follows the steering at once, even when braking into a corner. Less true to a real car.")],
       ["steer", txt("Ridotto", "Reduced"), txt("Una via di mezzo: il muso allarga un po’ a sterzo pieno.", "A middle ground: the nose runs slightly wide at full lock.")],
       ["steer", txt("Realistico", "Realistic"), txt("A sterzo pieno e in frenata il muso allarga, come su un’auto vera. Frena prima e sterza con dolcezza.", "At full lock and under braking the nose runs wide, as in a real car. Brake earlier and steer smoothly.")],
+    ],
+  ];
+  // Keys are all or nothing: these two decide how the car reads them in Sport and Esperta.
+  const keySteerSetting = () => [
+    "keySteer",
+    txt("Sterzo da tastiera", "Keyboard steering"),
+    [
+      ["steer", txt("Diretto", "Direct"), txt("Il tasto porta subito lo sterzo al massimo, anche oltre il limite delle gomme.", "A key goes straight to full lock, even beyond what the tyres can hold.")],
+      ["steer", txt("Graduale", "Gradual"), txt("Il tasto chiede una curva che le gomme reggono. L’auto controsterza se scivola.", "A key asks for a bend the tyres can hold. The car countersteers when it slides.")],
+    ],
+  ];
+  const keyPedalsSetting = () => [
+    "keyPedals",
+    txt("Gas e freno da tastiera", "Keyboard pedals"),
+    [
+      ["steer", txt("Diretti", "Direct"), txt("Sempre tutto o niente, anche se le ruote pattinano o si bloccano.", "Always all or nothing, even when the wheels spin or lock.")],
+      ["steer", txt("Dosati", "Eased"), txt("L’auto toglie gas se scivola dietro. In Esperta alleggerisce il freno se le ruote si bloccano.", "The car lifts off when the rear slides. In Expert it eases the brake when the wheels lock.")],
     ],
   ];
   const cameraSetting = () => [
@@ -221,7 +238,7 @@
   function settingsPanel() {
     const { pick, toggle, step, link, section } = AP.settingsPanel;
     const racing = state === "pause", d = AP.grid[cfg.car];
-    if (racing) Object.assign(run.cfg, { gearbox: cfg.gearbox, understeer: cfg.understeer });
+    if (racing) Object.assign(run.cfg, { gearbox: cfg.gearbox, understeer: cfg.understeer, keySteer: cfg.keySteer, keyPedals: cfg.keyPedals });
     const focus = document.activeElement?.dataset, scroll = modal.scrollTop;
     const [mode, weather, assist] = settings;
     const driving = [
@@ -233,6 +250,10 @@
     ];
     show(txt("Impostazioni", "Settings"), '<div class="config">' +
       section(txt("Al volante", "At the wheel"), driving) +
+      (tiltable ? "" : section(txt("Tastiera · Sport ed Esperta", "Keyboard · Sport and Expert"), [
+        pick(keySteerSetting(), cfg.keySteer),
+        pick(keyPedalsSetting(), cfg.keyPedals),
+      ])) +
       (racing ? "" : section(txt("Sessione", "Session"), [
         pick(mode, cfg.mode),
         cfg.mode && step("lapStep", txt("Giri di gara", "Race laps"), cfg.laps, txt("Un giro in meno", "One lap fewer"), txt("Un giro in più", "One lap more"), cfg.laps <= 1, cfg.laps >= 12),
