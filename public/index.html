@@ -199,6 +199,24 @@
               <b id="qualiClock"></b>
             </div>
           </div>
+          <div id="tower" hidden>
+            <div class="title">
+              <svg viewBox="0 0 56 26" class="mark">
+                <path fill="currentColor" d="M0 25 15 1h11L11 25zm16 0L31 1h11L27 25zm16 0 15-24h9L41 25z" />
+              </svg>
+              ASCOLI GP
+            </div>
+            <div class="laps">
+              <span data-en="LAP">GIRO</span>
+              <b id="towerLaps"></b>
+              <span id="towerTotal"></span>
+            </div>
+            <ol id="towerRows"></ol>
+            <div class="times">
+              <div><span data-en="Lap">Giro</span><b id="towerLap"></b></div>
+              <div><span data-en="Race">Gara</span><b id="towerTime"></b></div>
+            </div>
+          </div>
           <div id="timing">
             <span id="lap"></span>
             <b id="timer">0:00.000</b>
@@ -349,6 +367,7 @@
     <script src="src/ui/steer.js" defer></script>
     <script src="src/ui/livery.js" defer></script>
     <script src="src/ui/qualifying.js" defer></script>
+    <script src="src/ui/tower.js" defer></script>
     <script src="src/ui/bench.js" defer></script>
     <script src="src/ui/game.js" defer></script>
   </body>

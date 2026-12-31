@@ -1398,6 +1398,7 @@
     pedal.brake = lerp(pedal.brake, run.onLimiter ? +p.brakes : p.pressure, f);
   }
   const qualifyingCard = AP.qualifying.card(txt, fmt);
+  const timingTower = AP.tower.board(txt, fmt);
   function hud() {
     let p = run.player,
       s = run.sample,
@@ -1448,8 +1449,10 @@
     if (!$("gapBox").hidden) $("gap").textContent = "+" + run.sectorGap.toFixed(3) + " s";
     $("quali").hidden = !run.qualifying;
     $("splits").hidden = run.qualifying;
-    $("timing").hidden = run.qualifying && !fps && !diagnostics;
+    $("tower").hidden = !run.race;
+    $("timing").hidden = (run.qualifying || run.race) && !fps && !diagnostics;
     if (run.qualifying) qualifyingCard(run);
+    if (run.race) timingTower(run);
     const elapsed = run.time - run.lapStart;
     $("timer").textContent = fmt(run.qualifying ? Math.max(0,600 - run.t) : run.race ? run.time : elapsed);
     $("lap").textContent = (p.outLap ? "OUT LAP" : run.qualifying ? (run.t>=600 ? txt("ULTIMO GIRO","FINAL LAP") : "Q" + (p.completed+1)) :

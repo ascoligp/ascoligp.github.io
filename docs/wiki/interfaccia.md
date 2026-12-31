@@ -7,6 +7,7 @@
 | `src/ui/game.js` | Menu, avvio, ciclo dei fotogrammi, telemetria, mappa, risultati, tasti e touch | `cfg`, `launch`, `frame`, `hud`, `drawMap`, `settingsPanel`, `setup`, `show`, `message`, `endRace`, `txt` |
 | `src/ui/settings.js` | Righe del pannello con la chiave inglese, solo HTML | `pick`, `toggle`, `step`, `link`, `section` |
 | `src/ui/qualifying.js` | Riquadro della qualifica: giro in corso, tempo da battere, barre dei settori | `card`, `progress` |
+| `src/ui/tower.js` | Classifica TV in gara: posizioni, intervalli, gomme, giro veloce, penalità | `board`, `Trail`, `status`, `compact` |
 | `src/ui/bench.js` | Prova delle prestazioni aperta con `?bench` | `variants`, `session`, `measure`, `race` |
 | `src/ui/audio.js` | Motore, gomme, toni, radio | `motor`, `radio`, `tone`, `prepareAudio`, `quiet` |
 | `src/ui/livery.js` | Colori dell'auto in copertina | `paintCover` |
@@ -16,7 +17,8 @@ L'HTML è in `public/index.html`, lo stile in `public/style.css`. Lo sterzo anal
 ## Dove intervenire
 
 - **Nuova impostazione:** valore iniziale in `cfg`, funzione con titolo e scelte accanto a `understeerSetting`, riga in `settingsPanel`. Il caso `choice` del gestore dei clic salva e ridisegna già. Se deve valere anche a sessione avviata va copiata in `run.cfg`, che è una copia; l'audio invece legge `cfg` direttamente.
-- **Testo in gara:** elementi con `id` in `index.html`, riempiti da `hud`. La via attuale è già in `street`, i settori in `drawMap` e `split0`–`split2`. In qualifica `timing` e `splits` lasciano il posto a `quali`.
+- **Testo in gara:** elementi con `id` in `index.html`, riempiti da `hud`. La via attuale è già in `street`, i settori in `drawMap` e `split0`–`split2`. In qualifica `timing` e `splits` lasciano il posto a `quali`, in gara `timing` lascia il posto a `tower`. `timing` resta per la prova a tempo, `?fps` e `?physics`.
+- **Classifica in gara:** `Trail` ricorda quando ogni auto è passata in ogni punto e va aggiornato a ogni fotogramma; le righe cambiano ogni mezzo secondo. Sugli schermi piccoli restano il primo e le auto vicine al giocatore (`compact`, classe `far`).
 - **Mappa in gara:** `drawMap(true)` disegna su `liveMap`. Il percorso resta in cache in `mapLayer` e si ridisegna solo se cambiano colori o dimensioni; ciò che si muove va disegnato dopo.
 - **Tasto o pulsante:** attributo `data-act` e relativo `case` nel gestore dei clic; tasti nel gestore `keydown`; elenco dei comandi in `help`.
 
