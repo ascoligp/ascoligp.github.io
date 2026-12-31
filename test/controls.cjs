@@ -40,6 +40,8 @@ function el() {
     replaceWith(canvas) { els[canvas.id] = canvas; },
     getContext: (k) => (k === "2d" ? ctx : null),
     setAttribute() {},
+    append(child) { (this.children ??= []).push(child); },
+    replaceChildren(...children) { this.children = children; },
     querySelector: () => el(),
   };
 }
@@ -325,7 +327,52 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   await act("start");
   await ready();
   assert(els.retirement.hidden && !els.race.hidden && !live.player.out);
-  assert(els.quali.hidden && !els.timing.hidden && !els.splits.hidden);
+  assert(els.quali.hidden && !els.tower.hidden && els.timing.hidden && !els.splits.hidden);
+
+  // The timing tower lists the running order with the interval to the car ahead.
+  live.frame=()=>{};
+  const cells=(car)=>els.towerRows.children.find(({children})=>children[2].textContent.endsWith(" "+car.number)).children;
+  const [first,second,third]=live.rivals, tower=(t)=>{ live.t=t; frames(1); };
+  assert.equal(els.towerRows.children.length,12);
+  live.cars.forEach((car,i)=>Object.assign(car,{s:-10*i,pit:-1,retired:null,finish:null,best:Infinity,completed:0}));
+  tower(1);
+  live.cars.forEach((car,i)=>car.s+=1000);
+  tower(21);
+  assert.deepEqual(cells(first).map(c=>c.textContent).slice(0,5).filter(Boolean),
+    [1,first.team.name.split(/[ ’]/).pop().slice(0,3).toUpperCase()+" "+first.number,"Interval","S"]);
+  assert.equal(cells(second)[3].textContent,"+0.2");
+  assert(cells(first)[5].hidden && cells(live.player)[6].hidden);
+  // A standing car keeps losing time, a pass swaps the rows and a lost lap is counted.
+  first.s+=300;
+  tower(27);
+  assert.equal(cells(second)[3].textContent,"+6.2");
+  second.s=first.s+50;
+  second.best=99;
+  live.penalty=5;
+  tower(28);
+  assert.equal(cells(second)[0].textContent,1);
+  assert.equal(cells(second)[3].textContent,"Interval");
+  assert(!cells(second)[5].hidden && !cells(live.player)[6].hidden && cells(first)[6].hidden);
+  assert.equal(cells(live.player)[6].textContent,"+5s");
+  second.s+=live.tr.L;
+  first.pit=40;
+  tower(29);
+  assert.equal(cells(first)[3].textContent,"BOX");
+  first.pit=-1;
+  third.retired=29;
+  tower(30);
+  assert.equal(cells(first)[3].textContent,"+1 lap");
+  assert.equal(cells(third)[3].textContent,"OUT");
+  assert.equal(cells(third)[0].textContent,12);
+  // After a restart the old passages on the grid do not count.
+  second.s=first.s+9;
+  tower(40);
+  assert.equal(cells(first)[3].textContent,"");
+  second.s+=100;
+  tower(41);
+  first.s+=100;
+  tower(42);
+  assert.equal(cells(first)[3].textContent,"+1.1");
 
   // The qualifying card follows the lap, one sector at a time.
   await act("menu");
@@ -337,7 +384,7 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   const cross=(car,s,t)=>{ live.t=t; car.s=s; live.timing(car); frames(1); };
   const bars=()=>[0,1,2].map(i=>els["qualiBar"+i].style.background);
   frames(1);
-  assert(!els.quali.hidden && els.timing.hidden && els.splits.hidden);
+  assert(!els.quali.hidden && els.tower.hidden && els.timing.hidden && els.splits.hidden);
   assert.equal(els.qualiLap.textContent,"OUT LAP");
   assert.equal(els.qualiHolder.textContent,"No time yet");
   assert.equal(els.qualiClock.textContent,"10:00");
@@ -371,5 +418,5 @@ const press = (code) => events.keydown({ code, preventDefault() {} });
   cross(me,2*L+2340,370);
   assert.equal(els.qualiHolder.textContent,"Lap invalid");
   assert.deepEqual(bars(),[colours.slower,colours.neutral,colours.neutral]);
-  console.log("Controls, tour, time trial, 12-car race and qualifying card OK");
+  console.log("Controls, tour, time trial, 12-car race, timing tower and qualifying card OK");
 });

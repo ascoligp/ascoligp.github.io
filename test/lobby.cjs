@@ -214,6 +214,8 @@ const inside = () => els.inside.innerHTML;
   assert(Math.abs(run.t - (server - attached.go) / 1000) < 0.11, "race time is not the server time");
   assert(!els.boardList.innerHTML.includes("<img"), "a name in the standings is not escaped");
   assert(els.boardList.innerHTML.includes("Anna"));
+  // The names replace the timing tower of a local race, and the clock stays.
+  assert(!els.board.hidden && els.tower.hidden && !els.timing.hidden);
   assert(els.lap.textContent.includes("/12"));
   assert.equal(els.ping.textContent, "32 ms");
   // Nothing pauses a room race.
