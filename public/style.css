@@ -1732,6 +1732,37 @@ progress::-webkit-progress-value {
   #inside { padding:14px 20px; }
 }
 
+/* Settings panel. A fixed height keeps the controls still while the notes change. */
+dialog:has(.config) { background:#151a22; width:min(660px,94vw); height:min(92dvh,860px); }
+dialog:has(.config) #inside { padding-top:0; }
+dialog:has(.config) .modalHead {
+  position:sticky; top:0; z-index:1; margin:0; padding:22px 0 14px;
+  background:#151a22; border-bottom:1px solid #ffffff1c;
+}
+.config section { padding-top:20px; }
+.config h3 { font:italic 800 21px Race; text-transform:uppercase; color:#ff6a60; margin-bottom:2px; }
+.config p { margin-top:18px; }
+.cfg-row { display:grid; gap:10px; width:100%; padding:13px 0; border-bottom:1px solid #ffffff1c; text-align:left; }
+.cfg-row b { font-size:18px; }
+.cfg-row small { display:block; margin-top:2px; color:#bbc4d0; font-size:15px; line-height:1.4; }
+.cfg-line { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:52px; }
+.cfg-line > span { display:flex; align-items:center; gap:9px; font-weight:700; text-align:right; }
+button.cfg-line:hover { background:#ffffff0d; }
+button.cfg-line:active { transform:none; }
+.cfg-line .switch { flex:none; width:42px; padding:3px; }
+.cfg-line .switch::after { width:18px; height:18px; }
+.segments { display:flex; gap:3px; padding:3px; border-radius:9px; background:#0a0d13; border:1px solid #ffffff30; }
+.segments button { flex:1 1 0; min-width:0; min-height:42px; padding:4px 6px; border-radius:6px; font-weight:700; line-height:1.1; text-align:center; }
+.segments button:hover { background:#ffffff1a; }
+.segments button[aria-pressed=true] { background:#da251e; }
+.segments button:focus-visible { outline-offset:1px; }
+.cfg-step { flex:none; align-items:center; }
+.cfg-step button { width:44px; flex:none; font-size:22px; }
+.cfg-step button:disabled { opacity:0.3; cursor:default; }
+.cfg-step output { min-width:34px; text-align:center; font-weight:700; font-variant-numeric:tabular-nums; }
+.secondary svg { width:1em; height:1em; }
+@media (max-width:480px) { .segments button { font-size:15px; padding-inline:3px; } }
+
 .squads { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:16px 0; }
 .squads label, #raceNumber {
   display:flex; align-items:center; gap:9px; min-height:48px; padding:6px 12px;

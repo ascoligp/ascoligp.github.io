@@ -27,7 +27,7 @@
         localStorage.setItem("cento27-" + k, JSON.stringify(v));
       } catch {}
     };
-  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0 }, get("game", {})),
+  const cfg = Object.assign({ mode: 0, weather: 0, assist: 1, audio: true, camera: 0, car: 0, laps: 3, qualifying: false, wear: false, damage: 0, tilt: false, sensitivity: 1, gearbox: 0, understeer: AP.vehicle.stockUndersteer }, get("game", {})),
     records = get("times-ct27-v3", []);
   // Preserve the saved transmission on the existing profile. Defaults apply
   // only on first selection of another profile.
@@ -65,7 +65,7 @@
       txt("Modalità", "Mode"),
       [
         ["stopwatch", txt("Prova a tempo", "Time trial"), txt("Giri liberi senza limite. Insegui il fantasma del tuo giro migliore.", "Unlimited laps. Chase the ghost of your fastest clean lap.")],
-        ["flag", txt("Gara", "Race"), txt("12 monoposto, 6 sestieri. Scegli giri, qualifiche e degrado gomme nel menu principale.", "12 cars, 6 sestieri. Set laps, qualifying and tyre wear on the main menu.")],
+        ["flag", txt("Gara", "Race"), txt("12 monoposto, 6 sestieri. Scegli giri, qualifiche e degrado gomme.", "12 cars, 6 sestieri. Set laps, qualifying and tyre wear.")],
       ],
     ],
     [
@@ -110,6 +110,20 @@
       ["steer", txt("Alta", "High"), txt("Sterzo pieno a 18° di inclinazione. Per movimenti piccoli e rapidi.", "Full lock at 18° of tilt. For small, quick movements.")],
     ],
   ];
+  const understeerSetting = () => [
+    "understeer",
+    txt("Sottosterzo", "Understeer"),
+    [
+      ["steer", txt("Minimo", "Minimal"), txt("Il muso segue subito lo sterzo, anche se freni in curva. Meno fedele a un’auto vera.", "The nose follows the steering at once, even when braking into a corner. Less true to a real car.")],
+      ["steer", txt("Ridotto", "Reduced"), txt("Una via di mezzo: il muso allarga un po’ a sterzo pieno.", "A middle ground: the nose runs slightly wide at full lock.")],
+      ["steer", txt("Realistico", "Realistic"), txt("A sterzo pieno e in frenata il muso allarga, come su un’auto vera. Frena prima e sterza con dolcezza.", "At full lock and under braking the nose runs wide, as in a real car. Brake earlier and steer smoothly.")],
+    ],
+  ];
+  const cameraSetting = () => [
+    "camera",
+    txt("Visuale", "Camera"),
+    [["camera", txt("Inseguimento", "Chase")], ["camera", txt("A bordo", "Cockpit")], ["camera", txt("Inseguimento alto", "High chase")]],
+  ];
   let settings = sessionSettings();
   let state = "menu",
     world = null,
@@ -121,6 +135,9 @@
     fly = false,
     graphicsRetry = null,
     muted = false,
+    // The settings panel is open, or a dialog opened from it that returns there.
+    panel = false,
+    back = false,
     flash = "",
     flashEnd = 0,
     frameId = 0,
@@ -198,18 +215,60 @@
       (tiltable ? toggle("tilt", txt("Accelerometro", "Tilt steering"), txt("Sterza inclinando il telefono", "Steer by tilting the phone")) +
         (cfg.tilt ? '<button data-act="sensitivity">' + txt("Sensibilità: ", "Sensitivity: ") +
           sensitivitySetting()[2][cfg.sensitivity][1].toLowerCase() + icon("down") + '</button>' : "") : "");
+    if (panel && modal.open) settingsPanel();
+  }
+  // Every setting in one place. A running session only offers those that can change halfway.
+  function settingsPanel() {
+    const { pick, toggle, step, link, section } = AP.settingsPanel;
+    const racing = state === "pause", d = AP.grid[cfg.car];
+    if (racing) Object.assign(run.cfg, { gearbox: cfg.gearbox, understeer: cfg.understeer });
+    const focus = document.activeElement?.dataset, scroll = modal.scrollTop;
+    const [mode, weather, assist] = settings;
+    const driving = [
+      !racing && pick(assist, cfg.assist),
+      pick(understeerSetting(), cfg.understeer),
+      toggle("gearbox", txt("Cambio sequenziale", "Sequential gearbox"), txt("Cambi marcia tu", "You shift gears"), cfg.gearbox),
+      tiltable && toggle("tilt", txt("Accelerometro", "Tilt steering"), txt("Sterza inclinando il telefono", "Steer by tilting the phone"), cfg.tilt),
+      tiltable && cfg.tilt && pick(sensitivitySetting(), cfg.sensitivity),
+    ];
+    show(txt("Impostazioni", "Settings"), '<div class="config">' +
+      section(txt("Al volante", "At the wheel"), driving) +
+      (racing ? "" : section(txt("Sessione", "Session"), [
+        pick(mode, cfg.mode),
+        cfg.mode && step("lapStep", txt("Giri di gara", "Race laps"), cfg.laps, txt("Un giro in meno", "One lap fewer"), txt("Un giro in più", "One lap more"), cfg.laps <= 1, cfg.laps >= 12),
+        cfg.mode && toggle("qualifying", txt("Qualifiche", "Qualifying"), txt("10 min · Partenza dai box", "10 min · Pit lane start"), cfg.qualifying),
+        cfg.mode && toggle("wear", txt("Degrado gomme", "Tyre wear"), txt("La durata dipende dalla mescola", "Life depends on compound"), cfg.wear),
+        pick(weather, cfg.weather),
+        pick(damageSetting(), cfg.damage),
+        link("car", txt("Sestiere e numero", "Team and number"), livery(d) + d.team.name + " · " + cfg.number),
+      ])) +
+      section(txt("Schermo e audio", "Display and sound"), [
+        pick(cameraSetting(), cfg.camera),
+        toggle("audio", "Audio", "", cfg.audio),
+        link("language", txt("Lingua", "Language"), txt("Italiano", "English")),
+      ]) +
+      (racing ? "<p>" + txt("Tipo di guida, modalità, meteo, danni e auto si cambiano dal menu principale.", "Change driving mode, session, weather, damage and car from the main menu.") + "</p>" : "") +
+      "</div>");
+    panel = true;
+    back = false;
+    modal.scrollTop = scroll;
+    // Redrawing must not take a keyboard user back to the top.
+    if (focus?.act)
+      $("inside").querySelector('[data-act="' + focus.act + '"]' + (focus.keyname ? '[data-keyname="' + focus.keyname + '"]' : "") +
+        (focus.val ? '[data-val="' + focus.val + '"]' : ""))?.focus({ preventScroll: true });
   }
   function tools() {
     setup();
     $("tools").innerHTML =
       '<button class="round" id="language" data-act="language" lang="' + txt("en", "it") +
       '" aria-label="' + txt("Switch to English", "Passa all’italiano") + '">' + txt("EN", "IT") + "</button>" +
+      btn("settings", "wrench", txt("Impostazioni", "Settings")) +
       btn("records", "cup", txt("Record personali", "Personal bests")) +
       btn("guide", "gamepad", txt("Comandi e informazioni", "Controls and information")) +
       soundBtn() +
       btn("full", "full", txt("Schermo intero", "Full screen"));
     $("inTools").innerHTML =
-      '<button class="pit-call" data-act="pit" aria-pressed="false" aria-label="' +
+      '<button class="pit-call" data-act="pit" aria-pressed="' + !!run?.pitRequest + '" aria-label="' +
         txt("Sosta ai box (B)", "Pit stop (B)") + '">' + icon("pit") + "BOX</button>" +
       btn("camera", "camera", txt("Visuale (C)", "Camera (C)")) +
       soundBtn() +
@@ -299,6 +358,8 @@
       '"></div><div class="stack">'+action("setDriver",txt("Conferma","Confirm"),true)+'</div>');
   }
   function show(title, body, close = "dismiss") {
+    back = panel && modal.open;
+    panel = false;
     $("inside").innerHTML =
       '<div class="modalHead"><h2>' + title + "</h2>" + btn(close, "x", txt("Chiudi", "Close")) + "</div>" + body;
     if (!modal.open) modal.showModal();
@@ -773,6 +834,9 @@
     release();
     quiet();
     cancelAnimationFrame(frameId);
+    pauseMenu();
+  }
+  function pauseMenu() {
     show(
       txt("Pausa", "Pause"),
       "<p>" +
@@ -782,6 +846,7 @@
         '</p><div class="stack">' +
         action("resume", txt("Riprendi", "Resume"), true) +
         (!run.pitPilot ? action("reset", txt("Rimetti in pista (+2 s)", "Reset to track (+2 s)")) : "") +
+        action("settings", icon("wrench") + txt("Impostazioni", "Settings")) +
         action("start", txt("Ricomincia", "Restart")) +
         action("menu", txt("Menu principale", "Main menu")) +
         "</div>",
@@ -859,7 +924,19 @@
     }
     tools();
   }
+  // Closing goes one step back: to the panel, then to the pause menu it was opened from.
+  function leavePanel() {
+    if (back) settingsPanel();
+    else if (!panel) return false;
+    else {
+      panel = false;
+      if (state === "pause") pauseMenu();
+      else modal.close();
+    }
+    return true;
+  }
   function closePanel() {
+    if (!picking && leavePanel()) return;
     graphicsRetry = null;
     if (picking) {
       if (picking === "grid") toMenu();
@@ -881,7 +958,10 @@
         translatePage();
         settings = sessionSettings();
         tools();
-        $("language").focus();
+        if (!panel) $("language").focus();
+        break;
+      case "settings":
+        settingsPanel();
         break;
       case "car":
         carPicker();
@@ -904,13 +984,18 @@
         cfg.number=AP.raceNumber($("raceNumber").value);
         save("game",cfg);
         setup();
-        modal.close();
+        closePanel();
         break;
       case "setLaps":
         cfg.laps = AP.raceLaps($("lapsInput").value || cfg.laps);
         save("game", cfg);
         setup();
         modal.close();
+        break;
+      case "lapStep":
+        cfg.laps = AP.raceLaps(cfg.laps + Number(b.dataset.val));
+        save("game", cfg);
+        setup();
         break;
       case "tilt":
         // iOS asks for the sensor permission, and only inside a tap.
@@ -946,7 +1031,7 @@
         settings = sessionSettings();
         save("game", cfg);
         tools();
-        modal.close();
+        if (!panel) modal.close();
         break;
       case "guide":
         help();
@@ -1083,7 +1168,11 @@
       return;
     }
     if (e.repeat) return;
-    if (e.code === "Escape" || e.code === "KeyP") pause();
+    if (e.code === "Escape" || e.code === "KeyP") {
+      // Otherwise the browser applies the same Escape to the dialog that just opened.
+      e.preventDefault();
+      pause();
+    }
     if (e.code === "KeyC") camera();
     if (e.code === "KeyB" && !e.repeat) pit();
     if (e.code === "KeyE") drs();

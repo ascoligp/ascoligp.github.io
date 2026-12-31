@@ -40,6 +40,21 @@ For forward driving in Assistita and Sport, touch, tilt and stick request a curv
 
 Esperta retains direct steering and throttle even during a slide. Digital steering and reverse use the regular rack in all modes. The phone lab accounts for these different steering mappings.
 
+## Understeer setting
+
+The settings panel scales the lever arm that turns front wheel drag into yaw (`scrub`). **Realistico** uses the full front track, so the loaded outside tyre pushes the nose wide at full lock and under braking. **Ridotto** uses 40% and **Minimo** none. Pass `--understeer 0`, `1` or `2` to the phone lab for the three levels.
+
+Measured on flat open asphalt, dry softs at 90 °C, Sport. Each cell is the turn radius.
+
+| Manoeuvre | Realistico | Ridotto | Minimo |
+| --- | ---: | ---: | ---: |
+| 0.6 s of full brake and full key from 180 km/h | 68 m | 57 m | 50 m |
+| 0.6 s of full brake and full strip from 180 km/h | 127 m | 117 m | 102 m |
+| 1.5 s of full key on power from 110 km/h | 43 m | 40 m | 36 m |
+| 60% strip on power from 110 km/h | 86 m | 85 m | 85 m |
+
+In the lab with three seeds and two laps, Realistico and Minimo stay within 0.1 s per lap in Assistita and Sport, dry and wet, without contacts. In dry Esperta, Minimo is up to 0.7 s slower with keys. Records and ghosts are therefore shared between the levels.
+
 ## Historical baseline and results before cannon-es
 
 The old release cleared steering on release or reversal, prescribed yaw from curvature and replaced the heading on wall contact. Its assisted brake applied full pressure above a threshold. The original lab used the main path in the pit lane, inverted an obsolete controller, skipped the first timed lap and averaged absent results as zeros.
