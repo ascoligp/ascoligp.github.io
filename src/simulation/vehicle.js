@@ -24,19 +24,33 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     { rate: 4.6, analog: 10, pedal: 11, reserve: 0.92, stability: 0.64, abs: true, wetReserve: 0.12 },
     { rate: 5, analog: 18, pedal: Infinity, reserve: 0, stability: 0, abs: false, wetReserve: 0 },
   ];
+  // A key is all or nothing. It asks for a bend the tyres can hold, builds up and
+  // unwinds slowly enough for a tap to be a small correction, and the car catches the rear.
+  // slip is the largest front slip angle in rad. Without ABS a held brake key eases off
+  // by up to ease as the wheels lock, because locked front wheels do not steer.
+  const keys = { rate: 2.5, returnRate: 3, reversalRate: 6, feedback: 0.4, slip: 0.14, ease: 0.6 };
   const approach = (x, goal, step) => x + clamp(goal - x, -step, step);
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
   const steeringRange = v => Math.min(car.lock, 0.021 + 98 / (v*v + 98));
-  // Path curvature at full lock of an analog input, 1/m: what the tyres can hold, up to the tightest bend.
+  // Path curvature at full lock of an analog input or a held key, 1/m: what the tyres can hold, up to the tightest bend.
   const analogRange = (v, traction) => Math.min(0.145, 26*traction / Math.max(1, v*v));
-  function commands(p, key, profile, traction, dt) {
+  function commands(p, key, profile, traction, dt, cfg) {
     const digital = +!!key.right - +!!key.left;
     const target = clamp(digital + (key.tilt || 0), -1, 1);
     const reversing = target*p.steer < 0;
-    const rate = reversing ? car.reversalRate : !target ? car.returnRate : digital ?
-      profile.rate * (1 - 0.3*smooth(p.v/70)) : profile.analog;
+    // Assistita reads the keys as a lane change, reverse as a plain rack.
+    // The help stays on while a released key unwinds, until an analog input takes over.
+    if (digital) p.keyed = true;
+    else if (key.tilt != null) p.keyed = false;
+    const keyed = p.keyed && !profile.pilot && !p.reverse;
+    // Settings: 0 leaves the keys as they are, on a plain rack and raw pedals.
+    const soft = keyed && cfg.keySteer !== 0, eased = keyed && cfg.keyPedals !== 0;
+    const rates = soft ? keys : car;
+    const rate = reversing ? rates.reversalRate : !target ? rates.returnRate : digital ?
+      (soft ? keys.rate : profile.rate) * (1 - 0.3*smooth(p.v/70)) : profile.analog;
     p.steer = approach(p.steer, target, rate*dt);
     p.pressure = key.stop ? clamp(key.pressure ?? 1, 0, 1) : 0;
+    if (eased && !profile.abs) p.pressure *= 1 - keys.ease*smooth(p.lockup/0.3);
     // A phone or a stick asks for a bend, not for a rack angle. Nobody feels the rear
     // step out through a screen: countersteer on the yaw error and ease the throttle.
     p.analog = !digital && key.tilt != null;
@@ -44,14 +58,18 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     // Soften the first few ticks of a digital pedal, but never delay
     // lift-off or a brake input. Expert receives the raw trigger position.
     const gas = (key.go && !key.stop ? clamp(key.throttle ?? 1, 0, 1) : 0) *
-      (ease ? 1 - smooth((Math.abs(p.slipR)-0.08)/0.14) : 1);
+      (ease || eased ? 1 - smooth((Math.abs(p.slipR)-0.08)/0.14) : 1);
     p.throttle = Math.min(gas,p.throttle+profile.pedal*dt);
-    if (ease) {
+    if (ease || soft) {
       const k = p.steer * analogRange(p.v, traction);
-      const request = Math.atan(wheelbase*k) + 0.4*profile.stability*(k*p.v - p.yawRate);
-      // Keep the front tyres near peak slip on assisted analog inputs.
+      // Hands off, the car only catches a slide: a bent wheel still pulls to its side.
+      const caught = digital ? 1 : Math.max(smooth(Math.abs(p.steer)/0.25), smooth((Math.abs(p.slipR)-0.03)/0.04));
+      const feedback = soft ? keys.feedback*caught : 0.4*profile.stability;
+      const request = Math.atan(wheelbase*k) + feedback*(k*p.v - p.yawRate);
+      // Keep the front tyres near peak slip on keys and assisted analog inputs.
+      const most = soft ? keys.slip : 0.1;
       const travel = Math.atan2(p.vy + car.front*p.yawRate, Math.max(p.v,4));
-      p.delta = clamp(clamp(request,travel-0.1,travel+0.1),-car.lock,car.lock);
+      p.delta = clamp(clamp(request,travel-most,travel+most),-car.lock,car.lock);
     } else p.delta = steeringRange(p.v) * p.steer;
   }
 
@@ -164,7 +182,7 @@ if (typeof require==="function") { require("./breakage.js"); require("./chassis.
     const pit = p.pit>=0, path = pit ? run.tr.pit : run.tr;
     const q = run.sample, profile = p.finish ? profiles[0] : profiles[run.cfg.assist] || profiles[0];
     const grip = run.grip(p);
-    commands(p,key,profile,grip*(1-car.wetLoss*run.water),dt);
+    commands(p,key,profile,grip*(1-car.wetLoss*run.water),dt,run.cfg);
     if (p.retired==null) recover(p,key,dt);
     const aero=car.downforce*p.v*p.v;
     if (profile.pilot && !p.reverse && p.retired==null) pilot(run,path,p,q,grip*AP.breakage.margin(p.broken,aero/(car.grip+aero)),dt);

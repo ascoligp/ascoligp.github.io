@@ -4,7 +4,7 @@
   "use strict";
   const { at, adj } = AP.geometry;
   const pi = Math.PI;
-  const buildings = [52,215,218,227,269,273,287,290,312,321,338,352,370,530,573,833,875];
+  const buildings = [52,215,218,227,269,273,287,290,312,321,338,352,370,530,573,833,875,919];
   const shops = [
     [4552133933,"MARKET",-448.1,-322.9,-447.84,-317.44,-0.08,4.5],
     [13272828383,"OFFICINA",-585.8,-393.3,-586.18,-393.32,4.54,4.8],
@@ -25,7 +25,7 @@
   // Limit removal to the church plots, without deleting the neighbouring blocks.
   const masks = new WeakMap();
   function replaced(osm,x,z) {
-    if (!osm || x > -90 || x < -1170 || z > 120 || z < -433) return false;
+    if (!osm || x > -90 || x < -1198 || z > 120 || z < -433) return false;
     if (!masks.has(osm)) masks.set(osm, [...buildings,...AP.arringo.buildings].map(id => {
       const poly=osm.buildings[id][2], xs=poly.map(p=>p[0]), zs=poly.map(p=>p[1]);
       // The old Intervineas eaves project over a metre beyond the wall.
@@ -837,16 +837,51 @@
     block(light,0,0.85,1.06,4.67,0.17,0.48);
     block(light,0,5.14,0.12,0.56,0.51,0.47);
     AP.arringo.build(B,land,osm,tr,{...kit,portal,oculus,pediment,cloister});
-    // Recessed washhouse beside Viale Treviri and the bust in the garden.
-    const wash=point(-1176,158.7,-115.8,1.34);
-    block(wash,0,-5,0,12,4.11,4.95,stone);
-    block(wash,0,-0.87,0,11.5,0.1,3.88,0xaabdc1,"river");
-    cloister(adj(wash,0,-0.8,1.96),3,3.76);
-    block(wash,0,4.58,0,12,0.42,5.4);
-    hip(wash,12,5.4,5);
+    // The frontage attached to Porta Gemina is one L-shaped plot. Use
+    // the actual wall directions, including the slight skew to the gate.
+    const house=osm.buildings[919][2], base=tr.at(2339).y-0.36, height=12.65;
+    for(let i=0;i<house.length;i++) {
+      const [x,z]=house[i], [u,v]=house[(i+1)%house.length];
+      const width=Math.hypot(u-x,v-z);
+      const wall=point((x+u)/2,base,(z+v)/2,Math.atan2(u-x,z-v));
+      B.quad("travertine",at(wall,-width/2,-12),at(wall,width/2,-12),
+        at(wall,width/2,height),at(wall,-width/2,height),0xeee5d3,1,width/5,5);
+      block(wall,0,height-0.19,0,width+0.28,0.19,0.53,oak,"plain");
+      for(const h of [0.26,4.55,8.48,height-0.42])
+        block(wall,0,h,0,width,0.11,0.32,trim);
+      const count=Math.round(width/3.35);
+      for(let j=0;j<count;j++) {
+        const r=width*((j+0.5)/count-0.5), w=adj(wall,r,0,0.06);
+        for(const y of [5.12,9.12]) {
+          if(y>9) windowArch(adj(w,0,y),0.51,1.43,0x535960);
+          else {
+            panel(w,0,y,0,1.12,1.93,0x43484d);
+            block(w,0,y-0.13,0,1.52,0.13,0.37);
+          }
+          panel(w,0,y,0.03,0.06,1.91,oak);
+        }
+        if(i!==5 || Math.abs(w.x+1186)<2) continue;
+        const door=j===0 || j===3 || j===8;
+        windowArch(adj(w,0,door?0.12:1.9),door?1.03:0.43,door?2.84:1.08,0x303337);
+        if(door) {
+          for(const side of [-1,1]) {
+            panel(w,side*0.51,0.09,0.028,0.98,2.77,side>0?0x674838:0x5b3b2b);
+            block(w,side*0.1,1.4,0.06,0.06,0.21,0.09,0xc79954,"plain");
+          }
+        }
+        const rail=door?1:0.39;
+        B.quad("grille",at(w,-rail,door?2.89:1.92,0.05),at(w,rail,door?2.89:1.92,0.05),
+          at(w,rail,3,0.05),at(w,-rail,3,0.05),0x252329,1,1,1);
+        for(let k=-4;k<=4;k++) {
+          const offset=k*rail/5;
+          block(w,offset,3,0.039,0.026,Math.sqrt(rail*rail-offset*offset),0.04,0x272723,"plain");
+        }
+      }
+    }
+    AP.city.hipRoof(B,house,base+height,0xecbd9f,null,"coppi",osm.roofs[919]);
     // Benches, planters and low stone kerbs around the piazzas.
     for(const [x,z,a] of [[-860,-191,0],[-858,-214,0],[-882,-204,pi/2],
-      [-635,-393,0.38],[-628,-388,0.38],[-697,-152,1.48],[-1171,-85,1.4]]) {
+      [-635,-393,0.38],[-628,-388,0.38],[-697,-152,1.48]]) {
       const p=point(x,land.streetLevel(x,z),z,a);
       block(p,0,-2,0,0.64,2.52,3.26,stone);
       block(p,0,0.52,0,0.84,0.12,3.48,trim);
