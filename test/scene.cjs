@@ -81,6 +81,7 @@ for (const m of [
   "render/circuit",
   "render/pit-suit",
   "render/crew",
+  "render/aerial",
   "render/world",
 ])
   file("src/" + m + ".js");
