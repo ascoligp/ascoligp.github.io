@@ -152,6 +152,8 @@ assert.equal(new Set(AP.sector.shops.map(([node]) => node)).size, AP.sector.shop
 const sector = new THREE.Scene(), batches = AP.geometry.batches({});
 const risers = [], merli = [], spires = new Set();
 const schoolRows = new Map(), brickFronts = [];
+const arena=[], stands=new Set(), gateHouse=[], rozzi=[];
+const houseOutline=file("geo/osm.json").buildings[919][2];
 // Every edge of the Intervineas house needs a foundation and a wall,
 // even where the church replacement used to clip the re-entrant corner.
 const riverHouse = file("geo/osm.json").buildings[218][2];
@@ -159,6 +161,7 @@ const walls = new Map();
 AP.sector.build({
   ...batches,
   push(mat, points, ...args) {
+    if (mat==="quintana") arena.push(...points);
     if (mat === "leopardi") risers.push(points);
     if (mat === "umbertoWindows") {
       const sill = points[0][1];
@@ -167,6 +170,12 @@ AP.sector.build({
     batches.push(mat, points, ...args);
   },
   quad(mat, a, b, c, d, ...args) {
+    if(mat==="seating") {
+      const dx=a[0]-219, dz=a[2]-109.5;
+      stands.add(Math.abs(dz)>50 ? (dz<0?"north":"south") : (dx<0?"west":"east"));
+    }
+    if(mat==="travertine" && a[1]<150 && d[1]>170 &&
+       houseOutline.some(([x,z])=>Math.hypot(a[0]-x,a[2]-z)<1e-5)) gateHouse.push([a,b]);
     if ((mat==="stone" || mat==="rubble") && a[0]>=-408 && a[0]<=-391 && a[2]>=-343 && a[2]<=-326) {
       const i=riverHouse.findIndex(([x,z])=>x===a[0] && z===a[2]);
       if (i>=0) {
@@ -179,6 +188,8 @@ AP.sector.build({
     batches.quad(mat,a,b,c,d,...args);
   },
   box(p, w, h, d, ...args) {
+    if(args[1]==="travertine" && Math.hypot(p.x-145.6,p.z-9.8)<0.1) rozzi.push(p.y+h);
+    assert(!(args[1]==="river" && Math.hypot(p.x+1176,p.z+115.8)<6),"Washhouse obstructs the parking entrance");
     if (p.x > -682 && p.x < -674 && p.z > -192 && p.z < -174 && p.y+h > 182.8)
       merli.push(p.y+h);
     if (p.x > -474 && p.x < -464 && p.y > 200 && p.z > -170 && p.z < -130)
@@ -192,6 +203,14 @@ for (const i of riverHouse.keys()) {
   assert.deepEqual(lower[3],upper[0]);
   assert.deepEqual(lower[2],upper[1]);
   assert(lower[0][1]<land.waterLevel && upper[3][1]>tr.tufilla.deck+10);
+}
+assert(arena.length>0 && arena.every(([x,y,z])=>land.high(x,z)<y),"Terrain breaks through the Quintana field");
+assert.equal(stands.size,4);
+assert(rozzi.some(y=>y>land.high(145.6,9.8)+0.6));
+assert.equal(gateHouse.length,houseOutline.length,"Incomplete wall beside Porta Gemina");
+for(let x=-166;x<-110;x++) {
+  const height=u=>land.streetLevel(u,land.terrace.section(u).street);
+  assert(height(x+1)>height(x),"Via Vecchi must rise from Via Dante");
 }
 // Both street elevations meet at the corner and share sill heights.
 assert.equal(brickFronts.length,2);
@@ -300,6 +319,31 @@ AP.landmarks.bridges({
   },
 }, tr, land);
 assert(foundDeck);
+// Sample between sections as well as on them. The upper street now
+// descends from the bridge while the circuit below climbs towards it.
+const {road,sections,lane:upperLane}=land.promenade;
+assert.equal(road.length,159);
+for(let i=1;i<sections.length;i++) {
+  const from=sections[i-1][0],to=sections[i][0];
+  assert(from[0]>to[0]);
+  const strip=upperLane(road[i]);
+  if(strip) assert(strip[0][2]>=road[i].z && strip[1][2]<=to[2]);
+  for(let j=0;j<=4;j++) {
+    const [x,y,z]=from.map((v,k)=>AP.lerp(v,to[k],j/4));
+    let last=y;
+    for(let d=0;d<=24;d+=0.25) {
+      const h=land.high(x,z+d);
+      assert(h>=last-0.001,"Dip behind the upper street at "+road[i].s);
+      last=h;
+    }
+  }
+}
+const rings=file("geo/osm.json").roads.filter(([, ,pts,name])=>name==="Piazza Giovanni Giacomini" && pts.length>5);
+assert.equal(rings.length,2);
+for(const [, ,pts] of rings) for(const [x,z] of pts) {
+  const h=land.streetLevel(x,z);
+  assert(h>land.high(x,z) && Math.abs(h-tr.tufilla.deck)<0.3,"Giacomini ring buried");
+}
 const buildings = file("geo/osm.json").buildings;
 assert(!AP.landmarks.romanSite(buildings[919][2]), "The house beside Porta Gemina must stay");
 assert(AP.landmarks.romanSite(buildings.find(b => b[3] === "Porta Gemina")[2]));

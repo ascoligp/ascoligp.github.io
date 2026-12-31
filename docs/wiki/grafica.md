@@ -14,9 +14,9 @@ Three.js con script classici, senza moduli. `createWorld` costruisce la scena un
 | `src/render/geometry.js` | Materiali disegnati su canvas e unione delle geometrie | `materials`, `batches`, `at`, `adj`, `tex`, `lit`, `pane` |
 | `src/render/city.js` | Terreno, tetti, isolati generici | `landBuilder`, `city`, `hipRoof`, `neighbourhood` |
 | `src/render/model.js` | Città modellata in `geo/city.bin` | `load`, `parse`, `build` |
-| `src/render/landmarks.js` | Ponti, Porta Tufilla, campanile, lampioni | `gate`, `bridges`, `campanile`, `streetLights` |
-| `src/render/sector.js` | Primo settore: Tufilla, Lungotronto, fiumi, ombre fisse del sole anche sulle auto | `buildings`, `grade`, `rivers`, `sunlight`, `cover` |
-| `src/render/centro.js` | Centro storico fino a Piazza Cecco | `umberto`, `merli`, `sanFrancesco` |
+| `src/render/landmarks.js` | Ponti, piazza Giacomini, Porta Tufilla, Porta Gemina, campanile, lampioni | `gate`, `bridges`, `promenade`, `giacomini`, `romana`, `campanile`, `streetLights` |
+| `src/render/sector.js` | Tufilla, Lungotronto, fiumi, Campo Squarcia, statua di Rozzi, ombre fisse del sole anche sulle auto | `buildings`, `grade`, `rivers`, `squarcia`, `rozzi`, `sunlight`, `cover` |
+| `src/render/centro.js` | Centro storico e casa accanto a Porta Gemina (isolato OSM 919) | `umberto`, `merli`, `sanFrancesco` |
 | `src/render/arringo.js` | Via Angelini, Piazza Roma, Piazza Arringo, Viale De Gasperi | `churches`, `terrace`, `avenue` |
 | `src/render/trees.js` | Alberi e verde | `landscape` |
 | `tools/blender/` | Modelli esportati in `city.bin` e `tv-aircraft.bin` | `export.py`, `aircraft.py` |

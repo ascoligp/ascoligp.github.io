@@ -85,9 +85,15 @@ Per la [scalinata Giacomo Leopardi](https://www.openstreetmap.org/way/54990921) 
 
 ### Da via Vecchi ai box e dal Tronto al centro
 
-Il piano superiore di via Candido Augusto Vecchi coincide con lo sbarco della scalinata. Nel modello, 52 alzate da 15 cm portano da 156,16 a 163,96 m. I giardini sul lato sinistro di viale De Gasperi seguono la discesa verso il Campo dei Giochi, con muri di contenimento e un varco in corrispondenza di via San Germano. Le quote intermedie sono stime ricavate dalle viste satellitari e dalle strade del gioco.
+La salita di via Candido Augusto Vecchi inizia appena superato l’angolo con via Dante. Il primo tratto guadagna circa 2,1 m in 26 m. Il piano superiore coincide con lo sbarco della scalinata. Nel modello, 52 alzate da 15 cm portano da 156,16 a 163,96 m. I giardini sul lato sinistro di viale De Gasperi seguono la discesa verso il Campo dei Giochi, con muri di contenimento e un varco in corrispondenza di via San Germano. Le quote intermedie sono stime ricavate dalle viste satellitari e dalle strade del gioco.
 
 Tra via Porta Tufilla e Lungo Tronto Bartolomei il raccordo parte dietro la passeggiata e sale verso il centro lungo sezioni rettilinee. La sponda conserva il profilo precedente. Gli edifici interessati si spostano per isolato, mantenendo allineati basamenti, finestre e coperture.
+
+La rotatoria di piazza Giovanni Giacomini segue entrambe le semicurve di OpenStreetMap. Dalla testata di Ponte Nuovo il Lungotronto prosegue diritto e riceve da destra via Porta Tufilla. Durante la gara la barriera chiude la strada superiore. Sul lato pista resta una fascia asfaltata larga fino a 3,55 m, esterna alla linea bianca.
+
+Il [Campo Squarcia](https://it.wikipedia.org/wiki/Stadio_Ferruccio_Corradino_Squarcia) riprende [l’otto della Quintana](https://commons.wikimedia.org/wiki/File:Campo_dei_Giochi_Squarcia.jpg). Le tribune e il campo sono ricostruzioni visive. Per il monumento nei giardini si sono usati la [posizione OSM](https://www.openstreetmap.org/node/10288200051) e le [foto dell’inaugurazione](https://www.cronachepicene.it/2022/12/26/una-statua-per-il-presidentissimo-ricordi-ed-emozioni-ai-giardini-per-lomaggio-a-costantino-rozzi/379237/).
+
+A Porta Romana le due arcate si appoggiano alla casa sul lato sud di piazza Cecco d’Ascoli. Sul lato nord restano il muro con i contrafforti e l’accesso al parcheggio. Le proporzioni dei prospetti sono stimate dalle foto.
 
 ### La salita da Porta Tufilla a Corso Mazzini
 

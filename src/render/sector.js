@@ -200,6 +200,16 @@
     c.fillRect(42,-105,55,59);
     c.fillRect(58,8,90,42);
     c.fillRect(207,-1,50,31);
+    c.fillStyle="#748158";
+    c.fillRect(162,122,103,63);
+    c.fillStyle="#b6ad98";
+    c.fillRect(-219,-332,42,29);
+    c.save();
+    c.lineCap="round";
+    path([[218,82],[220,137]],106,"#737e54");
+    path([[175,54],[194,38],[220,33],[246,41],[254,67],[255,144],
+      [246,164],[222,177],[194,166],[185,146],[182,58],[175,54]],7,"#b6ad98");
+    c.restore();
     for (const [w, kind, line] of osm.roads) {
       if (!line.some(([x,z]) => x > -1260 && x < 560 && z > -580 && z < 185)) continue;
       if (w >= 4) path(line,w,"#8d8982");
@@ -308,7 +318,7 @@
     }
     // Build radial and straight bays with the same stepped section.
     // The treads and risers are strips, not thousands of seat meshes.
-    function bay(left,right,rows,aisle,base=0.76) {
+    function bay(left,right,rows,aisle,base=0.76,masonry=false) {
       const a=(d,y)=>at(left,0,y,-d), b=(d,y)=>at(right,0,y,-d);
       const length=Math.hypot(left.x-right.x,left.z-right.z);
       const run=0.82, rise=0.47, depth=rows*run, top=base+rows*rise;
@@ -319,8 +329,10 @@
         if(!aisle) quad("seating",a(d+0.42,y),b(d+0.42,y),b(d+0.62,y+0.36),
           a(d+0.62,y+0.36),0xffffff,1,Math.round(length/0.49),1);
       }
-      quad("stone",a(depth,-6),b(depth,-6),b(depth,0),a(depth,0),concrete,0.8,length/5,1);
-      quad("grille",a(depth,0),b(depth,0),b(depth,top+1.24),a(depth,top+1.24),steel,1,length,2);
+      const back=masonry?top:0;
+      quad("stone",a(depth,-6),b(depth,-6),b(depth,back),a(depth,back),concrete,0.8,length/5,2);
+      if(masonry) quad("stone",a(0,-6),b(0,-6),b(0,0),a(0,0),concrete);
+      quad("grille",a(depth,back),b(depth,back),b(depth,top+1.24),a(depth,top+1.24),steel,1,length,2);
       quad("plain",a(depth,top+1.18),b(depth,top+1.18),b(depth,top+1.27),a(depth,top+1.27),steel);
       box(adj(left,0,-0.1,-depth),0.14,top+1.37,0.14,steel);
       quad("plain",a(0,base),b(0,base),b(depth,top-0.1),a(depth,top-0.1),0x595b59);
@@ -359,8 +371,8 @@
       for(let i=-8;i<8;i++) {
         if(s===1 && (i===-1 || i===0)) continue;
         const a=i*0.128;
-        bay(radial(a),radial(a+0.026),8,true);
-        bay(radial(a+0.026),radial(a+0.128),8,false);
+        bay(radial(a),radial(a+0.026),8,true,0.76,true);
+        bay(radial(a+0.026),radial(a+0.128),8,false,0.76,true);
         if(i%2===0) pennant(adj(radial(a),0,4.52,-6.56),(i+8)/2);
       }
     }
@@ -387,6 +399,7 @@
     block(p,0,0,0,3.54,0.52,0.66,0xe3be8c,"travertine");
     block(p,0,0.52,0,3.62,0.06,0.7,0xf5d9ae,"travertine");
     block(p,0,-0.5,-0.85,4.4,1.93,0.75,0x697f49,"lawn");
+    p.rx=p.dz; p.rz=-p.dx;
     const suit=0x5b5048, coat=0x766553, skin=0x87725c, hair=0x473e35, socks=0xa53727;
     // Tapered bronze sections in bench-local coordinates, baked into
     // the static city batch. Depth can vary independently of width.

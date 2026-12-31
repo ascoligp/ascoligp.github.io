@@ -221,6 +221,17 @@
     const previous=secondRow.map(id=>[id,Math.min(...osm.buildings[id][2].map(
       ([x,z])=>surface(x,z)))]);
     joinCentre(east,south,heights,tr,high,nearest);
+    // A single platform for the roundabout and all three exits.
+    // Fade back into the inland slope beyond the south kerb.
+    for(let j=0;j<south.length;j++) {
+      const z=south[j];
+      if(z< -331 || z> -292) continue;
+      for(let i=0;i<east.length;i++) {
+        const x=east[i], index=j*east.length+i;
+        const t=AP.smooth(Math.min(x+216,-169-x,z+328,-292-z)/10);
+        if(t) heights[index]=lerp(heights[index],tr.tufilla.deck+0.18,t);
+      }
+    }
     const terrace=AP.arringo.terrace(tr.pit);
     for(let j=0;j<south.length;j++) {
       const z=south[j];
@@ -308,10 +319,17 @@
           : H[a + n + 1] * (u + v - 1) + H[a + n] * (1 - u) + H[a + 1] * (1 - v);
       return h;
     }
-    const promenade=AP.landmarks.promenade(tr);
+    const promenade=AP.landmarks.promenade(tr,osm);
     const ground=(x,z)=>Math.max(surface(x,z),promenade.level(x,z));
     function streetLevel(x, z) {
       const h = ground(x, z), q = nearest(x, z);
+      // Project the unmodified OSM street polygons onto the upper
+      // square instead of the racing line under Ponte Nuovo.
+      if(x>=-220 && x<=-119 && z>=-337 && z< -295) {
+        const {y}=promenade.section(x);
+        const pad=y+0.26;
+        return Math.max(pad,h+0.08);
+      }
       if (!q.p || terrace.upper(x,z)) return terrace.streetLevel(x,z,h+0.09);
       const t = clamp((q.d - q.p.w - 5) / 19, 0, 1);
       const grade = q.p.grade * ((x - q.p.x) * q.p.dx + (z - q.p.z) * q.p.dz);
@@ -342,6 +360,9 @@
         // Exclude the flat road polygons now carried on the three bridge decks.
         const x = (pts[0][0] + pts[1][0] + pts[2][0]) / 3;
         const z = (pts[0][2] + pts[1][2] + pts[2][2]) / 3;
+        // The separate curved deck carries Bartolomei up to the
+        // service lane. Keep the two OSM half-rings and Via Tasso.
+        if(x> -290 && x< -119 && z< -330.9 && z> -340) continue;
         if (x > -1208 && x < -1130 && z > -112 && z < -80) continue;
         // Triangles draped over neighbouring hairpins bridge the height
         // difference. Replace these with verges following each road edge.

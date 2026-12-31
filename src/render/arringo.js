@@ -471,8 +471,8 @@
       const ground=AP.lerp(y,level,north*fade);
       // The first ramp is narrow. Its side streets and the pit apron
       // must stay below it even where the DEM grid straddles the corner.
-      if(x>=-116) return ground;
-      const weight=AP.smooth((x+163)/9)*AP.smooth((11-Math.abs(z-street))/6);
+      if(x>=-110) return ground;
+      const weight=AP.smooth((-110-x)/10)*AP.smooth((x+163)/9)*AP.smooth((11-Math.abs(z-street))/6);
       return AP.lerp(ground,height-0.16,weight);
     }
     const upper=(x,z)=>x> -145 && x<143 && z>=28 && z<124 && z<section(x).lane-12;
@@ -594,8 +594,8 @@
     for(const y of [3.71,15.92]) block(corner,0,y,0.17,corner.width,0.22,0.58,cream);
     // Via Vecchi. The plinth follows the climb but windows, balconies
     // and shutter boxes stay horizontal in each bay.
-    const returns=[edge(149,1,157),edge(147,2,157)];
-    for(const [side,p] of returns.entries()) {
+    const sideWalls=[edge(149,1,157),edge(147,2,157)];
+    for(const [side,p] of sideWalls.entries()) {
       const n=side ? 5 : 7;
       const bay=p.width/n;
       for(let j=0;j<n;j++) {
@@ -768,14 +768,19 @@
     verge(-1,382,435,5.27,0);
     garden(382,435,5.27);
     verge(1,400,465,6.3,2.09,true);
-    verge(1,465,487,6.3,0.76);
+    verge(1,465,471,6.3,0.76,true);
+    verge(1,471,481,6.3,0);
+    verge(1,481,487,6.3,0.76,true);
     const gate=turn(adj(pit.at(476),6.51),-pi/2);
     for(const side of [-1,1]) {
       block(gate,side*5,-1,0,0.81,5.17,0.81,cream,"travertine");
       block(gate,side*5,4.17,0,1.02,0.22,1.02,cream);
       ring(adj(gate,side*5),4.39,0.4,0.58,0.15,cream);
     }
-    for(let j=-5;j<=5;j++) block(gate,j*0.84,0.64,0,0.82,2.14,0.12,0x964e31,"plain");
+    block(gate,0,-2,-3.3,9.3,1.98,7,stone,"lastricato");
+    for(let j=-5;j<=5;j++) block(gate,j*0.84,0.02,0,0.82,2.7,0.12,0x964e31,"plain");
+    B.quad("grille",at(gate,-4.6,2.72),at(gate,4.6,2.72),at(gate,4.6,3.8),at(gate,-4.6,3.8),metal,1,6);
+    for(const h of [0.07,2.68,3.8]) block(gate,0,h,0,9.32,0.09,0.18,metal,"plain");
     sign(adj(gate,0,1.15,0.12),"CAMPO SQUARCIA",6.2,0.91);
     // Two suspended lanterns on a bent steel mast. Sweep a hexagonal
     // section through the bend instead of stacking upright cylinders.

@@ -143,6 +143,7 @@
       if (x > 233 && x < 258 && z > -1 && z < 17 && Math.hypot(x-247,z-8)<6) return;
       if (!avenue && x > -1204 && x < -1128 && z > -113 && z < -80) return;
       // Keep the open belfry and west front of San Vittore clear of crowns.
+      if (x > -203 && x < -123 && z > -337 && z < -310) return;
       if (x > 118 && x < 158 && z > 101 && z < 140) return;
       const { d, p } = land.nearest(x, z);
       const h = (8 + 5.2 * rand()) * scale, width = widths[type] * h;
@@ -178,7 +179,7 @@
       }
     }
     const street = tr.at(2339).y - 0.39;
-    for (const x of [-1169, -1177, -1185, -1192]) tree(x, -122 + (-1169 - x) * 0.1, 0, 1.18, street, true);
+    for (const x of [-1169, -1174, -1187]) tree(x, -121 - (-1169 - x) * 0.26, 0, 1.18, street, true);
     for (let i = 0; i < 5; i++) tree(-1206 - i * 8, -104 + i * 1.7, 0, 1.36, street - i * 1.44, true);
     for(const z of [-8.7,-0.6]) tree(-1022.7,z,3,1.3);
     for(const [x,z] of [[-494,9],[-482,9],[-494,19],[-482,19]]) tree(x,z,1,0.5);
@@ -340,6 +341,9 @@
         tree(x,z,s%3,1.12);
       }
     }
+    // Outside the arena only, clear of the north gates and pit exit.
+    for(const [x,z] of [[193,35],[201,29],[210,25],[222,24],[234,27],
+      [255,53],[268,75],[179,166],[193,180],[240,182]]) tree(x,z,0,0.96);
     for (const cell of cells.values()) cell.buildings = null;
     return (x,z) => {
       const ground = land.high(x,z);
