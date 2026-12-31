@@ -255,9 +255,10 @@ for (const session of [dry, rain]) {
   const heading = () => Math.atan2(session.sample.dz, session.sample.dx) + session.player.yaw;
   const angle = heading();
   for (let i = 0; i < 10; i++) session.step(1 / 90, {});
-  assert.equal(session.player.steer, 0);
+  // A released key unwinds in about a third of a second.
+  assert(session.player.steer > 0 && session.player.steer < 0.7);
   // A finite yaw relaxation replaces instant grip when releasing steering.
-  assert(Math.abs(heading() - angle) < 0.06);
+  assert(Math.abs(heading() - angle) < 0.1);
   // The loaded rear axle takes another tenth to settle after lockup.
   for (let i = 0; i < 10; i++) session.step(1 / 90, {});
   assert(Math.abs(session.player.yawRate) < 0.2);
@@ -270,7 +271,7 @@ const tilted = (key) => {
   for (let i = 0; i < 35; i++) session.step(1 / 90, key);
   return session.player.yaw;
 };
-const lock = tilted({ right: true });
+const lock = tilted({ tilt: 1 });
 assert(tilted({ tilt: 0.6 }) > 0.4 * lock && tilted({ tilt: 0.6 }) < lock);
 assert(tilted({ tilt: -0.6 }) < -0.4 * lock);
 

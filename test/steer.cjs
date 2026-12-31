@@ -52,7 +52,7 @@ assert.equal(readPad(device,{},()=>{}).tilt,0);
 assert.equal(readPad(device,{tilt:0.4},()=>{}).tilt,0.4);
 
 // Half a turn of the phone with the throttle button, which is all or nothing: the driver of a
-// screen reacts late, so the car itself must catch the rear. Keys keep the plain rack.
+// screen reacts late, so the car itself must catch the rear. Keys get the same help in Expert too.
 const tr = AP.trackFrom(require("../public/geo/track.json"));
 const { steeringRange, analogRange } = AP.vehicle;
 for (const [v, tilt] of [[17, 0.5], [22, 0.75], [28, 1]]) {
@@ -80,6 +80,14 @@ const keyed = new AP.Session(tr, { mode:0, assist:2 });
 Object.assign(keyed.player, { s:2600, pit:-1, outLap:0, v:40 });
 keyed.step(1/90, { right:true });
 assert(!keyed.player.analog && keyed.player.steer > 0);
-assert(Math.abs(keyed.player.delta - steeringRange(40)*keyed.player.steer) < 1e-9);
+// Holding a key never points the front wheels far beyond the grip of the tyres.
+for (let i = 0; i < 40; i++) {
+  keyed.step(1/90, { right:true });
+  const p = keyed.player;
+  assert(Math.abs(p.delta) < 0.16 + Math.abs(Math.atan2(p.vy + AP.vehicle.car.front*p.yawRate, p.v)));
+}
+// An analog input takes the rack back at once.
+keyed.step(1/90, { tilt:0 });
+assert(!keyed.player.keyed && keyed.player.analog);
 assert(analogRange(60,1) < analogRange(20,1) && analogRange(20,0.7) < analogRange(20,1));
 console.log("Analog steering holds the rear at full throttle OK");

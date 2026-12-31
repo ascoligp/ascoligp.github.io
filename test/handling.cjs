@@ -138,11 +138,11 @@ assert(hairpin.player.s>=310 && partial>15 && !hairpin.penalty && hairpin.lastIm
 assert(peakError<1);
 console.log("Matteotti", (ticks*dt).toFixed(2),"s",peakError.toFixed(2),"m peak error");
 
-// The understeer setting: a full key under braking turns tighter at each lower level.
+// The understeer setting: a full strip under braking turns tighter at each lower level.
 const braking = understeer => {
   const r=new AP.Session(tr,{assist:1,weather:0,mode:0,understeer}), p=r.player;
   Object.assign(p,{s:0,pit:-1,outLap:0,v:50,lat:0});
-  for(let i=0;i<40;i++) r.step(dt,{stop:true,right:true});
+  for(let i=0;i<40;i++) r.step(dt,{stop:true,tilt:1});
   assert(r.lastImpact<0 && Math.abs(p.slide)<0.15);
   return p.v/p.yawRate;
 };
@@ -151,18 +151,38 @@ assert(radii[0]<radii[1]*0.95 && radii[1]<radii[2]*0.92);
 assert.equal(braking(undefined),radii[AP.vehicle.stockUndersteer]);
 console.log("Understeer levels, radius (m)",radii.map(x=>x.toFixed(0)).join(" "));
 
-// Full power after a turn: in Sport TC and stability braking arrest
-// the slide. Expert requires the driver to lift or countersteer.
-const slide = assist => {
+// Keys are all or nothing. A key held on full throttle must not spin the car, one held under
+// full braking must still turn it, and a released key must leave it straight.
+for(const assist of [1,2]) for(const side of [-1,1]) for(const v of [17,25,36]) {
+  const hold=(pedal,ticks,after=0) => {
+    const r=road(assist,v), p=r.player;
+    Object.assign(p,{s:2560,lat:-side*3});
+    let slide=0;
+    for(let i=0;i<ticks+after && r.lastImpact<0;i++) {
+      r.step(dt,{...pedal,left:i<ticks && side<0,right:i<ticks && side>0});
+      slide=Math.max(slide,Math.abs(p.slide));
+    }
+    return {p,slide};
+  };
+  const gas=hold({go:true},40,60);
+  assert(gas.slide<0.3,"Keys spin the car: "+[assist,v,gas.slide.toFixed(2)]);
+  assert(Math.abs(gas.p.steer)<1e-9);
+  const brake=hold({stop:true},Math.min(45,v*1.5)).p;
+  assert(brake.yawRate*side>0.35,"Keys do not turn under braking: "+[assist,v,brake.yawRate.toFixed(2)]);
+}
+
+// Full power after a turn: in Sport TC and stability braking arrest the slide. Expert has
+// neither: with an analog input the driver must lift or countersteer, with keys the car helps.
+const slide = (assist,key,ticks=30) => {
   const r=road(assist,30);
   r.player.s=30;
-  for(let i=0;i<70;i++) r.step(dt,{go:true,right:i<30});
+  for(let i=0;i<70;i++) r.step(dt,{go:true,...(i<ticks ? key : key.tilt && {tilt:0})});
   assert(r.lastImpact<0);
   return Math.abs(r.player.slide);
 };
-const sport=slide(1), expert=slide(2);
-assert(sport<0.08 && expert>0.25);
-console.log("Power slide (rad)",sport.toFixed(3),expert.toFixed(3));
+const sport=slide(1,{right:true}), expert=slide(2,{tilt:1},20), keys=slide(2,{right:true});
+console.log("Power slide (rad): Sport",sport.toFixed(3),"Expert",expert.toFixed(3),"Expert with keys",keys.toFixed(3));
+assert(sport<0.08 && expert>0.2 && keys<0.08);
 
 // A stationary car can back away from the wall without a reset.
 const trapped=road(1,0);
