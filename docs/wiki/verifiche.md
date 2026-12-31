@@ -12,6 +12,8 @@
 | `test/breakage.cjs`, `test/body.cjs`, `test/debris.cjs` | Rotture, deformazione, frammenti |
 | `test/scene.cjs` | Scena completa senza GPU: città, terreno, squadre ai box |
 | `test/aerial.cjs` | Elicottero e droni |
+| `test/effects.cjs` | Fumo, spruzzi, segni, asfalto e colori |
+| `test/bench.cjs` | Prova `?bench` con un renderer finto |
 | `test/controls.cjs` | Interfaccia con DOM finto |
 | `test/sound.cjs` | Suono del motore |
 | `test/assets.mjs` | File pubblici, immagini ammesse, crediti, piè di pagina |
