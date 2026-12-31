@@ -661,8 +661,7 @@ if (typeof require==="function") require("./flags.js");
           this.fastestSectors[i] = Math.min(this.fastestSectors[i], ms);
           if (me) {
             const best = this.personalSectors[i];
-            this.splitStatus[i] = !Number.isFinite(best) || ms === best ? "neutral" :
-              ms < best ? "personal" : "slower";
+            this.splitStatus[i] = ms <= best ? "personal" : "slower";
             this.personalSectors[i] = Math.min(best, ms);
           }
         }

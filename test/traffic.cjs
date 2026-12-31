@@ -96,7 +96,8 @@ pass(driver, 2340, 65);
 assert.equal(clock.gapUntil, 0);
 pass(driver, tr.L, 96);
 assert.deepEqual(driver.splits, [33, 32, 31]);
-assert.deepEqual(colors(), [neutral, fastest, fastest]);
+// A first valid split has no slower time to beat: green, or purple when it leads the session.
+assert.deepEqual(colors(), [personal, fastest, fastest]);
 pass(driver, tr.L + 1200, 128);
 assert.deepEqual(driver.splits, [32]);
 assert.deepEqual(colors(), [personal, neutral, neutral]);
