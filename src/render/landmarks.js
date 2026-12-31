@@ -242,7 +242,7 @@
   // missing upper surface without raising any part of the underpass.
   function promenade(tr,osm) {
     const road=[], sections=[];
-    const profile=[[0,0],[0.22,0.065],[2.5,0.09],[16,0.18],[20,-0.38]];
+    const profile=[[0,0],[0.22,0.065],[2.5,0.09],[17,0.18],[20,-0.38]];
     for(let s=870;s<=1186;s+=2) {
       const p=tr.at(s), setback=12*AP.smooth((930-s)/60);
       const shoulder=Math.max(2.4,AP.runoff(s,-1)+0.23);
